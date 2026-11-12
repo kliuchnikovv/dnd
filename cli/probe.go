@@ -2,39 +2,40 @@ package cli
 
 import "github.com/kliuchnikovv/dnd/core"
 
-// Свободная проба: ввод, которого словарь не выражает.
+// Free probe: input that the verb vocabulary cannot express.
 //
-// Раньше здесь стоял отказ — «так не получится: словарь такого не покрывает».
-// Он защищал состояние, но платил за это тем, что рубил исследование: игрок
-// пробовал, а мир отвечал служебным языком, что так нельзя (ADR-0003, T1).
+// Previously this returned a refusal — "that won't work: the vocabulary
+// doesn't cover it". That protected state but paid for it by blocking
+// exploration: the player tried, and the world answered in system language
+// that it was forbidden (ADR-0003, T1).
 //
-// Проба приземляется всегда. Худший её исход — «пробуешь, ничего не выходит»
-// голосом мира, и это исход в фикшене, а не сообщение об устройстве игры.
+// A probe always lands. Its worst outcome is "you try — nothing comes of it"
+// in the world's voice, and that is a fiction outcome, not a message about
+// the game's internals.
 
-// probeFallback — отклик на пробу, когда авторского текста нет и Мастера нет.
-// Игра без моделей обязана работать как работала, а молчание игрок читает как
-// поломку.
+// probeFallback — the probe response when there is no authored text and no Master.
+// A game without models must work as it did before; the player reads silence as a bug.
 const probeFallback = "Вы пробуете — и ничего из этого не выходит."
 
-// resolveProbe разрешает свободную пробу.
+// resolveProbe resolves a free probe.
 //
-// Хода проба не тратит: наблюдение бесплатно, как look. Тика часов, счётчика
-// холостых ходов и записи в журнал команд здесь нет — команды не было.
+// A probe does not cost a turn: observation is free, like look. No clock tick,
+// no idle-turn counter, no command journal entry — there was no command.
 func (s *Session) resolveProbe(probe core.Probe) {
-	// Сначала — авторское. Игрок мог своими словами назвать ту самую цель, за
-	// которой автор что-то положил; тогда это обычный ход, и канон меняется
-	// валидируемо, ядром. Так авторский контент достижим словами, а не только
-	// командой.
+	// First try authored content. The player may have named in their own words
+	// the same target the author put something behind; if so, this is a normal
+	// turn and canon changes validatably, through the core. This makes authored
+	// content reachable by words, not only by command.
 	if in, ok := s.Game.MatchProbeAs(probe); ok {
 		s.applyIntent(in)
 		return
 	}
-	// Иначе — чистое повествование. Канон не меняется, хода проба не тратит:
-	// наблюдение бесплатно, как look. Ни тика часов, ни счётчика холостых
-	// ходов, ни записи в журнал команд — команды не было.
+	// Otherwise — pure narration. Canon does not change; the probe costs no turn:
+	// observation is free, like look. No clock tick, no idle-turn counter,
+	// no command journal entry — there was no command.
 	s.emitText(EventProse, s.r.Probe(s.Game, probe.Text))
-	// Но модель по недоверенному вводу уже высказалась, и инъекция живёт ровно
-	// здесь. Строка аудита пишется без команды и без вердикта: ядру этот ввод
-	// не дошёл.
+	// But the model has already spoken on untrusted input, and injection lives
+	// exactly here. The audit line is written without a command and without a
+	// verdict: the core never received this input.
 	s.journalAudit("")
 }

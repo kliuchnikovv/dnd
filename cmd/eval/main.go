@@ -94,7 +94,7 @@ func run(envPath, model, provider string, priceIn, priceOut float64, dry, stub b
 		model = os.Getenv("MODEL")
 	}
 	if model == "" {
-		return errors.New("модель не задана: укажи -model или MODEL в .env/окружении")
+		return errors.New("model not set: pass -model or set MODEL in .env/environment")
 	}
 	if provider == "" {
 		provider = os.Getenv("PROVIDER")
@@ -156,7 +156,7 @@ func run(envPath, model, provider string, priceIn, priceOut float64, dry, stub b
 	for i, turn := range turns {
 		frame, canon := rubric.GoldenPrompt(turns, i)
 		if frame == "" {
-			return fmt.Errorf("ход %d: пустая рамка — сценарий битый", i+1)
+			return fmt.Errorf("turn %d: empty frame — scenario is broken", i+1)
 		}
 		// TurnID — чтобы потолок CAP_TURN считался НА ХОД, а не на прогон.
 		// Ход = вызов Мастера + вызов судьи рубрики + (по желанию) страж.
@@ -169,7 +169,7 @@ func run(envPath, model, provider string, priceIn, priceOut float64, dry, stub b
 			},
 			canon, "", nil, llm.Request{TurnID: turnID})
 		if err != nil {
-			return fmt.Errorf("ход %d: мастер: %w", i+1, explainProviderError(err))
+			return fmt.Errorf("turn %d: master: %w", i+1, explainProviderError(err))
 		}
 
 		// Страж: либо проверяет сырую прозу (check) и только сообщает, либо
@@ -272,13 +272,13 @@ func runStub(turns []rubric.GoldenTurn, rub *rubric.Rubric, out string, quiet bo
 	for i, turn := range turns {
 		frame, canon := rubric.GoldenPrompt(turns, i)
 		if frame == "" {
-			return fmt.Errorf("ход %d: пустая рамка — сценарий битый", i+1)
+			return fmt.Errorf("turn %d: empty frame — scenario is broken", i+1)
 		}
 		prose, err := ms.Narrate(ctx, master.KindOutcome, frame,
 			master.World{Setting: rubric.GoldenSetting, Scene: []string{turn.StateNote}},
 			canon, "", nil, llm.Request{TurnID: fmt.Sprintf("turn-%d", i+1)})
 		if err != nil {
-			return fmt.Errorf("ход %d: мастер: %w", i+1, err)
+			return fmt.Errorf("turn %d: master: %w", i+1, err)
 		}
 		verdicts := rub.ApplyConcurrent(ctx, turn.ToRecord(prose))
 		rep.Turns = append(rep.Turns, TurnResult{
@@ -410,7 +410,7 @@ func resolveProvider(name, model string) (llm.Target, error) {
 	case "anthropic":
 		return llm.Target{Provider: llm.NewAnthropic(), Model: model}, nil
 	default:
-		return llm.Target{}, fmt.Errorf("неизвестный провайдер %q: ожидается openrouter или anthropic", name)
+		return llm.Target{}, fmt.Errorf("unknown provider %q: expected openrouter or anthropic", name)
 	}
 }
 
@@ -427,8 +427,8 @@ func ensurePrice(model string, in, out float64) error {
 	if llm.HasPrice(model) {
 		return nil
 	}
-	return fmt.Errorf("цена модели %q неизвестна: задайте PRICE_IN и PRICE_OUT "+
-		"($/млн токенов) или возьмите модель из таблицы llm/pricing.go", model)
+	return fmt.Errorf("price for model %q is unknown: set PRICE_IN and PRICE_OUT "+
+		"($/million tokens) or use a model from the llm/pricing.go table", model)
 }
 
 func envFloat(key string, def float64) float64 {

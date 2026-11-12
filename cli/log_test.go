@@ -7,23 +7,23 @@ import (
 	"testing"
 )
 
-// Все пять точек испускания идут через одну воронку. Тест на текст, а не на
-// поведение, сознательно: прямой s.sink.Emit мимо воронки не ломает ничего
-// видимого — он просто тихо выпадает из записи игры, и заметить это можно
-// только читая запись, в которой чего-то нет.
+// All five emission points go through one funnel. The test is on text, not on
+// behavior, deliberately: a direct s.sink.Emit that bypasses the funnel does
+// not break anything visible — it silently falls out of the game recording, and
+// that is only noticeable by reading a recording that is missing something.
 func TestEveryEmissionGoesThroughOneFunnel(t *testing.T) {
 	body, err := os.ReadFile("repl.go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Единственное законное упоминание — внутри самой воронки.
+	// The only legitimate mention is inside the funnel itself.
 	if n := strings.Count(string(body), "s.sink.Emit("); n != 1 {
-		t.Errorf("s.sink.Emit зовётся %d раз — часть вывода минует запись игры", n)
+		t.Errorf("s.sink.Emit called %d times — part of the output bypasses the game recording", n)
 	}
 }
 
-// Запись отвечает на один вопрос: что игрок писал и что ему отвечали. Значит в
-// ней обязано быть и то и другое.
+// The recording answers one question: what the player wrote and what the game
+// replied. So it must contain both.
 func TestLogHoldsBothInputAndAnswers(t *testing.T) {
 	g := renderGame(t)
 	var file, screen strings.Builder
@@ -34,18 +34,19 @@ func TestLogHoldsBothInputAndAnswers(t *testing.T) {
 	}
 	got := file.String()
 	if !strings.Contains(got, "Вы: survey") {
-		t.Errorf("ввода игрока в записи нет:\n%s", got)
+		t.Errorf("player input not in recording:\n%s", got)
 	}
 	if !strings.Contains(got, "Пристань") {
-		t.Errorf("ответа игре в записи нет:\n%s", got)
+		t.Errorf("game response not in recording:\n%s", got)
 	}
 	if !strings.Contains(got, "== тест ==") {
-		t.Errorf("заголовка в записи нет:\n%s", got)
+		t.Errorf("header not in recording:\n%s", got)
 	}
 }
 
-// Экран от записи не меняется ни на байт. Это главный риск задачи: ввод,
-// записанный СОБЫТИЕМ, напечатался бы на экране вторым эхом.
+// The screen is not changed by the recording by even one byte. That is the
+// main risk of this feature: input written as an EVENT would have been printed
+// to the screen as a second echo.
 func TestLogDoesNotTouchTheScreen(t *testing.T) {
 	script := "survey\nexamine e_body\nquit\n"
 
@@ -62,13 +63,13 @@ func TestLogDoesNotTouchTheScreen(t *testing.T) {
 	}
 
 	if plain.String() != logged.String() {
-		t.Errorf("запись изменила вывод на экран:\nбез записи:\n%s\nс записью:\n%s",
+		t.Errorf("recording changed the screen output:\nwithout:\n%s\nwith:\n%s",
 			plain.String(), logged.String())
 	}
 }
 
-// Ходы пронумерованы: по номеру запись сходится с журналом команд, и разбор
-// идёт от читаемой строки к машинной.
+// Turns are numbered: the number reconciles the recording with the command log,
+// and analysis goes from a readable line to a machine one.
 func TestLogNumbersTurns(t *testing.T) {
 	g := renderGame(t)
 	var file strings.Builder
@@ -79,34 +80,34 @@ func TestLogNumbersTurns(t *testing.T) {
 	}
 	for _, want := range []string{"[ход 1]", "[ход 2]"} {
 		if !strings.Contains(file.String(), want) {
-			t.Errorf("в записи нет %q:\n%s", want, file.String())
+			t.Errorf("recording missing %q:\n%s", want, file.String())
 		}
 	}
 }
 
-// Подпись ставится при смене автора: подпись над каждой строкой одного и того
-// же говорящего — шум.
+// The attribution label is written on a speaker change: a label above every line
+// of the same speaker is noise.
 func TestLogSignsOnlyOnSpeakerChange(t *testing.T) {
 	var file strings.Builder
 	l := NewGameLog(&file, "")
 	l.event(Event{Kind: EventProse, Text: "первая\n"})
 	l.event(Event{Kind: EventProse, Text: "вторая\n"})
 	if n := strings.Count(file.String(), MasterName+":"); n != 1 {
-		t.Errorf("подпись Мастера стоит %d раз на двух его строках подряд:\n%s",
+		t.Errorf("Master label appears %d times on two consecutive lines:\n%s",
 			n, file.String())
 	}
 }
 
-// Служебный вывод между двумя репликами Мастера не должен унаследовать его
-// подпись: SpeakerOf у EventSystem пуст, и это означает СБРОС атрибуции, а не
-// «тот же автор, что и раньше». Ошибочная подпись хуже отсутствующей — она не
-// теряет сведения, а подделывает источник.
+// System output between two Master lines must not inherit the Master's label:
+// SpeakerOf for EventSystem is empty, and that means RESET of attribution, not
+// "same speaker as before". A wrong label is worse than a missing one — it does
+// not lose information, it fabricates the source.
 //
-// Одного сброса атрибуции ПОСЛЕ блока недостаточно: он не отменяет того, что
-// уже напечатано ПОД подписью на предыдущем шаге. Формат обязан разметить сам
-// служебный блок как ничей — отступом (точнее, его отсутствием) и пустыми
-// строками-разделителями с обеих сторон, а не только пометкой в состоянии,
-// которая повлияет лишь на следующее событие.
+// Resetting attribution AFTER the block is not enough: it does not undo what was
+// already printed UNDER the label in the previous step. The format must mark the
+// system block itself as belonging to no one — by indentation (or rather its
+// absence) and blank-line separators on both sides, not only by a state flag that
+// will affect only the next event.
 func TestLogResetsAttributionAfterSystemOutput(t *testing.T) {
 	var file strings.Builder
 	l := NewGameLog(&file, "")
@@ -123,13 +124,13 @@ func TestLogResetsAttributionAfterSystemOutput(t *testing.T) {
 		MasterName + ":\n" +
 		"  вторая\n"
 	if got := file.String(); got != want {
-		t.Errorf("запись служебного блока построена неверно:\nхочу:\n%s\nимею:\n%s", want, got)
+		t.Errorf("system block recorded incorrectly:\nwant:\n%s\ngot:\n%s", want, got)
 	}
 }
 
-// Два служебных события подряд (например «Что известно» и «При себе») — один
-// смысловой блок, не два. Разделитель между ними не нужен: он появляется
-// только на стыке со строкой, которая говорит от чьего-то имени.
+// Two consecutive system events (e.g. "What is known" and "Carried") are one
+// semantic block, not two. No separator between them: a separator appears only
+// at the boundary with a line that speaks in someone's name.
 func TestLogDoesNotSplitConsecutiveSystemBlocks(t *testing.T) {
 	var file strings.Builder
 	l := NewGameLog(&file, "")
@@ -141,45 +142,46 @@ func TestLogDoesNotSplitConsecutiveSystemBlocks(t *testing.T) {
 		"При себе:\n" +
 		"  · вещь\n"
 	if got := file.String(); got != want {
-		t.Errorf("два служебных блока подряд разъехались лишней пустой строкой:\nхочу:\n%s\nимею:\n%s", want, got)
+		t.Errorf("two consecutive system blocks split with extra blank line:\nwant:\n%s\ngot:\n%s", want, got)
 	}
 }
 
-// Набор вариантов в запись не идёт: это панель, которая себя заменяет каждый
-// ход, и в потоке она копилась бы дюжинами устаревших копий.
+// The options panel does not go into the recording: it is a panel that replaces
+// itself every turn, and in a stream it would accumulate in dozens of stale copies.
 func TestLogSkipsTheOptionsPanel(t *testing.T) {
 	var file strings.Builder
 	l := NewGameLog(&file, "")
 	l.event(Event{Kind: EventOptions, Text: "Что можно:\n  1. осмотреть\n"})
 	if strings.Contains(file.String(), "Что можно") {
-		t.Errorf("панель вариантов попала в запись:\n%s", file.String())
+		t.Errorf("options panel reached the recording:\n%s", file.String())
 	}
 }
 
-// Поломка записи ход не рушит и не молчит о себе. Игра, падающая из-за
-// надстройки, хуже игры без надстройки; игра, молча пишущая в никуда, хуже обеих.
+// A broken recording does not kill the turn and does not stay silent about it.
+// A game that crashes because of a superstructure is worse than a game without
+// one; a game that silently writes to nowhere is worse than both.
 func TestBrokenLogDoesNotKillTheRun(t *testing.T) {
 	g := renderGame(t)
 	var screen strings.Builder
 	s := NewSession(g, strings.NewReader("survey\nquit\n"), &screen).
 		WithLog(NewGameLog(failWriter{}, ""))
 	if err := s.Run(); err != nil {
-		t.Fatalf("поломка записи уронила прогон: %v", err)
+		t.Fatalf("broken recording killed the run: %v", err)
 	}
 	if !strings.Contains(screen.String(), "Пристань") {
-		t.Errorf("поломка записи съела вывод игры:\n%s", screen.String())
+		t.Errorf("broken recording ate the game output:\n%s", screen.String())
 	}
 	if !strings.Contains(screen.String(), "запись игры") {
-		t.Errorf("о поломке записи не сказано:\n%s", screen.String())
+		t.Errorf("recording failure not reported:\n%s", screen.String())
 	}
 }
 
 type failWriter struct{}
 
-func (failWriter) Write([]byte) (int, error) { return 0, errors.New("диск полон") }
+func (failWriter) Write([]byte) (int, error) { return 0, errors.New("disk full") }
 
-// Без флага запись не ведётся вовсе, и nil-лог не падает: игра без надстройки
-// обязана работать как работала.
+// Without the flag no recording is kept at all, and a nil log does not panic:
+// a game without the superstructure must work as it did before.
 func TestNilLogIsSilent(t *testing.T) {
 	var l *GameLog
 	l.event(Event{Kind: EventProse, Text: "проза\n"})

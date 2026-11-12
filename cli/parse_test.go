@@ -8,27 +8,27 @@ import (
 func TestParseStructuredAction(t *testing.T) {
 	cmd, err := Parse("question ivar ledger")
 	if err != nil {
-		t.Fatalf("разбор: %v", err)
+		t.Fatalf("parse: %v", err)
 	}
 	if cmd.Kind != CmdAction {
-		t.Fatalf("вид команды %v", cmd.Kind)
+		t.Fatalf("command kind %v", cmd.Kind)
 	}
 	if cmd.Intent.Verb != "question" {
-		t.Errorf("глагол %q", cmd.Intent.Verb)
+		t.Errorf("verb %q", cmd.Intent.Verb)
 	}
 	if cmd.Intent.Args.Target != "e_ivar" {
-		t.Errorf("цель %q, ожидалось e_ivar", cmd.Intent.Args.Target)
+		t.Errorf("target %q, expected e_ivar", cmd.Intent.Args.Target)
 	}
 	if cmd.Intent.Args.Topic != "f_ledger" {
-		t.Errorf("тема %q, ожидалось f_ledger", cmd.Intent.Args.Topic)
+		t.Errorf("topic %q, expected f_ledger", cmd.Intent.Args.Topic)
 	}
 }
 
 func TestParseAcceptsFullIdentifiers(t *testing.T) {
-	// Игрок может ввести и короткое имя, и полный id из вывода facts.
+	// The player may enter a short name or a full id from the facts output.
 	cmd, _ := Parse("question e_ivar f_ledger")
 	if cmd.Intent.Args.Target != "e_ivar" || cmd.Intent.Args.Topic != "f_ledger" {
-		t.Errorf("полные идентификаторы искажены: %+v", cmd.Intent.Args)
+		t.Errorf("full identifiers distorted: %+v", cmd.Intent.Args)
 	}
 }
 
@@ -55,10 +55,10 @@ func TestParseCompareTakesTwoFacts(t *testing.T) {
 		t.Fatal(err)
 	}
 	if cmd.Kind != CmdCompare {
-		t.Fatalf("вид команды %v", cmd.Kind)
+		t.Fatalf("command kind %v", cmd.Kind)
 	}
 	if len(cmd.Facts) != 2 || cmd.Facts[0] != "f_alibi" || cmd.Facts[1] != "f_seen_at_quay" {
-		t.Errorf("факты = %v", cmd.Facts)
+		t.Errorf("facts = %v", cmd.Facts)
 	}
 }
 
@@ -73,7 +73,7 @@ func TestParseBareCommands(t *testing.T) {
 			t.Fatalf("%q: %v", line, err)
 		}
 		if cmd.Kind != want {
-			t.Errorf("%q -> %v, ожидалось %v", line, cmd.Kind, want)
+			t.Errorf("%q -> %v, expected %v", line, cmd.Kind, want)
 		}
 	}
 }
@@ -84,47 +84,47 @@ func TestParseTheorizeKeepsFreeText(t *testing.T) {
 		t.Fatal(err)
 	}
 	if cmd.Intent.Args.Text != "токе подменил запись в гроссбухе" {
-		t.Errorf("текст гипотезы искажён: %q", cmd.Intent.Args.Text)
+		t.Errorf("hypothesis text distorted: %q", cmd.Intent.Args.Text)
 	}
 }
 
 func TestParseRejectsUnknownVerb(t *testing.T) {
 	if _, err := Parse("interrogate ivar"); err == nil {
-		t.Error("неизвестный глагол принят")
+		t.Error("unknown verb accepted")
 	}
 }
 
 func TestParseIgnoresBlankAndComments(t *testing.T) {
-	// Скриптовый режим читает файлы с комментариями — они не должны быть ходами.
+	// Script mode reads files with comments — they must not become turns.
 	for _, line := range []string{"", "   ", "# это комментарий"} {
 		cmd, err := Parse(line)
 		if err != nil {
-			t.Fatalf("%q дал ошибку %v", line, err)
+			t.Fatalf("%q produced an error: %v", line, err)
 		}
 		if cmd.Kind != CmdNone {
-			t.Errorf("%q разобрано как команда %v", line, cmd.Kind)
+			t.Errorf("%q parsed as command %v", line, cmd.Kind)
 		}
 	}
 }
 
 func TestParseRejectsWrongArity(t *testing.T) {
-	// question без темы — законный открытый вопрос (см. TestParseOpenQuestion);
-	// арность ловит другое: вопрос совсем без адресата и лишние аргументы.
+	// question without a topic is a valid open question (see TestParseOpenQuestion);
+	// arity catches something else: a question with no addressee at all, or extra arguments.
 	if _, err := Parse("question"); err == nil {
-		t.Error("question без адресата принят")
+		t.Error("question without an addressee accepted")
 	}
 	if _, err := Parse("question ivar f_x f_y"); err == nil {
-		t.Error("question с лишним аргументом принят")
+		t.Error("question with an extra argument accepted")
 	}
 	if _, err := Parse("compare alibi"); err == nil {
-		t.Error("compare с одним фактом принят")
+		t.Error("compare with one fact accepted")
 	}
 }
 
-// --- прямая речь ---
+// --- direct speech ---
 
-// «Что нового?» разбиралось как look, хотя игрок говорил это вслух. Кавычки
-// снимают двусмысленность и не стоят ни одного вызова модели.
+// "Что нового?" used to parse as look, even though the player was speaking aloud.
+// Quotes resolve the ambiguity and cost zero model calls.
 func TestSpeechRecognisedByMarker(t *testing.T) {
 	cases := map[string]string{
 		`"Что нового?"`:       "Что нового?",
@@ -140,11 +140,11 @@ func TestSpeechRecognisedByMarker(t *testing.T) {
 			t.Fatalf("%q: %v", line, err)
 		}
 		if cmd.Kind != CmdAction || cmd.Intent.Verb != "say" {
-			t.Errorf("%q -> вид %v глагол %q, ожидалось действие say", line, cmd.Kind, cmd.Intent.Verb)
+			t.Errorf("%q -> kind %v verb %q, expected action say", line, cmd.Kind, cmd.Intent.Verb)
 			continue
 		}
 		if cmd.Intent.Args.Text != want {
-			t.Errorf("%q -> сказано %q, ожидалось %q", line, cmd.Intent.Args.Text, want)
+			t.Errorf("%q -> said %q, expected %q", line, cmd.Intent.Args.Text, want)
 		}
 	}
 }
@@ -156,7 +156,7 @@ func TestCommandsAreNotMistakenForSpeech(t *testing.T) {
 			t.Fatalf("%q: %v", line, err)
 		}
 		if cmd.Intent.Verb == "say" {
-			t.Errorf("команда %q принята за прямую речь", line)
+			t.Errorf("command %q accepted as direct speech", line)
 		}
 	}
 }
@@ -164,13 +164,13 @@ func TestCommandsAreNotMistakenForSpeech(t *testing.T) {
 func TestEmptySpeechIsNotSpeech(t *testing.T) {
 	for _, line := range []string{`""`, `«»`, `—`, `- `} {
 		if said, _, ok := Speech(line); ok {
-			t.Errorf("%q принято за речь: %q", line, said)
+			t.Errorf("%q accepted as speech: %q", line, said)
 		}
 	}
 }
 
-// Кавычки не обязаны стоять в начале: «Обращаясь к Нильсу — "а ты ничего не
-// видел?"» это обычная запись, и остаток строки несёт адресата.
+// Quotes need not be at the start: «Обращаясь к Нильсу — "а ты ничего не
+// видел?"» is ordinary notation, and the rest of the line carries the addressee.
 func TestSpeechFoundInsideLineWithRemainder(t *testing.T) {
 	cases := []struct{ line, said, rest string }{
 		{`Обращаясь к Нильсу - "А ты ничего не видел?"`, "А ты ничего не видел?", "Обращаясь к Нильсу -"},
@@ -180,80 +180,80 @@ func TestSpeechFoundInsideLineWithRemainder(t *testing.T) {
 	for _, c := range cases {
 		said, rest, ok := Speech(c.line)
 		if !ok {
-			t.Errorf("%q не распознано как речь", c.line)
+			t.Errorf("%q not recognised as speech", c.line)
 			continue
 		}
 		if said != c.said {
-			t.Errorf("%q -> сказано %q, ожидалось %q", c.line, said, c.said)
+			t.Errorf("%q -> said %q, expected %q", c.line, said, c.said)
 		}
 		if strings.TrimSpace(rest) != strings.TrimSpace(c.rest) {
-			t.Errorf("%q -> остаток %q, ожидался %q", c.line, rest, c.rest)
+			t.Errorf("%q -> remainder %q, expected %q", c.line, rest, c.rest)
 		}
 	}
 }
 
-// Проп набирается своим идентификатором. Дописать ему «e_» значило бы
-// отправить игрока в несуществующую сущность — и отказ выдал бы, что цель
-// была пропом.
+// A prop is addressed by its own identifier. Prepending "e_" would send the
+// player to a non-existent entity — and the refusal would reveal that the target
+// was a prop.
 func TestPropIdentifierKeepsItsPrefix(t *testing.T) {
 	cmd, err := Parse("look p_crates")
 	if err != nil {
-		t.Fatalf("разбор: %v", err)
+		t.Fatalf("parse: %v", err)
 	}
 	if cmd.Intent.Args.Target != "p_crates" {
-		t.Errorf("цель %q, ожидалось p_crates", cmd.Intent.Args.Target)
+		t.Errorf("target %q, expected p_crates", cmd.Intent.Args.Target)
 	}
 }
 
-// push — приставка к любому жёсткому действию. Отдельной командой он быть не
-// может: решение принимается про конкретный бросок, а не вообще.
+// push is a prefix for any hard action. It cannot be a command on its own: the
+// decision is about a specific roll, not in general.
 func TestPushIsAPrefixToAnyHardAction(t *testing.T) {
 	cmd, err := Parse("push examine e_body")
 	if err != nil {
-		t.Fatalf("разбор: %v", err)
+		t.Fatalf("parse: %v", err)
 	}
 	if !cmd.Intent.Push {
-		t.Error("заявка push потеряна")
+		t.Error("push flag lost")
 	}
 	if cmd.Intent.Verb != "examine" || cmd.Intent.Args.Target != "e_body" {
-		t.Errorf("действие под приставкой разобрано неверно: %+v", cmd.Intent)
+		t.Errorf("action under prefix parsed incorrectly: %+v", cmd.Intent)
 	}
 }
 
 func TestPushWithoutActionIsAnError(t *testing.T) {
 	if _, err := Parse("push"); err == nil {
-		t.Error("push без действия принят")
+		t.Error("push without action accepted")
 	}
 }
 
-// Предъявление структурной командой: предмет обязателен, адресат нет.
-// Префиксы можно не писать, как у сущностей и фактов.
+// Present as a structured command: an item is required, an addressee is not.
+// Prefixes may be omitted, as with entities and facts.
 func TestParsePresent(t *testing.T) {
 	cmd, err := Parse("present writ bern")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if cmd.Intent.Verb != "present" {
-		t.Fatalf("глагол %q", cmd.Intent.Verb)
+		t.Fatalf("verb %q", cmd.Intent.Verb)
 	}
 	if cmd.Intent.Args.Item != "i_writ" {
-		t.Errorf("предмет %q — префикс не дописался", cmd.Intent.Args.Item)
+		t.Errorf("item %q — prefix not appended", cmd.Intent.Args.Item)
 	}
 	if cmd.Intent.Args.Target != "e_bern" {
-		t.Errorf("адресат %q", cmd.Intent.Args.Target)
+		t.Errorf("addressee %q", cmd.Intent.Args.Target)
 	}
 
-	// Полные идентификаторы вставляются из вывода как есть.
+	// Full identifiers from output are inserted as-is.
 	full, err := Parse("present i_writ e_bern")
 	if err != nil || full.Intent.Args.Item != "i_writ" || full.Intent.Args.Target != "e_bern" {
-		t.Errorf("полные идентификаторы разобрались как %+v (%v)", full.Intent.Args, err)
+		t.Errorf("full identifiers parsed as %+v (%v)", full.Intent.Args, err)
 	}
 }
 
-// Предъявление без предмета — не команда: предъявлять надо что-то.
+// Present without an item is not a command: something must be presented.
 func TestParsePresentNeedsItem(t *testing.T) {
 	if _, err := Parse("present"); err == nil {
-		t.Error("предъявление без предмета разобралось")
+		t.Error("present without an item was accepted")
 	}
 }
 
@@ -263,52 +263,52 @@ func TestParseItemsCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	if cmd.Kind != CmdItems {
-		t.Errorf("команда разобралась как %v", cmd.Kind)
+		t.Errorf("command parsed as %v", cmd.Kind)
 	}
 }
 
-// Префиксы дописываются всем глаголам, кроме одного: use_item их не дописывал,
-// и «use_item hammers» уезжал в бросок по пропу, которого нет. Объект у этого
-// глагола живёт в двух таблицах, поэтому голое имя — проп, а носимое
-// называется явно.
+// Prefixes are appended to all verbs except one: use_item was not appending
+// them, and "use_item hammers" was going to a roll on a prop that does not exist.
+// The object for this verb lives in two tables, so a bare name means a prop and
+// a carried item is named explicitly.
 func TestParseUseItemAddsPrefix(t *testing.T) {
 	bare, err := Parse("use_item hammers")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if bare.Intent.Args.Item != "p_hammers" {
-		t.Errorf("голое имя разобралось как %q", bare.Intent.Args.Item)
+		t.Errorf("bare name parsed as %q", bare.Intent.Args.Item)
 	}
 	carried, err := Parse("use_item i_lantern")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if carried.Intent.Args.Item != "i_lantern" {
-		t.Errorf("носимый предмет переименован в %q", carried.Intent.Args.Item)
+		t.Errorf("carried item renamed to %q", carried.Intent.Args.Item)
 	}
 }
 
-// Спросить человека, не называя темы: игрок не знает идентификаторов фактов и
-// узнать их ему негде. Три плейтеста подряд упёрлись ровно в это — люди
-// оказались немы, потому что спрашивать их было нечем.
+// Ask a person without naming a topic: the player does not know fact identifiers
+// and has no way to learn them. Three consecutive playtests ran into exactly this
+// — people were mute because there was no way to ask them anything.
 func TestParseOpenQuestion(t *testing.T) {
 	open, err := Parse("question sigrid")
 	if err != nil {
-		t.Fatalf("открытый вопрос не разобрался: %v", err)
+		t.Fatalf("open question did not parse: %v", err)
 	}
 	if open.Intent.Args.Target != "e_sigrid" || open.Intent.Args.Topic != "" {
-		t.Errorf("разобралось как %+v", open.Intent.Args)
+		t.Errorf("parsed as %+v", open.Intent.Args)
 	}
 
 	named, err := Parse("question sigrid f_ivar_debt")
 	if err != nil || named.Intent.Args.Topic != "f_ivar_debt" {
-		t.Errorf("вопрос с темой сломался: %+v (%v)", named.Intent.Args, err)
+		t.Errorf("question with topic broke: %+v (%v)", named.Intent.Args, err)
 	}
 }
 
-// Совсем без цели вопрос бессмыслен: спрашивать надо кого-то.
+// A question with no target at all is meaningless: someone must be asked.
 func TestParseQuestionStillNeedsSomeone(t *testing.T) {
 	if _, err := Parse("question"); err == nil {
-		t.Error("вопрос в пустоту разобрался")
+		t.Error("question into the void was accepted")
 	}
 }

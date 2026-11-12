@@ -7,13 +7,14 @@ import (
 	"github.com/kliuchnikovv/dnd/view"
 )
 
-// Реф-конфигурация вида для правила «Cyberpunk RED».
+// Reference view configuration for the Cyberpunk RED ruleset.
 //
-// Здесь и только здесь живёт словарь правила cyberpunk на экране: меры
-// Humanity, HP, Seriously Wounded, Heat. Пакет view их не знает (агностичная
-// ось), а сам rules/cyberpunk знать про view не должен — иначе шов зашумит.
-// Реф-конфигурация — тонкий адаптер: читает лист персонажа, зовёт формулы
-// правила (MaxHP, Humanity), возвращает готовые меры.
+// The cyberpunk ruleset vocabulary lives here and only here: Humanity, HP,
+// Seriously Wounded, Heat meters. The view package does not know them (it is a
+// ruleset-agnostic axis), and rules/cyberpunk must not know about view — that
+// would pollute the seam. This configuration is a thin adapter: it reads the
+// character sheet, calls the ruleset formulas (MaxHP, Humanity), and returns
+// the ready meters.
 
 var _ view.Ruleset = CyberpunkRuleset{}
 
@@ -21,21 +22,21 @@ func init() {
 	view.RegisterRuleset(core.RulesetCyberpunk, func() view.Ruleset { return CyberpunkRuleset{} })
 }
 
-// CyberpunkRuleset — ось ПРАВИЛА RED. Называет меры и решает по состоянию,
-// какую поднять. Surface — от порога: Humanity видна всегда (сигнатурная
-// мера); HP — всегда (боёвка — центральный трек); Seriously Wounded —
-// когда HP ≤ ½ (штраф уже действует); Heat — когда ≥ 1 (розыск начался).
+// CyberpunkRuleset — the RED RULESET axis. Names the meters and decides from
+// state which ones to surface. Surface thresholds: Humanity always (signature
+// meter); HP always (combat is the central track); Seriously Wounded when
+// HP ≤ ½ (penalty already active); Heat when ≥ 1 (manhunt has started).
 type CyberpunkRuleset struct{}
 
-// Meters — четыре RED-меры, поднятые из состояния актёра. Heat — house-rule
-// (наше дополнение под MMO-связь мира, а не RED). Именно Humanity/Heat,
-// которых нет у threshold и dnd5e, доказывают, что view-ось расширилась
-// (см. §3.5 хендоффа cyberpunk).
+// Meters — four RED meters read from the actor's state. Heat is a house-rule
+// (our extension for the MMO world-link, not standard RED). Humanity and Heat,
+// which Threshold and dnd5e do not have, prove the view axis has been extended
+// (see §3.5 of the cyberpunk handoff).
 func (CyberpunkRuleset) Meters(g *core.Game) []view.Meter {
 	sheet, _ := cyberpunk.ParseSheet(activeSheet(g))
 	maxHP := sheet.MaxHP()
-	// В store.Character.Harm — «заполненные ячейки урона»; для cyberpunk это
-	// количество HP, вычтенных из максимума. hp = max − harm.
+	// store.Character.Harm holds the filled damage slots; for cyberpunk that is
+	// the number of HP subtracted from the maximum. hp = max − harm.
 	ch := g.DB.Characters[g.Actor]
 	harm := 0
 	if ch != nil {
@@ -60,10 +61,10 @@ func (CyberpunkRuleset) Meters(g *core.Game) []view.Meter {
 			Value: 1, Max: &full, Surface: true,
 		})
 	}
-	// Heat — уровень розыска. Хранения на персонаже в фазе A нет: значение
-	// приходит из часов дела с известным ID «heat» (если автор кейса такие
-	// завёл). Отсутствие часов → мера не всплывает — экран чист, пока
-	// розыск не начали (см. §3.5: наше house-rule, помечено сверху).
+	// Heat — manhunt level. Not stored on the character in phase A: the value
+	// comes from the case clock with the known ID "heat" (if the case author
+	// defined one). No clock → meter does not surface — screen stays clean until
+	// the manhunt starts (see §3.5: our house-rule, noted above).
 	if heat, ok := heatValue(g); ok {
 		heatMax := heatMaxValue(g)
 		out = append(out, view.Meter{
@@ -73,8 +74,8 @@ func (CyberpunkRuleset) Meters(g *core.Game) []view.Meter {
 	return out
 }
 
-// activeSheet — сырьё листа актёра из базы. Пусто, если персонаж не найден:
-// нулевой лист безопасен для формул RED.
+// activeSheet — raw actor sheet from the database. Empty if the character is
+// not found: a zero sheet is safe for the RED formulas.
 func activeSheet(g *core.Game) []byte {
 	ch, ok := g.DB.CharacterByID(g.Actor)
 	if !ok || ch == nil {
@@ -83,10 +84,10 @@ func activeSheet(g *core.Game) []byte {
 	return ch.Sheet
 }
 
-// heatValue — «розыск» из часов дела с ID "heat"; ok=false, если таких
-// часов не заведено. Знать про часы правило не считается нарушением
-// изоляции: часы — общий примитив ядра, а «heat» как имя — соглашение
-// киберпанк-кейсов (house-rule), не выдумка на клиенте.
+// heatValue — manhunt level from the case clock with ID "heat"; ok=false if no
+// such clock exists. Knowing about clocks is not an isolation violation: clocks
+// are a shared core primitive, and "heat" as a name is a cyberpunk-case
+// convention (house-rule), not something invented on the client.
 func heatValue(g *core.Game) (int, bool) {
 	for _, c := range g.C.Snapshot() {
 		if c.ID == store.ClockID("heat") {

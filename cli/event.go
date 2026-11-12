@@ -5,53 +5,54 @@ import (
 	"io"
 )
 
-// EventKind — что это за строка вывода. Без вида и автора метку говорящего
-// пришлось бы восстанавливать разбором напечатанного текста, то есть парсить
-// собственный вывод.
+// EventKind — what kind of output line this is. Without kind and speaker, the
+// speaker label would have to be recovered by parsing the printed text —
+// i.e., parsing the game's own output.
 type EventKind string
 
 const (
-	EventScene   EventKind = "scene"   // описание места
-	EventProse   EventKind = "prose"   // проза Мастера об исходе хода
-	EventSpeech  EventKind = "speech"  // прямая речь: NPC или игрок
-	EventSystem  EventKind = "system"  // справка, факты, часы, состояние
-	EventRefusal EventKind = "refusal" // «нельзя: …»
-	EventPrompt  EventKind = "prompt"  // игра спросила: слот обвинения, уточнение
-	// EventOptions — набор вариантов хода. Отдельный вид по той же причине,
-	// что EventPrompt: это не строка транскрипта, а панель, которая себя
-	// заменяет каждый ход. В потоке она копилась бы дюжинами устаревших копий.
+	EventScene   EventKind = "scene"   // location description
+	EventProse   EventKind = "prose"   // Master's prose about the turn outcome
+	EventSpeech  EventKind = "speech"  // direct speech: NPC or player
+	EventSystem  EventKind = "system"  // help, facts, clocks, state
+	EventRefusal EventKind = "refusal" // "нельзя: …"
+	EventPrompt  EventKind = "prompt"  // game asked: accusation slot, clarification
+	// EventOptions — a set of move options. A separate kind for the same reason
+	// as EventPrompt: it is not a transcript line but a panel that replaces
+	// itself each turn. In a stream it would accumulate dozens of stale copies.
 	EventOptions EventKind = "options"
-	EventNote    EventKind = "note" // поломка надстройки: «Мастер промолчал»
-	// EventHunch — подсказка чутья: мысль самого игрока, а не чья-то речь.
-	// Отдельный вид, потому что автора у неё нет ни одного из существующих:
-	// это не мир (Мастер), не персонаж и не служебный вывод.
+	EventNote    EventKind = "note" // superstructure failure: "Master was silent"
+	// EventHunch — a hunch hint: the player's own thought, not anyone's speech.
+	// A separate kind because none of the existing speakers fit it: it is
+	// neither the world (Master), nor a character, nor system output.
 	EventHunch EventKind = "hunch"
 )
 
-// Event — единица вывода. Text уже отрендерен: приёмник его не собирает и не
-// разбирает, а показывает. Так построчный режим остаётся побайтово прежним.
+// Event — a unit of output. Text is already rendered: the receiver does not
+// assemble or parse it, it displays it. This keeps line-by-line mode
+// byte-identical.
 type Event struct {
 	Kind    EventKind
-	Speaker string // «Берн, стражник» либо «Вы»; только у EventSpeech
+	Speaker string // "Берн, стражник" or "Вы"; only on EventSpeech
 	Text    string
 }
 
-// Sink — куда уходит вывод сессии. Интерфейс нужен, чтобы полноэкранный режим
-// был вторым приёмником, а не вторым форматом вывода.
+// Sink — where session output goes. The interface exists so that full-screen
+// mode can be a second receiver, not a second output format.
 type Sink interface{ Emit(Event) }
 
-// TextSink печатает событие как есть. Это сегодняшнее поведение игры целиком:
-// вид и автор ему не нужны, потому что текст уже собран.
+// TextSink prints the event as-is. This is the entire current game behavior:
+// it needs neither kind nor speaker because the text is already assembled.
 type TextSink struct{ W io.Writer }
 
 func (t TextSink) Emit(e Event) { fmt.Fprint(t.W, e.Text) }
 
-// SpeakerOf — кто автор события. Пусто у служебного вывода: подписывать
-// список команд чьим-то именем значит врать об авторстве.
+// SpeakerOf — who authored the event. Empty for system output: attributing a
+// command list to someone is lying about authorship.
 //
-// Живёт в cli, а не у приёмника, потому что авторство — свойство события.
-// Пока функция принадлежала полноэкранному режиму, построчная запись обязана
-// была её продублировать, а два ответа на один вопрос разъезжаются молча.
+// Lives in cli, not in the receiver, because authorship is a property of the
+// event. When this function belonged to the full-screen mode, the line-by-line
+// recorder had to duplicate it, and two answers to one question diverge silently.
 func SpeakerOf(e Event) string {
 	switch e.Kind {
 	case EventSpeech:
@@ -59,17 +60,17 @@ func SpeakerOf(e Event) string {
 	case EventProse, EventScene:
 		return MasterName
 	case EventHunch:
-		// Автор у чутья есть (в Speaker), но метка блока не ставится: пометка
-		// уже стоит в самой строке, потому что построчный режим меток автора
-		// не печатает и там мысль иначе слилась бы с прозой. Вторая метка
-		// сверху была бы тем же удвоением имени, каким страдала подсказка
-		// напарника.
+		// A hunch has a speaker (in Speaker), but the block label is not printed:
+		// the label is already in the line itself, because line-by-line mode
+		// does not print speaker labels and the thought would otherwise merge
+		// with prose. A second label on top would be the same name-doubling that
+		// plagued a partner's hints.
 		return ""
 	case EventRefusal:
-		// Отказ мира произносит Мастер и подписан им в данных. Служебный
-		// отказ — «не понял», «переводчик недоступен» — автора не несёт: это
-		// про инструмент, а не про мир, и подписывать его Мастером значит
-		// врать игроку о причине.
+		// A world refusal is spoken by the Master and attributed to them in data.
+		// A system refusal — "not understood", "translator unavailable" — carries
+		// no author: it is about the tool, not the world, and attributing it to
+		// the Master means lying to the player about the cause.
 		return e.Speaker
 	default:
 		return ""

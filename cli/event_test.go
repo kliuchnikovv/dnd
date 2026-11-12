@@ -7,8 +7,8 @@ import (
 	"github.com/kliuchnikovv/dnd/core"
 )
 
-// TextSink печатает событие дословно: построчный вывод обязан остаться
-// побайтово тем же, иначе скрипты и тесты начнут расходиться с игрой.
+// TextSink prints events verbatim: line-by-line output must remain byte-identical,
+// otherwise scripts and tests will start diverging from the game.
 func TestTextSinkPrintsTextVerbatim(t *testing.T) {
 	var out strings.Builder
 	sink := TextSink{W: &out}
@@ -17,12 +17,12 @@ func TestTextSinkPrintsTextVerbatim(t *testing.T) {
 
 	want := "== Пристань ==\n— Добрый день.\n"
 	if got := out.String(); got != want {
-		t.Errorf("напечатано %q, ждали %q", got, want)
+		t.Errorf("printed %q, want %q", got, want)
 	}
 }
 
-// Сессия пишет в приёмник, а не в io.Writer: без этого «кто говорит» можно
-// узнать только разбором собственного напечатанного текста.
+// The session emits to a sink, not to an io.Writer: without this, knowing "who
+// spoke" would require parsing the printed text.
 func TestSessionEmitsToSink(t *testing.T) {
 	g := renderGame(t)
 	rec := &recordSink{}
@@ -31,10 +31,10 @@ func TestSessionEmitsToSink(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(rec.events) == 0 {
-		t.Fatal("сессия не отдала ни одного события")
+		t.Fatal("session emitted no events")
 	}
-	// Порядок старта: брифинг (проза Мастера), известное (печать кода), место.
-	// Игрок обязан узнать, зачем он здесь, прежде чем увидеть, где он.
+	// Start order: briefing (Master's prose), known (code output), scene.
+	// The player must learn why they are there before seeing where they are.
 	var order []EventKind
 	for _, e := range rec.events {
 		order = append(order, e.Kind)
@@ -42,7 +42,7 @@ func TestSessionEmitsToSink(t *testing.T) {
 	want := []EventKind{EventProse, EventSystem, EventScene}
 	for i, k := range want {
 		if i >= len(order) || order[i] != k {
-			t.Fatalf("порядок старта %v, ждали %v", order, want)
+			t.Fatalf("start order %v, want %v", order, want)
 		}
 	}
 }
@@ -51,9 +51,9 @@ type recordSink struct{ events []Event }
 
 func (r *recordSink) Emit(e Event) { r.events = append(r.events, e) }
 
-// Метка говорящего берётся из данных, а не из тире в начале строки: разбирать
-// собственный вывод, чтобы понять, кто сказал, — та же ошибка, что читать
-// канон из прозы.
+// The speaker label comes from data, not from a leading dash in the line:
+// parsing your own output to know who spoke is the same mistake as reading
+// canon from prose.
 func TestSpeechCarriesSpeaker(t *testing.T) {
 	g := renderGame(t)
 	rec := &recordSink{}
@@ -71,17 +71,17 @@ func TestSpeechCarriesSpeaker(t *testing.T) {
 		}
 	}
 	if len(speech) != 1 {
-		t.Fatalf("событий речи %d, ждали одно", len(speech))
+		t.Fatalf("speech events: %d, want 1", len(speech))
 	}
 	if !strings.Contains(speech[0].Speaker, "Токе") {
-		t.Errorf("говорящий %q", speech[0].Speaker)
+		t.Errorf("speaker %q", speech[0].Speaker)
 	}
 	if !strings.Contains(speech[0].Text, "Мокро сегодня.") {
-		t.Errorf("реплика %q", speech[0].Text)
+		t.Errorf("line %q", speech[0].Text)
 	}
 }
 
-// Речь игрока — тоже речь, и у неё тоже есть автор.
+// Player speech is also speech, and it also has an author.
 func TestPlayerSpeechIsMarkedAsPlayers(t *testing.T) {
 	g := renderGame(t)
 	rec := &recordSink{}
@@ -97,11 +97,11 @@ func TestPlayerSpeechIsMarkedAsPlayers(t *testing.T) {
 			return
 		}
 	}
-	t.Errorf("речь игрока не помечена автором: %+v", rec.events)
+	t.Errorf("player speech not marked with an author: %+v", rec.events)
 }
 
-// Отказ мира произносит Мастер: в чате безличная служебная строка рядом с
-// живыми репликами читается как поломка, а не как ответ собеседника.
+// A world refusal is voiced by the Master: in chat mode an impersonal system
+// line next to live speech reads as a game malfunction, not as a reply.
 func TestRefusalCarriesMasterAsSpeaker(t *testing.T) {
 	g := renderGame(t)
 	rec := &recordSink{}
@@ -117,55 +117,55 @@ func TestRefusalCarriesMasterAsSpeaker(t *testing.T) {
 			continue
 		}
 		if e.Speaker != MasterName {
-			t.Errorf("отказ без автора: %+v", e)
+			t.Errorf("refusal has no author: %+v", e)
 		}
 		if !strings.Contains(e.Text, "отводит взгляд") {
-			t.Errorf("голос Мастера не доехал: %q", e.Text)
+			t.Errorf("Master's voice did not arrive: %q", e.Text)
 		}
-		// Механику печатает код, а не модель: «ход не потрачен» — это факт
-		// движка, и отдавать его прозе значит позволить ей об этом врать.
+		// Mechanics are printed by code, not by the model: "turn not spent" is an
+		// engine fact, and delegating it to prose means letting prose lie about it.
 		if !strings.Contains(e.Text, "ход не потрачен") {
-			t.Errorf("потерян признак того, что отказ не потратил ход: %q", e.Text)
+			t.Errorf("turn-not-spent marker lost: %q", e.Text)
 		}
 		return
 	}
-	t.Fatalf("отказа в событиях нет: %+v", rec.events)
+	t.Fatalf("no refusal in events: %+v", rec.events)
 }
 
-// Без голоса Мастера отказ печатается как раньше, побайтово: игра без моделей
-// обязана работать как работала.
+// Without the Master's voice a refusal prints as before, byte-identically: a
+// game without models must work as it did before.
 func TestRefusalWithoutVoiceIsUnchanged(t *testing.T) {
 	var plain, voiced strings.Builder
 	script := "question toke f_нет\nquit\n"
 	if err := NewSession(renderGame(t), strings.NewReader(script), &plain).Run(); err != nil {
 		t.Fatal(err)
 	}
-	// Голос, который промолчал (сбой модели), обязан дать тот же вывод: откат
-	// на авторский текст — не «почти как раньше», а ровно как раньше.
+	// A voice that went silent (model failure) must give the same output: falling
+	// back to the authored text is not "almost the same", it is exactly the same.
 	if err := NewSession(renderGame(t), strings.NewReader(script), &voiced).
 		WithRefusalVoice(func(string) string { return "" }).Run(); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(plain.String(), "нельзя:") {
-		t.Fatalf("отказ не напечатан: %q", plain.String())
+		t.Fatalf("refusal not printed: %q", plain.String())
 	}
 	if plain.String() != voiced.String() {
-		t.Errorf("молчащий голос изменил вывод:\n без: %q\n с:   %q", plain.String(), voiced.String())
+		t.Errorf("silent voice changed the output:\n without: %q\n with:    %q", plain.String(), voiced.String())
 	}
 }
 
-// Подсказке не нужен говорящий: она принадлежит игроку, а не персонажу.
-// Раньше она уходила речью напарника и требовала, чтобы тот был в деле; теперь
-// требуется только сама подсказка.
+// The hunch needs no speaker: it belongs to the player, not to a character.
+// It used to arrive as partner speech and required that partner to be in the
+// case; now only the hunch itself is required.
 func TestHunchIsEmittedWithoutAnySpeakingEntity(t *testing.T) {
-	// Дело «Гавань»: в минимальном единственная подсказка указывает на факт из
-	// start_facts, то есть на уже известное, и сработать не может никогда.
+	// The Harbour case: in the minimal case the only hunch points to a fact from
+	// start_facts — already known — and can never fire.
 	g := harbourGame(t)
 	rec := &recordSink{}
-	// Отказы подряд — самый чистый признак того, что игрок встал.
+	// Consecutive refusals are the clearest sign the player is stuck.
 	script := strings.Repeat("question bern f_нет\n", core.HintAfter) + "quit\n"
-	// Чутьё выключено по умолчанию — тест проверяет его саму механику,
-	// поэтому включает.
+	// The hunch is off by default — the test checks the mechanism itself, so
+	// it enables it.
 	s := NewSession(g, strings.NewReader(script), &strings.Builder{}).WithSink(rec).WithHunch()
 	if err := s.Run(); err != nil {
 		t.Fatal(err)
@@ -176,17 +176,17 @@ func TestHunchIsEmittedWithoutAnySpeakingEntity(t *testing.T) {
 			continue
 		}
 		if e.Speaker != HunchName {
-			t.Errorf("подсказка подписана %q, ждали %q", e.Speaker, HunchName)
+			t.Errorf("hunch labelled %q, want %q", e.Speaker, HunchName)
 		}
 		return
 	}
-	t.Fatalf("подсказки в событиях нет: %+v", rec.events)
+	t.Fatalf("no hunch in events: %+v", rec.events)
 }
 
-// По умолчанию чутьё молчит. Живой прогон показал, почему: счётчик холостых
-// ходов считает любой ход без находки, а осмотр без находки — это нормальный
-// осмотр, а не «встал». Подсказка приходила спокойно исследующему игроку и
-// читала решение вслух; не вовремя она хуже, чем никак.
+// The hunch is silent by default. A live playtest showed why: the idle-turn
+// counter counts any turn without a find, and an examine without a find is a
+// normal examine, not a stuck player. The hunch was reaching a calmly exploring
+// player and reading the solution aloud; untimely it is worse than nothing.
 func TestHunchIsSilentUnlessAskedFor(t *testing.T) {
 	g := harbourGame(t)
 	rec := &recordSink{}
@@ -197,7 +197,7 @@ func TestHunchIsSilentUnlessAskedFor(t *testing.T) {
 	}
 	for _, e := range rec.events {
 		if e.Kind == EventHunch {
-			t.Errorf("чутьё сработало без спроса: %q", e.Text)
+			t.Errorf("hunch fired without being asked for: %q", e.Text)
 		}
 	}
 }

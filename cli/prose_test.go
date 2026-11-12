@@ -16,92 +16,96 @@ func proseGame(t *testing.T) *core.Game {
 	return core.NewGame(*withActorCharacter(cfg))
 }
 
-// Брифинг не гвардится состоянием: State пуст намеренно, Frame — авторский текст.
+// The briefing is not gated on state: State is intentionally empty, Frame is
+// the authored text.
 func TestBriefingProseHasNoState(t *testing.T) {
 	g := proseGame(t)
 	p := BriefingProse(g)
 	if p.Kind != ProseBriefing {
-		t.Fatalf("вид %q", p.Kind)
+		t.Fatalf("kind %q", p.Kind)
 	}
 	if len(p.State) != 0 {
-		t.Fatalf("у брифинга появился state: %v", p.State)
+		t.Fatalf("briefing has a state: %v", p.State)
 	}
 }
 
-// Проза места несёт рамку осмотра и дайджест состояния — те же, что печатает
-// Render.Scene.
+// Place prose carries the examine frame and the state digest — the same ones
+// that Render.Scene prints.
 func TestPlaceProseCarriesFrameAndState(t *testing.T) {
 	g := proseGame(t)
 	p := PlaceProse(g)
 	if p.Kind != ProsePlace {
-		t.Fatalf("вид %q", p.Kind)
+		t.Fatalf("kind %q", p.Kind)
 	}
 	if p.Frame != g.Flavour("look."+string(g.Node)) {
-		t.Fatalf("рамка места разошлась с Flavour")
+		t.Fatalf("place frame diverged from Flavour")
 	}
 	if len(p.State) == 0 {
-		t.Fatalf("проза места без дайджеста — гвардить нечем")
+		t.Fatalf("place prose without digest — nothing to gate on")
 	}
 }
 
-// Отказанный ход прозы исхода не даёт: описывать нечего.
+// A refused turn produces no outcome prose: there is nothing to describe.
 func TestOutcomeProseSkipsRefused(t *testing.T) {
 	g := proseGame(t)
 	if _, ok := OutcomeProse(g, core.Intent{}, core.TurnResult{Refused: true}); ok {
-		t.Fatal("у отказанного хода не должно быть прозы исхода")
+		t.Fatal("refused turn must not have outcome prose")
 	}
 	if _, ok := OutcomeProse(g, core.Intent{}, core.TurnResult{}); ok {
-		t.Fatal("без FlavourKey прозы исхода нет")
+		t.Fatal("without FlavourKey there is no outcome prose")
 	}
 }
 
-// Реплика NPC: разговорный ход с говорящим и авторской рамкой даёт ProseReply
-// с именем говорящего; без говорящего или без рамки — не даёт (нечего/некому).
+// NPC reply: a conversation turn with a speaker and an authored frame produces
+// ProseReply with the speaker's name; without a speaker or without a frame it
+// does not (nothing to say / no one to say it).
 func TestReplyProse(t *testing.T) {
 	g := proseGame(t)
 	talk := core.Intent{Args: core.Args{Target: "e_bern"}}
 
 	p, ok := ReplyProse(g, talk, core.TurnResult{FlavourKey: "talk.e_bern"})
 	if !ok {
-		t.Fatal("у разговорного хода с говорящим должна быть реплика")
+		t.Fatal("conversation turn with a speaker must have a reply")
 	}
 	if p.Kind != ProseReply {
-		t.Fatalf("вид %q, ждали reply", p.Kind)
+		t.Fatalf("kind %q, want reply", p.Kind)
 	}
 	if p.Speaking != "Берн, стражник" {
-		t.Fatalf("говорящий %q", p.Speaking)
+		t.Fatalf("speaker %q", p.Speaking)
 	}
 
 	if _, ok := ReplyProse(g, core.Intent{}, core.TurnResult{FlavourKey: "talk.e_bern"}); ok {
-		t.Fatal("без цели-NPC говорить некому — реплики нет")
+		t.Fatal("without a target NPC there is no one to speak — no reply")
 	}
 	if _, ok := ReplyProse(g, talk, core.TurnResult{}); ok {
-		t.Fatal("без FlavourKey реплику не на чем заземлить")
+		t.Fatal("without FlavourKey the reply has nothing to ground on")
 	}
 	if _, ok := ReplyProse(g, talk, core.TurnResult{FlavourKey: "talk.e_bern", Refused: true}); ok {
-		t.Fatal("у отказанного хода реплики нет")
+		t.Fatal("refused turn has no reply")
 	}
 }
 
-// Карточка отвечающего NPC доезжает вместе с рамкой: без неё Мастер видел
-// только строку small-talk и одинаково начинал про погоду. Проверяем, что
-// голос и быт из дневника подтянуты, а память последнего круга — присутствует.
+// The responding NPC's card arrives with the frame: without it the Master saw
+// only the small-talk line and started about the weather every time identically.
+// Verify that voice and biography from the dossier are attached, and that the
+// last-round memory is present.
 func TestReplyProseCarriesSpeakerCard(t *testing.T) {
 	g := proseGame(t)
-	// Один круг разговора в дневнике: реплика следующего хода обязана видеть
-	// прошлый, иначе повторит его дословно (живой прогон так и повторял).
+	// One conversation round in the dossier: the next turn's reply must see the
+	// previous one, otherwise it will repeat it verbatim (a live playtest did
+	// exactly that).
 	g.D.Remember("e_bern", "Добрый день!",
 		"Погода? Да что тут о ней говорить.", 1)
 
 	p, ok := ReplyProse(g, core.Intent{Args: core.Args{Target: "e_bern"}},
 		core.TurnResult{FlavourKey: "talk.e_bern"})
 	if !ok || p.Speaker == nil {
-		t.Fatal("у реплики нет карточки говорящего")
+		t.Fatal("reply has no speaker card")
 	}
 	if p.Speaker.Name == "" || p.Speaker.Voice == "" || p.Speaker.Life == "" {
-		t.Fatalf("карточка без голоса/быта: %+v", p.Speaker)
+		t.Fatalf("card without voice/biography: %+v", p.Speaker)
 	}
 	if len(p.Speaker.Recent) == 0 {
-		t.Fatal("в карточке нет памяти прошлого круга — Мастер повторит его дословно")
+		t.Fatal("card has no last-round memory — the Master will repeat it verbatim")
 	}
 }

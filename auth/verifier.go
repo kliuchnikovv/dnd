@@ -8,23 +8,23 @@ import (
 	"google.golang.org/api/idtoken"
 )
 
-// Verifier проверяет Google ID-token и извлекает личность. Интерфейс — чтобы
-// тесты и DEV_AUTH не ходили в сеть.
+// Verifier checks a Google ID token and extracts the identity. Interface — so
+// tests and DEV_AUTH don't hit the network.
 type Verifier interface {
 	Verify(ctx context.Context, idToken string) (Identity, error)
 }
 
 type googleVerifier struct {
 	validator *idtoken.Validator
-	// clientIDs — допустимые audience. Их несколько, потому что на разных
-	// платформах Google кладёт в aud РАЗНЫЙ client: нативный iOS-вход даёт
-	// aud=iOS-client, web/бэкенд-паттерн — web-client, Android — свой. Токен
-	// проходит, если его aud совпал с любым из заявленных.
+	// clientIDs — allowed audiences. There are several because Google puts a
+	// DIFFERENT client in aud on different platforms: native iOS login gives
+	// aud=iOS-client, web/backend pattern — web-client, Android — its own.
+	// A token passes if its aud matches any of the declared ones.
 	clientIDs []string
 }
 
-// ParseClientIDs разбирает список client-id из одной строки env (через запятую):
-// пробелы срезаются, пустые отбрасываются. Пустой вход — пустой список.
+// ParseClientIDs parses the client-id list from a single env string (comma-separated):
+// spaces are trimmed, empty entries are discarded. Empty input — empty list.
 func ParseClientIDs(s string) []string {
 	var out []string
 	for _, part := range strings.Split(s, ",") {
@@ -35,12 +35,13 @@ func ParseClientIDs(s string) []string {
 	return out
 }
 
-// NewGoogleVerifier — прод-проверка против accounts.google.com. Токен принят,
-// если его audience совпал с одним из clientIDs. Пустой список — ошибка: без
-// заявленной аудитории проверять нечего (любой валидный Google-токен прошёл бы).
+// NewGoogleVerifier — production verification against accounts.google.com. A token
+// is accepted if its audience matches one of the clientIDs. Empty list — error:
+// without a declared audience there's nothing to verify against (any valid Google
+// token would pass).
 func NewGoogleVerifier(ctx context.Context, clientIDs []string) (Verifier, error) {
 	if len(clientIDs) == 0 {
-		return nil, fmt.Errorf("auth: нужен хотя бы один Google client id")
+		return nil, fmt.Errorf("auth: at least one Google client id is required")
 	}
 	v, err := idtoken.NewValidator(ctx)
 	if err != nil {
@@ -50,9 +51,9 @@ func NewGoogleVerifier(ctx context.Context, clientIDs []string) (Verifier, error
 }
 
 func (g *googleVerifier) Verify(ctx context.Context, idToken string) (Identity, error) {
-	// Пробуем каждый заявленный audience: Validate проверяет подпись/issuer/
-	// срок И совпадение aud с переданным id. Валидатор кэширует ключи Google,
-	// поэтому повтор для двух-трёх client id стоит дёшево (без новой сети).
+	// Try each declared audience: Validate checks signature/issuer/expiry AND
+	// aud matching the passed id. The validator caches Google keys, so repeating
+	// for two or three client ids is cheap (no extra network calls).
 	var lastErr error
 	for _, id := range g.clientIDs {
 		p, err := g.validator.Validate(ctx, idToken, id)
@@ -67,12 +68,12 @@ func (g *googleVerifier) Verify(ctx context.Context, idToken string) (Identity, 
 			Picture: str(p.Claims["picture"]),
 		}, nil
 	}
-	return Identity{}, fmt.Errorf("auth: id-token не прошёл ни по одному audience: %w", lastErr)
+	return Identity{}, fmt.Errorf("auth: id-token failed all audiences: %w", lastErr)
 }
 
 func str(v any) string { s, _ := v.(string); return s }
 
-// FakeVerifier — детерминированная проверка для тестов и DEV_AUTH.
+// FakeVerifier — deterministic verifier for tests and DEV_AUTH.
 type FakeVerifier struct {
 	ID  Identity
 	Err error

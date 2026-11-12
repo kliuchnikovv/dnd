@@ -9,15 +9,16 @@ import (
 	"github.com/kliuchnikovv/dnd/store"
 )
 
-// Слова для набора вариантов. Ядро говорит, что можно сделать; как это
-// называется по-русски — здесь.
+// Words for the option set. The core says what can be done; what it is called
+// in Russian lives here.
 //
-// Разделение не педантизм: оживить формулировку моделью можно будет, не тронув
-// набор, — а значит, и не тронув ни его детерминизм, ни его leak-безопасность.
+// The separation is not pedantry: the wording can be animated by a model
+// without touching the set — and therefore without touching its determinism
+// or its leak-safety.
 
-// classWords — класс проверки словами игрока. Печатается класс, а НЕ порог:
-// число живёт в гейте держателя, то есть в данных дела, и напечатать его значило
-// бы разметить, у каких целей есть авторский контент (ADR-0003, T2).
+// classWords — a check's class in the player's words. The class is printed,
+// NOT the threshold: the number lives in the holder's gate, i.e. in case data,
+// and printing it would reveal which targets have authored content (ADR-0003, T2).
 var classWords = map[core.VerbClass]string{
 	core.ClassInvestigate: "расследование",
 	core.ClassReason:      "рассуждение",
@@ -29,21 +30,21 @@ var classWords = map[core.VerbClass]string{
 	core.ClassSkill:       "ловкость",
 }
 
-// affordancePrompt — строка под списком. Свободный ввод равноправен, и игрок
-// обязан это видеть: список без неё читается как закрытое меню, то есть ровно
-// как тот тупик, из которого эта ветка выбиралась.
+// affordancePrompt — the line below the list. Free input is a first-class
+// option, and the player must see it: a list without this line reads as a
+// closed menu — exactly the dead end this branch was trying to escape.
 const affordancePrompt = "  или напиши своими словами\n"
 
-// Affordances печатает набор вариантов нумерованным списком.
+// Affordances prints the option set as a numbered list.
 //
-// words — слова Мастера; пусто либо не той длины означает кодовые. Длина
-// сверяется и здесь, хотя её уже сверила сессия: печать — последнее место,
-// где строка может съехать на соседний интент, и второй раз это дешевле, чем
-// один раз не проверить.
+// words — the Master's words; empty or the wrong length means code labels.
+// Length is checked here too, even though the session already checked it:
+// printing is the last place where a string can slip to the wrong intent,
+// and checking twice is cheaper than missing it once.
 //
-// Номера — способ ввода, а не разметка: под номером и под словами игрока лежит
-// один и тот же путь применения. Ведущего тире здесь нет намеренно — строка,
-// начинающаяся с тире, разбирается как прямая речь.
+// Numbers are an input method, not layout: the same path applies a numbered
+// choice and a player's own words. The leading dash is intentionally absent —
+// a line starting with a dash is parsed as direct speech.
 func (r Render) Affordances(g *core.Game, list []core.Affordance, words []string) string {
 	if len(list) == 0 {
 		return ""
@@ -67,13 +68,14 @@ func (r Render) Affordances(g *core.Game, list []core.Affordance, words []string
 	return b.String()
 }
 
-// Quoted берёт реплику в кавычки. Уже закавыченную не удваивает: Мастера
-// просили писать без кавычек, но просьба — не гарантия, а две пары подряд
-// увидит игрок, а не тест.
+// Quoted wraps a reply line in guillemets. It does not double-wrap an already
+// quoted line: the Master was asked to write without quotes, but that is a
+// request not a guarantee, and two pairs in a row would be seen by the player,
+// not the test.
 //
-// Экспортирован по той же причине, что и AffordanceLabel: полноэкранный режим
-// рисует набор своей панелью, и он обязан быть тем же выводом, а не вторым его
-// форматом — значит, кавычки ставятся здесь же, одной функцией на оба приёмника.
+// Exported for the same reason as AffordanceLabel: full-screen mode renders
+// the set in its own panel, and it must produce the same output, not a second
+// format of it — so quoting happens here, in one function for both receivers.
 func Quoted(line string) string {
 	line = strings.TrimSpace(line)
 	if strings.HasPrefix(line, "«") && strings.HasSuffix(line, "»") {
@@ -82,12 +84,13 @@ func Quoted(line string) string {
 	return "«" + line + "»"
 }
 
-// AffordanceLabel — вариант словами. Имена берутся из тех же таблиц, что у
-// списка целей: разойдись они, игрок читал бы про «e_bern».
+// AffordanceLabel — an option in words. Names come from the same tables as the
+// target list: if they diverged, the player would see "e_bern" in the same
+// place the target list prints "Берн, стражник".
 //
-// Экспортирован для полноэкранного режима: он рисует строки сам, потому что
-// подсвечивает выбранную. Нумерацию и рамку списка при этом даёт Affordances —
-// два места печати одного и того же разошлись бы.
+// Exported for full-screen mode: it renders lines itself because it highlights
+// the selected one. Numbering and the list frame come from Affordances —
+// two places printing the same thing would drift.
 func AffordanceLabel(g *core.Game, a core.Affordance) string {
 	label := affordanceAction(g, a)
 	if word, ok := classWords[a.Check]; ok {
@@ -102,8 +105,8 @@ func affordanceAction(g *core.Game, a core.Affordance) string {
 	case "talk_to":
 		return "заговорить с " + entityName(g, args.Target)
 	case "question":
-		// Открытый вопрос, без темы: человек расскажет то, что готов
-		// рассказать. Названная тема в набор не попадает — см. core.
+		// Open question, no topic: the person will tell what they are willing to.
+		// A named topic does not appear in the set — see core.
 		return "расспросить " + entityName(g, args.Target)
 	case "examine":
 		return "осмотреть " + entityName(g, args.Target)
@@ -112,15 +115,15 @@ func affordanceAction(g *core.Game, a core.Affordance) string {
 	case "present":
 		return "предъявить " + itemName(g, args.Item) + " — " + entityName(g, args.Target)
 	default:
-		// Незнакомый глагол печатается как есть. Молча пропустить вариант
-		// значило бы показать игроку список короче того, что предложило ядро.
+		// An unknown verb is printed as-is. Silently skipping an option would
+		// show the player a shorter list than the core offered.
 		return string(a.Intent.Verb) + " " + string(args.Target)
 	}
 }
 
-// entityName — имя цели. Люди и детали места вместе: целью бывает и то и
-// другое, и брать имена из двух разных мест значило бы получить «e_bern» ровно
-// там, где список целей печатает «Берн, стражник».
+// entityName — the target's name. People and scene details together: a target
+// can be either, and looking up names from two different places would produce
+// "e_bern" in exactly the place the target list prints "Берн, стражник".
 func entityName(g *core.Game, id store.EntityID) string {
 	if e, ok := g.DB.Entities[id]; ok {
 		return shortName(e.Name)
@@ -131,10 +134,11 @@ func entityName(g *core.Game, id store.EntityID) string {
 	return string(id)
 }
 
-// shortName — имя без пояснения после запятой. В списке целей «Берн, стражник»
-// читается как надо, но во фразе получается «заговорить с Берн, стражник»:
-// пояснение стоит в именительном и с фразой не согласуется. Отрезается именно
-// оно, а не любая запятая, — и только здесь: в перечне пояснение полезно.
+// shortName — the name without the qualifier after the comma. In a target list
+// "Берн, стражник" reads fine, but in a phrase it becomes "заговорить с Берн,
+// стражник": the qualifier is in the nominative and doesn't agree with the
+// phrase. Only the qualifier is stripped, not any comma — and only here:
+// the qualifier is useful in the list.
 func shortName(name string) string {
 	if i := strings.Index(name, ","); i > 0 {
 		return strings.TrimSpace(name[:i])
@@ -149,20 +153,21 @@ func itemName(g *core.Game, id string) string {
 	return id
 }
 
-// Option — вариант, которому нужны слова. Копия формы, а не структура master:
-// cli не импортирует надстройки, иначе направление слоёв развернулось бы.
+// Option — an option that needs words. A copy of the form, not a master
+// structure: cli does not import superstructures, otherwise the layer
+// direction would reverse.
 type Option struct {
 	Text  string
 	Reply bool
 }
 
-// OptionVoicer — необязательные слова для набора. Без него печатаются кодовые:
-// игра без моделей обязана работать как работала.
+// OptionVoicer — optional words for the option set. Without it code labels are
+// printed: a game without models must work as it did before.
 type OptionVoicer interface {
 	VoiceOptions(ctx context.Context, opts []Option) ([]string, error)
 }
 
-// optionsFor — набор в форме заказа на слова.
+// optionsFor — the set as a word-request form.
 func optionsFor(g *core.Game, list []core.Affordance) []Option {
 	out := make([]Option, 0, len(list))
 	for _, a := range list {
@@ -171,8 +176,9 @@ func optionsFor(g *core.Game, list []core.Affordance) []Option {
 	return out
 }
 
-// optionsKey — отпечаток набора. Слова просятся только когда набор сменился:
-// он часто повторяется от хода к ходу, и повтор платить не должен.
+// optionsKey — fingerprint of the option set. Words are requested only when
+// the set has changed: it often repeats from turn to turn, and repetition
+// should not incur a cost.
 func optionsKey(list []core.Affordance) string {
 	var b strings.Builder
 	for _, a := range list {

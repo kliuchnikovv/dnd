@@ -10,7 +10,7 @@ import (
 
 func TestForteMerloLoadsAndValidates(t *testing.T) {
 	if _, err := cases.Load("case.json"); err != nil {
-		t.Fatalf("дело не проходит валидацию:\n%v", err)
+		t.Fatalf("case failed validation:\n%v", err)
 	}
 }
 
@@ -20,21 +20,21 @@ func TestFlavourIsRealProseNotStubs(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(cfg.Flavour) < 60 {
-		t.Errorf("текстов всего %d — дело недописано", len(cfg.Flavour))
+		t.Errorf("only %d texts — case is unfinished", len(cfg.Flavour))
 	}
 	for key, text := range cfg.Flavour {
 		if len([]rune(text)) < 20 {
-			t.Errorf("текст %q слишком короток: %q", key, text)
+			t.Errorf("text %q is too short: %q", key, text)
 		}
 		for _, stub := range []string{"TODO", "TBD", "stub", "lorem", "заглушка"} {
 			if strings.Contains(strings.ToLower(text), stub) {
-				t.Errorf("текст %q — заглушка: %q", key, text)
+				t.Errorf("text %q is a stub: %q", key, text)
 			}
 		}
 	}
 }
 
-// Порог 2-из-3 — та фича, ради которой расширяли движок. Дело обязано её нести.
+// The 2-of-3 threshold is the feature the engine was extended for. The case must use it.
 func TestHowSlotUsesTwoOfThreeThreshold(t *testing.T) {
 	cfg, err := cases.Load("case.json")
 	if err != nil {
@@ -51,7 +51,7 @@ func TestHowSlotUsesTwoOfThreeThreshold(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Error("держатель f_strangled_and_staged не использует порог 2 из 3")
+		t.Error("holder of f_strangled_and_staged does not use the 2-of-3 threshold")
 	}
 }
 
@@ -60,21 +60,21 @@ func TestTruthFactsHaveIndependentSources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Факты, закрывающие слоты обвинения, должны собираться из независимых
-	// источников — иначе корроборация не даст порога 0.8.
+	// Facts covering accusation slots must come from independent sources —
+	// otherwise corroboration cannot reach the 0.8 threshold.
 	for _, f := range []store.FactID{"f_drug_program", "f_emilien_at_dawn"} {
 		var srcs []store.EntityID
 		for _, h := range cfg.DB.Holders[f] {
 			srcs = append(srcs, h.HolderID)
 		}
 		if len(srcs) < 3 {
-			t.Errorf("у %s всего %d источников: %v", f, len(srcs), srcs)
+			t.Errorf("%s has only %d sources: %v", f, len(srcs), srcs)
 			continue
 		}
 		for i := range srcs {
 			for j := i + 1; j < len(srcs); j++ {
 				if cfg.DB.Related(srcs[i], srcs[j]) {
-					t.Errorf("%s: источники %s и %s связаны — не сложатся",
+					t.Errorf("%s: sources %s and %s are related — corroboration will not add up",
 						f, srcs[i], srcs[j])
 				}
 			}

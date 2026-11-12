@@ -61,7 +61,7 @@ func (a *anthropicProvider) Complete(ctx context.Context, model string, r Reques
 
 	msg, err := a.client.Messages.New(ctx, params)
 	if err != nil {
-		return Response{}, fmt.Errorf("llm: вызов модели %s: %w", model, err)
+		return Response{}, fmt.Errorf("llm: model call %s: %w", model, err)
 	}
 
 	resp := Response{Usage: Usage{
@@ -78,7 +78,7 @@ func (a *anthropicProvider) Complete(ctx context.Context, model string, r Reques
 				return resp, nil
 			}
 		}
-		return Response{}, fmt.Errorf("llm: модель %s не вернула структурированный ответ", model)
+		return Response{}, fmt.Errorf("llm: model %s returned no structured response", model)
 	}
 
 	var b strings.Builder
@@ -136,7 +136,7 @@ func (s *anthropicStream) Recv() (Delta, error) {
 		}
 	}
 	if err := s.stream.Err(); err != nil {
-		return Delta{}, fmt.Errorf("llm: поток модели: %w", err)
+		return Delta{}, fmt.Errorf("llm: model stream: %w", err)
 	}
 	return Delta{}, io.EOF
 }
@@ -152,10 +152,10 @@ func (a *anthropicProvider) schemaTool(schema string) (*anthropic.ToolParam, err
 		Required   []string `json:"required"`
 	}
 	if err := json.Unmarshal([]byte(schema), &s); err != nil {
-		return nil, fmt.Errorf("llm: схема не разобралась: %w", err)
+		return nil, fmt.Errorf("llm: schema could not be parsed: %w", err)
 	}
 	if s.Properties == nil {
-		return nil, fmt.Errorf("llm: в схеме нет properties")
+		return nil, fmt.Errorf("llm: schema has no properties")
 	}
 	return &anthropic.ToolParam{
 		Name:   a.toolName,

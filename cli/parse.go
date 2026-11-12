@@ -1,5 +1,5 @@
-// Package cli — структурированный ввод и рендер. Никакого естественного языка:
-// «question ivar ledger», а не «спрошу кузнеца про книгу».
+// Package cli — structured input and rendering. No natural language:
+// "question ivar ledger", not "I'll ask the blacksmith about the book".
 package cli
 
 import (
@@ -31,25 +31,26 @@ type Command struct {
 	Kind   CommandKind
 	Intent core.Intent
 	Facts  []store.FactID
-	// Text — остаток строки вне прямой речи либо аргумент бесструктурных
-	// команд. Для речи в нём лежит указание адресата.
+	// Text — the remainder of the line outside quotes, or the argument of
+	// unstructured commands. For speech it holds the addressee hint.
 	Text string
 }
 
-var ErrUnknownVerb = errors.New("неизвестное действие")
+var ErrUnknownVerb = errors.New("unknown action")
 
-// speechPairs — парные обрамления прямой речи. Игрок сам помечает, что
-// отыгрывает персонажа, и на разбор такой строки не тратится вызов модели.
-var speechPairs = [][2]string{{`"`, `"`}, {"«", "»"}, {"'", "'"}, {"“", "”"}}
+// speechPairs — paired speech delimiters. The player marks themselves that
+// they are playing a character, and no model call is spent parsing such a line.
+var speechPairs = [][2]string{{`"`, `"`}, {"«", "»"}, {"'", "'"}, {""", """}}
 
-// speechDashes — речь через тире: в этой форме репликой считается вся строка.
+// speechDashes — speech via dash: the whole line is treated as direct speech
+// in this form.
 var speechDashes = []string{"—", "–", "-"}
 
-// Speech выделяет прямую речь и остаток строки.
+// Speech extracts direct speech and the remainder of the line.
 //
-// Кавычки ищутся ГДЕ УГОДНО, а не только в начале: «Обращаясь к Нильсу —
-// "а ты ничего не видел?"» это обычная запись, и остаток нужен, чтобы понять,
-// к кому обращаются.
+// Quotes are searched ANYWHERE, not only at the start: "Addressing Nils —
+// 'did you see anything?'" is a normal input, and the remainder is needed to
+// know who is being addressed.
 func Speech(line string) (said, rest string, ok bool) {
 	line = strings.TrimSpace(line)
 	for _, pair := range speechPairs {
@@ -80,27 +81,27 @@ func Speech(line string) (said, rest string, ok bool) {
 	return "", "", false
 }
 
-// Parse разбирает одну строку ввода. Пустые строки и строки-комментарии дают
-// CmdNone: скриптовый прогон читает те же файлы, что пишет человек.
+// Parse parses one input line. Empty lines and comment lines return CmdNone:
+// a scripted run reads the same files a human writes.
 func Parse(line string) (Command, error) {
 	line = strings.TrimSpace(line)
 	if line == "" || strings.HasPrefix(line, "#") {
 		return Command{Kind: CmdNone}, nil
 	}
-	// Прямая речь опознаётся до всего остального: «Что нового?» в кавычках —
-	// это реплика персонажа, а не команда осмотреться.
+	// Direct speech is recognised before everything else: "What's new?" in
+	// quotes is a character's line, not a look-around command.
 	if said, rest, ok := Speech(line); ok {
 		return Command{Kind: CmdAction, Text: rest, Intent: core.Intent{
 			Verb: "say", Args: core.Args{Text: said},
 		}}, nil
 	}
 	fields := strings.Fields(line)
-	// push — приставка, а не команда: решение о риске принимается про
-	// конкретный бросок. Само по себе слово ничего не значит.
+	// push — a prefix, not a command: the risk decision is made about a
+	// specific roll. The word alone means nothing.
 	push := false
 	if fields[0] == "push" {
 		if len(fields) == 1 {
-			return Command{}, errors.New("push требует действия: push examine e_body")
+			return Command{}, errors.New("push requires an action: push examine e_body")
 		}
 		push, fields = true, fields[1:]
 	}
@@ -125,12 +126,12 @@ func Parse(line string) (Command, error) {
 		return Command{Kind: CmdQuit}, nil
 	case "rest":
 		if len(rest) != 1 || (rest[0] != "short" && rest[0] != "long") {
-			return Command{}, errors.New("rest требует short или long")
+			return Command{}, errors.New("rest requires short or long")
 		}
 		return Command{Kind: CmdRest, Text: rest[0]}, nil
 	case "compare":
 		if len(rest) != 2 {
-			return Command{}, errors.New("compare требует ровно два факта")
+			return Command{}, errors.New("compare requires exactly two facts")
 		}
 		return Command{Kind: CmdCompare, Facts: []store.FactID{
 			factID(rest[0]), factID(rest[1]),
@@ -149,16 +150,17 @@ func Parse(line string) (Command, error) {
 		return cmd, nil
 	case "move_zone":
 		if len(rest) != 1 {
-			return Command{}, errors.New("move_zone требует узел")
+			return Command{}, errors.New("move_zone requires a node")
 		}
 		cmd.Intent.Args.Node = nodeID(rest[0])
 		return cmd, nil
 	case "question", "ask_about":
-		// Тема необязательна: идентификатор неизвестного факта игроку негде
-		// взять, и без открытого вопроса люди для него немы. Названная тема —
-		// это уточнение («спроси именно об этом»), а не условие разговора.
+		// The topic is optional: the player has no way to get an unknown fact's
+		// identifier, and without an open question people are silent to them. A
+		// named topic is a refinement ("ask about this specifically"), not a
+		// precondition for the conversation.
 		if len(rest) == 0 || len(rest) > 2 {
-			return Command{}, errors.New(head + " требует источник и, если надо, тему")
+			return Command{}, errors.New(head + " requires a source and, if needed, a topic")
 		}
 		cmd.Intent.Args.Target = entityID(rest[0])
 		if len(rest) == 2 {
@@ -166,18 +168,19 @@ func Parse(line string) (Command, error) {
 		}
 		return cmd, nil
 	case "cross_reference":
-		// Сверка без факта бессмысленна: сверяют запись С ЧЕМ-ТО известным.
+		// Cross-referencing without a fact is meaningless: you cross-reference
+		// a record WITH something known.
 		if len(rest) != 2 {
-			return Command{}, errors.New("cross_reference требует запись и известный факт")
+			return Command{}, errors.New("cross_reference requires a record and a known fact")
 		}
 		cmd.Intent.Args.Target = entityID(rest[0])
 		cmd.Intent.Args.Topic = factID(rest[1])
 		return cmd, nil
 	case "present":
-		// Адресат необязателен: форма «предъявить узлу» дизайном оставлена на
-		// будущее, и грамматика её не запрещает.
+		// The addressee is optional: the "present to node" form is left for the
+		// future by design, and the grammar does not forbid it.
 		if len(rest) == 0 || len(rest) > 2 {
-			return Command{}, errors.New("present требует предмет и, если надо, адресата")
+			return Command{}, errors.New("present requires an item and, if needed, an addressee")
 		}
 		cmd.Intent.Args.Item = string(itemID(rest[0]))
 		if len(rest) == 2 {
@@ -186,22 +189,22 @@ func Parse(line string) (Command, error) {
 		return cmd, nil
 	case "use_item":
 		if len(rest) != 1 {
-			return Command{}, errors.New("use_item требует предмет")
+			return Command{}, errors.New("use_item requires an item")
 		}
-		// Объект этого глагола живёт в двух таблицах: инструмент бывает пропом
-		// узла и носимым предметом. Голое имя — проп (частый случай),
-		// носимое называется явно, с префиксом i_.
+		// This verb's object lives in two tables: a tool can be a node prop or
+		// a carried item. A bare name means a prop (the common case); a carried
+		// item is named explicitly with the i_ prefix.
 		cmd.Intent.Args.Item = string(propID(rest[0]))
 		return cmd, nil
 	case "use_ability":
 		if len(rest) != 1 {
-			return Command{}, errors.New("use_ability требует способность")
+			return Command{}, errors.New("use_ability requires an ability")
 		}
 		cmd.Intent.Args.Ability = rest[0]
 		return cmd, nil
 	case "look":
-		// Цель необязательна: «look» осматривается вокруг, «look p_crates»
-		// разглядывает деталь.
+		// The target is optional: "look" surveys the surroundings, "look p_crates"
+		// examines a detail.
 		if len(rest) == 1 {
 			cmd.Intent.Args.Target = entityID(rest[0])
 		}
@@ -209,23 +212,23 @@ func Parse(line string) (Command, error) {
 	}
 
 	if len(rest) != 1 {
-		return Command{}, errors.New(head + " требует одну цель")
+		return Command{}, errors.New(head + " requires one target")
 	}
 	cmd.Intent.Args.Target = entityID(rest[0])
 	return cmd, nil
 }
 
-// Префиксы можно не писать: «ivar» и «e_ivar» — одно и то же. Идентификаторы
-// из вывода facts вставляются как есть, короткие имена набираются быстрее.
+// Prefixes can be omitted: "ivar" and "e_ivar" are the same. Identifiers from
+// facts output paste as-is; short names are quicker to type.
 func entityID(s string) store.EntityID { return store.EntityID(withPrefix(s, "e_")) }
 func factID(s string) store.FactID     { return store.FactID(withPrefix(s, "f_")) }
 func nodeID(s string) store.NodeID     { return store.NodeID(withPrefix(s, "n_")) }
 func itemID(s string) store.ItemID     { return store.ItemID(withPrefix(s, "i_")) }
 func propID(s string) store.PropID     { return store.PropID(withPrefix(s, "p_")) }
 
-// knownPrefixes — идентификаторы, которые уже размечены. Дописывать «e_»
-// пропу нельзя: игрок ушёл бы в несуществующую сущность, и отказ сообщил бы
-// ему, что цель была инертной.
+// knownPrefixes — identifiers that are already typed. Adding "e_" to a prop
+// is wrong: the player would address a non-existent entity, and the refusal
+// would tell them the target was inert.
 var knownPrefixes = []string{"e_", "p_", "f_", "n_", "i_"}
 
 func withPrefix(s, prefix string) string {

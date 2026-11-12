@@ -13,12 +13,13 @@ import (
 	"github.com/kliuchnikovv/dnd/store"
 )
 
-// fileRun гоняет скрипт с журналом на «диск» и отдаёт написанное.
+// fileRun runs a script with a journal written to a "disk" buffer and returns
+// what was written.
 func fileRun(t *testing.T, script string) (*bytes.Buffer, *core.Game) {
 	t.Helper()
 	cfg, err := cases.Load("../cases/testdata/minimal.json")
 	if err != nil {
-		t.Fatalf("загрузка дела: %v", err)
+		t.Fatalf("load case: %v", err)
 	}
 	cfg.Rules = threshold.New()
 	cfg.Dice = dice.NewSource(3).Stream("resolve")
@@ -27,38 +28,38 @@ func fileRun(t *testing.T, script string) (*bytes.Buffer, *core.Game) {
 	var file, out bytes.Buffer
 	j := NewJournal(g.DB, "s1", "minimal@test", 3).WithWriter(&file)
 	if err := NewSession(g, strings.NewReader(script), &out).WithJournal(j).Run(); err != nil {
-		t.Fatalf("прогон: %v", err)
+		t.Fatalf("run: %v", err)
 	}
 	if err := j.Err(); err != nil {
-		t.Fatalf("журнал не записался: %v", err)
+		t.Fatalf("journal not written: %v", err)
 	}
 	return &file, g
 }
 
-// Заголовок пишется сразу: сессия, из которой не вышло ни одного хода, всё
-// равно обязана быть опознаваемой.
+// The header is written immediately: a session that produced no turns must still
+// be identifiable.
 func TestHeaderIsWrittenBeforeAnyTurn(t *testing.T) {
 	var file bytes.Buffer
 	NewJournal(store.NewDB(), "s1", "minimal@test", 3).WithWriter(&file)
 
 	dump, err := ReadJournal(&file)
 	if err != nil {
-		t.Fatalf("чтение: %v", err)
+		t.Fatalf("read: %v", err)
 	}
 	if dump.Session != "s1" || dump.Snapshot != "minimal@test" || dump.Seed != 3 {
-		t.Errorf("заголовок неполон: %+v", dump)
+		t.Errorf("header incomplete: %+v", dump)
 	}
 	if dump.CoreVersion != core.Version {
-		t.Errorf("версия ядра = %q", dump.CoreVersion)
+		t.Errorf("core version = %q", dump.CoreVersion)
 	}
 	if len(dump.Commands) != 0 {
-		t.Errorf("команды из ниоткуда: %d", len(dump.Commands))
+		t.Errorf("commands from nowhere: %d", len(dump.Commands))
 	}
 }
 
-// Команда попадает в файл до отметки «применена», а не вместе с ней: файл,
-// который становится читаемым только после обработки хода, не спасает от
-// падения посреди хода.
+// The command row is written before the "applied" mark, not together with it:
+// a file that becomes readable only after the turn is processed does not protect
+// against a crash mid-turn.
 func TestCommandLineIsWrittenBeforeItsAppliedMark(t *testing.T) {
 	file, _ := fileRun(t, "examine body\nquit\n")
 	lines := strings.Split(strings.TrimSpace(file.String()), "\n")
@@ -77,85 +78,86 @@ func TestCommandLineIsWrittenBeforeItsAppliedMark(t *testing.T) {
 	}
 	got := strings.Join(kinds, ",")
 	if got != "header,command,applied,audit" {
-		t.Errorf("порядок записей = %s", got)
+		t.Errorf("record order = %s", got)
 	}
 }
 
-// Круговорот: записанный на диск журнал читается и реплеится в то же
-// состояние. Это и есть пара --journal/--replay, только без файловой системы.
+// Round-trip: a journal written to disk reads back and replays into the same
+// state. This is the --journal/--replay pair without the filesystem.
 func TestJournalFileReplaysIntoTheSameState(t *testing.T) {
 	file, live := fileRun(t, "examine body\nrest short\ntalk_to toke\nquit\n")
 
 	dump, err := ReadJournal(file)
 	if err != nil {
-		t.Fatalf("чтение: %v", err)
+		t.Fatalf("read: %v", err)
 	}
 	if len(dump.Commands) != 3 {
-		t.Fatalf("команд в файле: %d, ожидалось 3", len(dump.Commands))
+		t.Fatalf("commands in file: %d, expected 3", len(dump.Commands))
 	}
 	for _, c := range dump.Commands {
 		if c.Status != store.CommandApplied {
-			t.Errorf("seq %d прочитан как %q: отметки «применена» потерялись",
+			t.Errorf("seq %d read as %q: applied marks lost",
 				c.Seq, c.Status)
 		}
 	}
 	if len(dump.Audit) == 0 {
-		t.Error("аудит на диск не поехал")
+		t.Error("audit did not reach disk")
 	}
 
 	s, replayed, _ := replayGame(t, "minimal@test", 3)
 	if err := s.Replay(dump.Commands); err != nil {
-		t.Fatalf("реплей: %v", err)
+		t.Fatalf("replay: %v", err)
 	}
 	if got, want := fingerprint(replayed), fingerprint(live); got != want {
-		t.Errorf("состояние разошлось:\nреплей %s\nпрогон %s", got, want)
+		t.Errorf("state diverged:\nreplay %s\nrun    %s", got, want)
 	}
 }
 
-// Журнал без заголовка не реплеится: сверять снепшот и seed нечем.
+// A journal without a header cannot be replayed: there is nothing to verify the
+// snapshot and seed against.
 func TestJournalWithoutHeaderIsRejected(t *testing.T) {
 	_, err := ReadJournal(strings.NewReader(
 		`{"kind":"command","command":{"seq":1}}` + "\n"))
 	if err == nil {
-		t.Error("журнал без заголовка прочитался молча")
+		t.Error("journal without header read silently")
 	}
 }
 
-// Битая строка — ошибка с номером строки. Журнал с дырой воспроизводит не ту
-// сессию, которую записывали, и пропускать дыру нельзя.
+// A broken line is an error with a line number. A journal with a gap reproduces
+// a different session than was recorded, and skipping the gap is not allowed.
 func TestBrokenLineNamesItsPlace(t *testing.T) {
 	_, err := ReadJournal(strings.NewReader(
-		`{"kind":"header","session":"s1"}` + "\n" + "{не json\n"))
+		`{"kind":"header","session":"s1"}` + "\n" + "{not json\n"))
 	if err == nil {
-		t.Fatal("битая строка прочиталась молча")
+		t.Fatal("broken line read silently")
 	}
-	if !strings.Contains(err.Error(), "строка 2") {
-		t.Errorf("ошибка не называет место: %v", err)
+	if !strings.Contains(err.Error(), "line 2") {
+		t.Errorf("error does not name the location: %v", err)
 	}
 }
 
-// Неизвестный вид записи — тоже отказ: журнал завтрашней версии не
-// притворяется журналом сегодняшней.
+// An unknown record kind is also a rejection: a journal from a future version
+// does not pretend to be a journal from today.
 func TestUnknownRecordKindIsRejected(t *testing.T) {
 	_, err := ReadJournal(strings.NewReader(
 		`{"kind":"header","session":"s1"}` + "\n" + `{"kind":"world_event"}` + "\n"))
 	if err == nil {
-		t.Error("неизвестная запись прочиталась молча")
+		t.Error("unknown record read silently")
 	}
 }
 
-// Поломка записи липкая и видна снаружи: журнал, потерявший строку, дальше не
-// журнал, а на нём стоит воспроизводимость.
+// A write failure is sticky and visible from outside: a journal that lost a row
+// is no longer a journal, and reproducibility depends on that.
 func TestWriteFailureIsSticky(t *testing.T) {
 	j := NewJournal(store.NewDB(), "s1", "minimal@test", 3).WithWriter(brokenWriter{})
 	if j.Err() == nil {
-		t.Fatal("поломка записи не замечена")
+		t.Fatal("write failure not noticed")
 	}
 	if _, err := j.begin(core.Intent{Verb: "look"}, nil, 1); err == nil {
-		t.Error("запись команды после поломки прошла как удачная")
+		t.Error("command written after failure was reported as successful")
 	}
 }
 
 type brokenWriter struct{}
 
-func (brokenWriter) Write([]byte) (int, error) { return 0, errors.New("диск кончился") }
+func (brokenWriter) Write([]byte) (int, error) { return 0, errors.New("disk full") }

@@ -10,32 +10,32 @@ import (
 	"github.com/kliuchnikovv/dnd/store"
 )
 
-// TestLighthouseLoads — смок-тест регрессии: дело загружается без ошибок,
-// сценарий и система правил — D&D-приключение, а не расследование по умолчанию.
+// TestLighthouseLoads — smoke/regression test: the case loads without errors,
+// and the scenario and ruleset are a D&D adventure, not the default investigation.
 //
-// cases.Parse не умеет разбирать поле "rules" (в схеме его вовсе нет) —
-// единственную систему правил, которую понимает загрузчик, подставляет
-// вызывающий сам после Load (см. core/scenarios/adventure/mini_e2e_test.go).
+// cases.Parse cannot parse the "rules" field (the schema has no such field) —
+// the only ruleset the loader understands is supplied by the caller after Load
+// (see core/scenarios/adventure/mini_e2e_test.go).
 func TestLighthouseLoads(t *testing.T) {
 	cfg, err := cases.Load("case.json")
 	if err != nil {
-		t.Fatalf("дело не проходит валидацию:\n%v", err)
+		t.Fatalf("case failed validation:\n%v", err)
 	}
 	if cfg.Scenario == nil {
-		t.Fatal("Scenario не должен быть nil")
+		t.Fatal("Scenario must not be nil")
 	}
 	if cfg.Scenario.Kind() != core.ScenarioAdventure {
-		t.Fatalf("сценарий: %v, ожидался adventure", cfg.Scenario.Kind())
+		t.Fatalf("scenario: %v, expected adventure", cfg.Scenario.Kind())
 	}
 
 	cfg.Rules = dnd5e.New()
 	if cfg.Rules == nil {
-		t.Fatal("Rules не должен быть nil после подстановки dnd5e")
+		t.Fatal("Rules must not be nil after injecting dnd5e")
 	}
 
-	// Character в case.json больше нет: лист героя — забота вызывающего
-	// (сервера или теста), а не дела. Кладём его сюда, чтобы проверить
-	// остальную сборку конфига.
+	// Character is no longer in case.json: the hero's sheet is the caller's
+	// responsibility (server or test), not the case's. We place it here to
+	// verify the rest of the config assembly.
 	cfg.DB.SaveCharacter(&store.Character{
 		ID:      store.CharacterID(cfg.Actor),
 		Ruleset: "dnd5e",
@@ -43,14 +43,14 @@ func TestLighthouseLoads(t *testing.T) {
 		Grit:    3,
 	})
 	if _, ok := cfg.DB.Characters[store.CharacterID(cfg.Actor)]; !ok {
-		t.Fatalf("персонаж-актёр %q не найден", cfg.Actor)
+		t.Fatalf("actor character %q not found", cfg.Actor)
 	}
 
 	for _, n := range []store.NodeID{
 		"n_shore", "n_path", "n_ruins", "n_gate", "n_stairs", "n_lantern",
 	} {
 		if _, ok := cfg.DB.Locations[n]; !ok {
-			t.Errorf("узел %s отсутствует", n)
+			t.Errorf("node %s is missing", n)
 		}
 	}
 
@@ -58,7 +58,7 @@ func TestLighthouseLoads(t *testing.T) {
 		"chr_kay", "e_fisher", "e_talan", "e_thief", "e_harpy1", "e_harpy2", "e_harpy3",
 	} {
 		if _, ok := cfg.DB.Entities[e]; !ok {
-			t.Errorf("сущность %s отсутствует", e)
+			t.Errorf("entity %s is missing", e)
 		}
 	}
 }

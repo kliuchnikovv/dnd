@@ -13,51 +13,53 @@ import (
 	"github.com/kliuchnikovv/dnd/llm"
 )
 
-// Вариант читается словами игрока, а не идентификаторами. Имена берутся из тех
-// же таблиц, что список целей: разойдись они, игрок читал бы про «e_toke» там,
-// где сцена печатает «Токе».
+// Options are displayed using player-readable names, not identifiers. Names are
+// taken from the same tables as the target list: a divergence would have the
+// player reading "e_toke" where the scene prints "Токе".
 func TestAffordancesReadAsWords(t *testing.T) {
 	g := renderGame(t)
 	out := Render{}.Affordances(g, g.Affordances(""), nil)
 	if strings.Contains(out, "e_toke") || strings.Contains(out, "p_crates") {
-		t.Errorf("в списке идентификаторы вместо имён:\n%s", out)
+		t.Errorf("list contains identifiers instead of names:\n%s", out)
 	}
 	if !strings.Contains(out, "Токе") {
-		t.Errorf("присутствующий не назван по имени:\n%s", out)
+		t.Errorf("present character not named:\n%s", out)
 	}
 	if !strings.Contains(out, "1.") {
-		t.Errorf("список не нумерован:\n%s", out)
+		t.Errorf("list is not numbered:\n%s", out)
 	}
 }
 
-// Свободный ввод равноправен, и игрок обязан это видеть. Без этой строки список
-// читается как закрытое меню — ровно тот тупик, из которого ветка выбиралась.
+// Free input is a first-class option and the player must see that. Without this
+// line the list reads as a closed menu — exactly the dead end the branch was
+// introduced to escape.
 func TestAffordanceListOffersFreeText(t *testing.T) {
 	g := renderGame(t)
 	out := Render{}.Affordances(g, g.Affordances(""), nil)
 	if !strings.Contains(out, "своими словами") {
-		t.Errorf("список выглядит закрытым меню:\n%s", out)
+		t.Errorf("list looks like a closed menu:\n%s", out)
 	}
 }
 
-// Ни одна строка-ДЕЙСТВИЕ не начинается с тире и не берётся в кавычки: такая
-// строка разбирается как прямая речь, и перепечатанный игроком вариант ушёл бы
-// в say вместо осмотра.
+// No ACTION line starts with a dash or is wrapped in quotes: such a line parses
+// as direct speech, and a player who copies it verbatim would have it go to say
+// instead of examine.
 //
-// К репликам это не относится намеренно. Для реплики слова И ЕСТЬ то, что
-// игрок сказал бы, и фраза, ушедшая в say, — связный исход, а не поломка.
+// This does not apply to replies, intentionally. For a reply the words ARE what
+// the player would say, so a phrase routed to say is a coherent outcome, not a
+// bug.
 func TestActionLinesAreNotMistakenForSpeech(t *testing.T) {
 	g := renderGame(t)
 	list := g.Affordances("")
 	for i, line := range strings.Split(Render{}.Affordances(g, list, nil), "\n") {
 		if _, _, ok := Speech(line); ok {
-			t.Errorf("строка %d разбирается как речь: %q", i, line)
+			t.Errorf("line %d parses as speech: %q", i, line)
 		}
 	}
 }
 
-// Реплики печатаются в кавычках, действия — нет: игрок должен видеть, где он
-// говорит, а где делает.
+// Replies are printed in quotes, actions are not: the player must see where they
+// are speaking and where they are acting.
 func TestRepliesAreQuotedAndActionsAreNot(t *testing.T) {
 	g := renderGame(t)
 	list := []core.Affordance{
@@ -66,15 +68,16 @@ func TestRepliesAreQuotedAndActionsAreNot(t *testing.T) {
 	}
 	out := Render{}.Affordances(g, list, []string{"Как тут живут?", "осмотреть ящики"})
 	if !strings.Contains(out, "«Как тут живут?»") {
-		t.Errorf("реплика без кавычек:\n%s", out)
+		t.Errorf("reply without quotes:\n%s", out)
 	}
 	if strings.Contains(out, "«осмотреть ящики»") {
-		t.Errorf("действие взято в кавычки:\n%s", out)
+		t.Errorf("action wrapped in quotes:\n%s", out)
 	}
 }
 
-// Кавычки ставит презентация, а не Мастер: две пары кавычек подряд — это
-// сломанная строка, и увидит её игрок, а не тест Мастера.
+// Quotes are added by the presentation, not by the Master: two pairs of quotes
+// in a row is a broken line, and it is the player who will see it, not the
+// Master's test.
 func TestQuotesAreNotDoubled(t *testing.T) {
 	g := renderGame(t)
 	list := []core.Affordance{
@@ -82,50 +85,51 @@ func TestQuotesAreNotDoubled(t *testing.T) {
 	}
 	out := Render{}.Affordances(g, list, []string{"«Как тут живут?»"})
 	if strings.Contains(out, "««") {
-		t.Errorf("кавычки удвоены:\n%s", out)
+		t.Errorf("quotes doubled:\n%s", out)
 	}
 }
 
-// Тег несёт класс проверки и никогда порог. Число живёт в гейте держателя, то
-// есть в данных дела: напечатать его значило бы разметить авторские цели.
+// The tag carries the check class, never the threshold. The number lives in the
+// gate holder, i.e. in the case data: printing it would annotate the author's
+// targets.
 func TestCheckTagCarriesClassNotThreshold(t *testing.T) {
 	g := renderGame(t)
 	out := Render{}.Affordances(g, g.Affordances(""), nil)
 	for _, n := range []string{"10", "14", "18"} {
 		if strings.Contains(out, n) {
-			t.Errorf("в списке порог %s:\n%s", n, out)
+			t.Errorf("list contains threshold %s:\n%s", n, out)
 		}
 	}
 	if !strings.Contains(out, "[расследование]") {
-		t.Errorf("у бросаемого варианта нет тега класса:\n%s", out)
+		t.Errorf("rollable option has no class tag:\n%s", out)
 	}
 }
 
-// Пустой набор печатается пустой строкой, а не заголовком без списка.
+// An empty set prints as an empty string, not as a header without a list.
 func TestEmptyAffordancesPrintNothing(t *testing.T) {
 	if out := (Render{}).Affordances(renderGame(t), nil, nil); out != "" {
-		t.Errorf("пустой набор напечатал %q", out)
+		t.Errorf("empty set printed %q", out)
 	}
 }
 
-// Каждый класс из реестра переведён. Непереведённый класс потерял бы тег молча:
-// игрок увидел бы вариант без пометки о броске.
+// Every class in the registry has a word. An untranslated class would silently
+// lose its tag: the player would see the option without a roll marker.
 func TestEveryRollingClassHasAWord(t *testing.T) {
 	for _, def := range core.AllVerbs() {
 		if !def.Rolls {
 			continue
 		}
 		if _, ok := classWords[def.Class]; !ok {
-			t.Errorf("класс %q без перевода: %s остался бы без тега", def.Class, def.Verb)
+			t.Errorf("class %q has no word: %s would have no tag", def.Class, def.Verb)
 		}
 	}
 }
 
-// Номер разворачивается в тот же интент, что и написанный словами вариант. Два
-// пути к одному ходу разошлись бы, и разошлись бы молча.
+// A number expands into the same intent as the same option written in words. Two
+// paths to the same turn diverging would do so silently.
 func TestNumberExpandsIntoTheSameIntent(t *testing.T) {
-	// Вариант с осмотром ищется в наборе, а не берётся номером наугад:
-	// приоритет категорий — дело ядра, и тест не обязан его повторять.
+	// The examine option is found in the set rather than taken by guessing a
+	// number: category priority is the core's job and the test must not reproduce it.
 	g := renderGame(t)
 	want, index := core.Intent{}, 0
 	for i, a := range g.Affordances("") {
@@ -134,52 +138,52 @@ func TestNumberExpandsIntoTheSameIntent(t *testing.T) {
 		}
 	}
 	if index == 0 {
-		t.Fatal("в наборе нет осмотра — тест сравнивать не с чем")
+		t.Fatal("no examine in the set — nothing to compare against")
 	}
 
 	byNumber := affordSession(t, strconv.Itoa(index)+"\nquit\n")
 	byWords := affordSession(t, "examine "+string(want.Args.Target)+"\nquit\n")
 	if !reflect.DeepEqual(byNumber.first, byWords.first) {
-		t.Errorf("номер и слова дали разные ходы:\n%+v\n%+v", byNumber.first, byWords.first)
+		t.Errorf("number and words produced different turns:\n%+v\n%+v", byNumber.first, byWords.first)
 	}
 	if !reflect.DeepEqual(byNumber.first, want) {
-		t.Errorf("номер развернулся не в свой вариант:\n%+v\n%+v", byNumber.first, want)
+		t.Errorf("number did not expand into its own option:\n%+v\n%+v", byNumber.first, want)
 	}
 }
 
-// Номер вне диапазона хода не тратит: это опечатка, а не заявка.
+// An out-of-range number does not spend a turn: it is a typo, not a move.
 func TestOutOfRangeNumberSpendsNoTurn(t *testing.T) {
 	run := affordSession(t, "9\nquit\n")
 	if run.journalled != 0 {
-		t.Errorf("номер вне диапазона попал в журнал команд: %d", run.journalled)
+		t.Errorf("out-of-range number reached the command log: %d", run.journalled)
 	}
 	if !strings.Contains(run.out, "такого варианта нет") {
-		t.Errorf("игрок не узнал, что промахнулся:\n%s", run.out)
+		t.Errorf("player was not told they missed:\n%s", run.out)
 	}
 }
 
-// Без включённого набора номер остаётся обычным вводом: игра без аффордансов
-// обязана работать как работала.
+// Without an enabled set a number is ordinary input: a game without affordances
+// must work as it did before.
 func TestNumberIsPlainInputWithoutAffordances(t *testing.T) {
 	g := renderGame(t)
 	var out strings.Builder
 	s := NewSession(g, strings.NewReader("1\nquit\n"), &out)
 	if err := s.Run(); err != nil {
-		t.Fatalf("прогон: %v", err)
+		t.Fatalf("run: %v", err)
 	}
 	if strings.Contains(out.String(), "Что можно:") {
-		t.Errorf("набор напечатан без включения:\n%s", out.String())
+		t.Errorf("set printed without being enabled:\n%s", out.String())
 	}
 	if strings.Contains(out.String(), "такого варианта нет") {
-		t.Errorf("номер разобран как вариант при выключенном наборе:\n%s", out.String())
+		t.Errorf("number parsed as option with set disabled:\n%s", out.String())
 	}
 }
 
-// Набор печатается каждый ход: он и есть ответ на вопрос «что теперь».
+// The set is printed every turn: it is the answer to "what now".
 func TestAffordancesArePrintedEveryTurn(t *testing.T) {
 	run := affordSession(t, "survey\nsurvey\nquit\n")
 	if n := strings.Count(run.out, "Что можно:"); n < 3 {
-		t.Errorf("набор напечатан %d раз на старте и двух ходах:\n%s", n, run.out)
+		t.Errorf("set printed %d times across start and two turns:\n%s", n, run.out)
 	}
 }
 
@@ -189,8 +193,9 @@ type affordRun struct {
 	journalled int
 }
 
-// affordSession гоняет сессию с включённым набором и подсматривает журнал
-// команд: правда реплея — интент, а не строка, и номер обязан доезжать до неё.
+// affordSession runs a session with the set enabled and inspects the command
+// log: the replay truth is the intent, not the input line, and a number must
+// reach it.
 func affordSession(t *testing.T, script string) affordRun {
 	t.Helper()
 	g := renderGame(t)
@@ -199,7 +204,7 @@ func affordSession(t *testing.T, script string) affordRun {
 	s := NewSession(g, strings.NewReader(script), &out).
 		WithJournal(NewJournal(db, "s-afford", "snap", 1)).WithAffordances()
 	if err := s.Run(); err != nil {
-		t.Fatalf("прогон: %v", err)
+		t.Fatalf("run: %v", err)
 	}
 	run := affordRun{out: out.String()}
 	for _, e := range db.CommandLog {
@@ -207,7 +212,7 @@ func affordSession(t *testing.T, script string) affordRun {
 		if run.journalled == 1 {
 			var cmd loggedCommand
 			if err := json.Unmarshal(e.Intent, &cmd); err != nil {
-				t.Fatalf("интент из журнала: %v", err)
+				t.Fatalf("intent from log: %v", err)
 			}
 			run.first = cmd.Intent
 		}
@@ -215,20 +220,20 @@ func affordSession(t *testing.T, script string) affordRun {
 	return run
 }
 
-// Имя во фразе идёт без пояснения после запятой: «заговорить с Берн, стражник»
-// не согласуется — пояснение стоит в именительном. В перечне целей оно
-// остаётся: там оно полезно.
+// The name in the phrase drops the apposition after the comma: "заговорить с
+// Берн, стражник" does not agree grammatically — the apposition is in the
+// nominative. In the target list it stays: it is useful there.
 func TestNameInPhraseDropsTheApposition(t *testing.T) {
 	if got := shortName("Берн, стражник"); got != "Берн" {
-		t.Errorf("пояснение не отрезано: %q", got)
+		t.Errorf("apposition not stripped: %q", got)
 	}
 	if got := shortName("Штабель бочек"); got != "Штабель бочек" {
-		t.Errorf("имя без запятой пострадало: %q", got)
+		t.Errorf("name without comma was damaged: %q", got)
 	}
 }
 
-// Тег не обещает проверки, которой не будет. Переход системой правил не
-// бросается вовсе, и «[перемещение]» читалось бы игроком как заявка на риск.
+// The tag does not promise a check that will not happen. Zone transitions are
+// not rolled at all, and "[перемещение]" would read as a risk declaration.
 func TestMoveOptionPromisesNoCheck(t *testing.T) {
 	g := renderGame(t)
 	for _, a := range g.Affordances("") {
@@ -236,31 +241,31 @@ func TestMoveOptionPromisesNoCheck(t *testing.T) {
 			continue
 		}
 		if label := AffordanceLabel(g, a); strings.Contains(label, "[") {
-			t.Errorf("переход обещает проверку: %q", label)
+			t.Errorf("move option promises a check: %q", label)
 		}
 	}
 }
 
-// Набор доступен приёмнику структурой, а не только текстом. Полноэкранный
-// режим рисует его своей панелью и подсвечивает выбранный вариант: разбирать
-// для этого напечатанные строки значило бы парсить собственный вывод.
+// The set is available to the sink as structure, not only as text. Full-screen
+// mode draws its own panel and highlights the selected option: parsing printed
+// lines to do that would mean parsing your own output.
 func TestOfferedIsReadableBySink(t *testing.T) {
 	g := renderGame(t)
 	s := NewSession(g, strings.NewReader("quit\n"), &strings.Builder{}).WithAffordances()
 	s.Start()
 	offered := s.Offered()
 	if len(offered) == 0 {
-		t.Fatal("после старта набор не виден приёмнику")
+		t.Fatal("set not visible to sink after start")
 	}
 	if !reflect.DeepEqual(offered, g.Affordances("")) {
-		t.Errorf("приёмнику виден не тот набор, что показан:\n%+v\n%+v",
+		t.Errorf("sink sees a different set than what was shown:\n%+v\n%+v",
 			offered, g.Affordances(""))
 	}
 }
 
-// Набор идёт своим видом события, а не системным. Приглашение уже отделено
-// так же: полноэкранному режиму надо знать, что это не строка транскрипта, а
-// панель, которая себя заменяет.
+// The set arrives with its own event kind, not as a system event. The prompt
+// is already separated the same way: full-screen mode must know this is a panel
+// that replaces itself, not a transcript line.
 func TestAffordancesHaveTheirOwnEventKind(t *testing.T) {
 	g := renderGame(t)
 	rec := &recordingSink{}
@@ -272,25 +277,25 @@ func TestAffordancesHaveTheirOwnEventKind(t *testing.T) {
 		if strings.Contains(e.Text, "Что можно:") {
 			found = true
 			if e.Kind != EventOptions {
-				t.Errorf("набор пришёл видом %q", e.Kind)
+				t.Errorf("set arrived with kind %q", e.Kind)
 			}
 		}
 	}
 	if !found {
-		t.Errorf("набор не дошёл до приёмника: %+v", rec.events)
+		t.Errorf("set did not reach the sink: %+v", rec.events)
 	}
 }
 
-// Ярлык одного варианта нужен снаружи: панель полноэкранного режима рисует
-// строки сама, потому что подсвечивает одну из них.
+// A single option label is available externally: the full-screen panel draws
+// lines itself because it highlights one of them.
 func TestSingleLabelIsAvailableToRenderers(t *testing.T) {
 	g := renderGame(t)
 	list := g.Affordances("")
 	if len(list) == 0 {
-		t.Fatal("набор пуст")
+		t.Fatal("set is empty")
 	}
 	if label := AffordanceLabel(g, list[0]); label == "" || strings.Contains(label, "e_") {
-		t.Errorf("ярлык варианта негоден: %q", label)
+		t.Errorf("option label is unusable: %q", label)
 	}
 }
 
@@ -301,10 +306,10 @@ func (r *recordingSink) Emit(e Event) { r.events = append(r.events, e) }
 type fakeOptionVoicer struct {
 	lines []string
 	err   error
-	// errs — ошибки по вызовам подряд: первый вызов берёт errs[0], второй —
-	// errs[1] и так далее. Пустой — используется единый err на все вызовы.
-	// Нужно проверить «сбой на одном ходу — успех на следующем» без выдумки
-	// второго типа подделки.
+	// errs — per-call errors in order: the first call takes errs[0], the second
+	// errs[1], and so on. Empty means the single err is used for all calls.
+	// Needed to test "failure on one turn — success on the next" without
+	// inventing a second fake type.
 	errs  []error
 	calls int
 	seen  [][]Option
@@ -320,29 +325,29 @@ func (f *fakeOptionVoicer) VoiceOptions(_ context.Context, opts []Option) ([]str
 	return f.lines, err
 }
 
-// Слова Мастера заменяют кодовые. Без них список читается как перечень команд,
-// а не как разговор.
+// The Master's words replace the coded ones. Without them the list reads as a
+// command menu, not as dialogue.
 func TestVoicedWordsReplaceTheCodeOnes(t *testing.T) {
 	g := renderGame(t)
-	// renderGame даёт ровно два варианта (заговорить, осмотреть) — свой набор
-	// на этот фикстур, а не выдумка теста: fakeOptionVoicer обязан вернуть
-	// столько же строк, иначе применится правило «всё или ничего».
+	// renderGame yields exactly two options (talk, examine) — the set for this
+	// fixture, not an invention of the test: fakeOptionVoicer must return the
+	// same number of lines, otherwise the all-or-nothing rule applies.
 	v := &fakeOptionVoicer{lines: []string{"раз", "два"}}
 	var out strings.Builder
 	s := NewSession(g, strings.NewReader("quit\n"), &out).
 		WithAffordances().WithOptionVoicer(v)
 	s.Start()
 	if got := out.String(); !strings.Contains(got, "раз") {
-		t.Errorf("слова Мастера не напечатаны:\n%s", got)
+		t.Errorf("Master's words not printed:\n%s", got)
 	}
 }
 
-// Число не совпало — печатаются кодовые слова, все до одной. Приложить что
-// пришло к первым вариантам значило бы подписать строку под чужой интент.
+// Count mismatch — coded words are printed, all of them. Applying what arrived
+// to the first options would mean attributing a line to the wrong intent.
 func TestMismatchedVoicingFallsBackWholesale(t *testing.T) {
 	g := renderGame(t)
-	// Набор renderGame даёт два варианта — здесь строка одна, то есть заведомо
-	// мимо.
+	// renderGame yields two options — here there is one line, which is a
+	// deliberate mismatch.
 	v := &fakeOptionVoicer{lines: []string{"раз"}}
 	var out strings.Builder
 	s := NewSession(g, strings.NewReader("quit\n"), &out).
@@ -350,27 +355,28 @@ func TestMismatchedVoicingFallsBackWholesale(t *testing.T) {
 	s.Start()
 	got := out.String()
 	if strings.Contains(got, "раз") {
-		t.Errorf("частичная озвучка применена:\n%s", got)
+		t.Errorf("partial voicing was applied:\n%s", got)
 	}
 	if !strings.Contains(got, "заговорить") {
-		t.Errorf("откат на кодовые слова не сработал:\n%s", got)
+		t.Errorf("fallback to coded words did not work:\n%s", got)
 	}
 }
 
-// Сбой озвучки ход не рушит: надстройка не должна быть условием работы.
+// A voicing failure does not break the turn: a superstructure must not be a
+// prerequisite for operation.
 func TestVoicingFailureKeepsTheGameRunning(t *testing.T) {
 	g := renderGame(t)
-	v := &fakeOptionVoicer{err: errors.New("шлюз закрыт")}
+	v := &fakeOptionVoicer{err: errors.New("gateway closed")}
 	var out strings.Builder
 	s := NewSession(g, strings.NewReader("quit\n"), &out).
 		WithAffordances().WithOptionVoicer(v)
 	s.Start()
 	if !strings.Contains(out.String(), "заговорить") {
-		t.Errorf("сбой озвучки съел список:\n%s", out.String())
+		t.Errorf("voicing failure ate the list:\n%s", out.String())
 	}
 }
 
-// Набор часто повторяется от хода к ходу, и повтор платить не должен.
+// The set often repeats turn over turn, and a repeat must not be paid for twice.
 func TestUnchangedSetIsNotVoicedTwice(t *testing.T) {
 	g := renderGame(t)
 	v := &fakeOptionVoicer{lines: []string{"раз", "два"}}
@@ -380,18 +386,18 @@ func TestUnchangedSetIsNotVoicedTwice(t *testing.T) {
 		t.Fatal(err)
 	}
 	if v.calls != 1 {
-		t.Errorf("вызовов озвучки %d на неизменившийся набор", v.calls)
+		t.Errorf("%d voicing calls for an unchanged set", v.calls)
 	}
 }
 
-// Разовый сбой озвучки не должен залипать до смены набора: набор в разговоре
-// меняется редко, и без повторной попытки игрок просидит десяток ходов с
-// кодовыми словами из-за одной секундной ошибки сети.
+// A one-time voicing failure must not stick until the set changes: the set
+// changes rarely in a conversation, and without a retry the player would spend
+// a dozen turns reading coded words because of one second-long network error.
 func TestVoicingRetriesAfterFailureOnUnchangedSet(t *testing.T) {
 	g := renderGame(t)
 	v := &fakeOptionVoicer{
 		lines: []string{"раз", "два"},
-		errs:  []error{errors.New("шлюз закрыт"), nil},
+		errs:  []error{errors.New("gateway closed"), nil},
 	}
 	s := NewSession(g, strings.NewReader("survey\nsurvey\nquit\n"), &strings.Builder{}).
 		WithAffordances().WithOptionVoicer(v)
@@ -399,15 +405,15 @@ func TestVoicingRetriesAfterFailureOnUnchangedSet(t *testing.T) {
 		t.Fatal(err)
 	}
 	if v.calls != 2 {
-		t.Errorf("после сбоя на неизменившемся наборе вызовов %d, хотим 2", v.calls)
+		t.Errorf("after failure on unchanged set: %d calls, want 2", v.calls)
 	}
 	if got := s.offeredWords; len(got) != 2 || got[0] != "раз" {
-		t.Errorf("второй ход не получил слова после сбоя на первом: %v", got)
+		t.Errorf("second turn did not get words after failure on first: %v", got)
 	}
 }
 
-// Мастеру видно, где реплика: без этого он напишет действие от первого лица
-// или реплику в неопределённой форме.
+// The Master is told which options are replies: without that it would write an
+// action in the first person or a reply in the infinitive.
 func TestVoicerIsToldWhichOptionsAreReplies(t *testing.T) {
 	g := renderGame(t)
 	v := &fakeOptionVoicer{lines: []string{"раз", "два"}}
@@ -415,18 +421,18 @@ func TestVoicerIsToldWhichOptionsAreReplies(t *testing.T) {
 		WithAffordances().WithOptionVoicer(v)
 	s.Start()
 	if len(v.seen) == 0 {
-		t.Fatal("озвучка не вызвана")
+		t.Fatal("voicing not called")
 	}
 	for i, o := range v.seen[0] {
 		if o.Text == "" {
-			t.Errorf("вариант %d ушёл на озвучку без кодовых слов", i)
+			t.Errorf("option %d sent to voicing without coded words", i)
 		}
 	}
 }
 
-// Слова набора обязаны лечь в аудит: следующий Feed стирает поля предложения
-// до того, как офер вызовет журнал через обычный noteProposal, так что строка
-// нужна собственная — вне очереди разбора, как у реплики персонажа.
+// The set's words must reach the audit log: the next Feed clears the proposal
+// fields before the offer calls the journal via the normal noteProposal, so the
+// row needs its own path — outside the parse queue, like the actor's line.
 func TestVoicedOptionsReachTheAuditLog(t *testing.T) {
 	g := renderGame(t)
 	v := &fakeOptionVoicer{lines: []string{"раз", "два"}}
@@ -442,5 +448,5 @@ func TestVoicedOptionsReachTheAuditLog(t *testing.T) {
 			return
 		}
 	}
-	t.Errorf("слова набора не попали в аудит:\n%+v", g.DB.Audit)
+	t.Errorf("set words did not reach the audit log:\n%+v", g.DB.Audit)
 }

@@ -6,41 +6,44 @@ import (
 	"strings"
 )
 
-// Запись игры — читаемый транскрипт прогона: что игрок писал и что ему
-// отвечали.
+// Game recording — a human-readable run transcript: what the player wrote and
+// what the game answered.
 //
-// Отдельно от журнала (ADR-0002) намеренно. Журнал машинный: он хранит правду
-// реплея — интенты — и аудит недоверенного ввода. Вывода, который игрок ВИДЕЛ,
-// там нет вовсе: сцену, прозу, бросок, находки и отказы печатает код. Запись
-// отвечает на другой вопрос и потому живёт отдельно, а не расширяет журнал
-// шестым видом строки.
+// Intentionally separate from the journal (ADR-0002). The journal is machine:
+// it stores the replay truth — intents — and the audit of untrusted input.
+// The output the player ACTUALLY SAW is not there at all: scene, prose, roll,
+// finds, and refusals are printed by code. The recording answers a different
+// question and therefore lives apart, rather than extending the journal with
+// a sixth row kind.
 
-// GameLog — запись одного прогона.
+// GameLog — a recording of one run.
 //
-// Пишет всё, что игрок видел, включая механику: броски, находки, цену. Запись
-// без них не отвечает на вопрос «почему он тогда так поступил», а ради этого
-// вопроса она и нужна.
+// Records everything the player saw, including mechanics: rolls, finds, costs.
+// A recording without them does not answer "why did they act that way then",
+// and that is the question it exists for.
 type GameLog struct {
 	w io.Writer
-	// prev — автор последней записанной строки. Подпись ставится при смене
-	// говорящего: подпись над каждой строкой одного и того же — шум.
+	// prev — the author of the last written line. The attribution label is
+	// written on a speaker change: a label above every line of the same speaker
+	// is noise.
 	prev string
-	// unsigned — последний написанный блок был служебным (без подписи). Нужен,
-	// чтобы решить, ставить ли пустую строку-разделитель перед следующим
-	// блоком: между двумя служебными блоками подряд (например «Что известно» и
-	// «При себе») разделитель не нужен, а на стыке с репликой Мастера — нужен,
-	// иначе служебный текст слипнется с прозой и прочитается её продолжением.
+	// unsigned — the last written block was a system block (no attribution).
+	// Needed to decide whether to print an empty separator before the next
+	// block: between two consecutive system blocks (e.g. "What is known" and
+	// "Carried") no separator is needed, but at the boundary with a Master's
+	// line one is needed — otherwise the system text runs into the prose and
+	// reads as its continuation.
 	unsigned bool
-	// broken — о поломке уже сказано. Жаловаться каждой строкой значит топить
-	// в шуме сам вывод игры.
+	// broken — the failure has already been reported. Complaining every line
+	// would drown the game output in noise.
 	broken bool
-	// note — куда сказать о поломке. Пустой означает молчание, и это законно
-	// только в тестах самой записи.
+	// note — where to report a failure. Nil means silence, and that is only
+	// valid in tests of the recording itself.
 	note func(string)
 }
 
-// NewGameLog открывает запись. Заголовок пишется сразу: пустой прогон должен
-// оставлять файл, по которому видно, что прогон был.
+// NewGameLog opens a recording. The header is written immediately: an empty
+// run must still leave a file that shows the run happened.
 func NewGameLog(w io.Writer, header string) *GameLog {
 	l := &GameLog{w: w}
 	if strings.TrimSpace(header) != "" {
@@ -49,8 +52,9 @@ func NewGameLog(w io.Writer, header string) *GameLog {
 	return l
 }
 
-// turn отмечает начало хода. Номер тот же, что у журнала команд: по нему
-// читаемая строка сходится с машинной, и разбор идёт от одной к другой.
+// turn marks the start of a turn. The number is the same as in the command
+// journal: a human-readable line and a machine line are reconciled by it, and
+// incident analysis goes from one to the other.
 func (l *GameLog) turn(n int) {
 	if l == nil {
 		return
@@ -60,11 +64,11 @@ func (l *GameLog) turn(n int) {
 	l.write(fmt.Sprintf("\n[ход %d]\n", n))
 }
 
-// input записывает то, что ввёл игрок.
+// input records what the player entered.
 //
-// Пишется ЗДЕСЬ, а не событием, и это несущее: событие напечаталось бы на
-// экране вторым эхом — игрок и так видит то, что набрал, — и вывод игры
-// перестал бы быть побайтово прежним.
+// Written HERE, not as an event, and that is load-bearing: an event would
+// print a second echo on the screen — the player can already see what they
+// typed — and the game output would no longer be byte-identical.
 func (l *GameLog) input(line string) {
 	if l == nil || strings.TrimSpace(line) == "" {
 		return
@@ -73,14 +77,14 @@ func (l *GameLog) input(line string) {
 	l.write(PlayerName + ": " + strings.TrimSpace(line) + "\n")
 }
 
-// event записывает то, что игра ответила.
+// event records what the game replied.
 func (l *GameLog) event(e Event) {
 	if l == nil {
 		return
 	}
-	// Панель вариантов не строка транскрипта, а панель: она себя заменяет
-	// каждый ход, и в потоке копилась бы дюжинами устаревших копий. Та же
-	// причина, по которой её отдельно выделили видом события.
+	// The option panel is not a transcript line but a panel: it replaces itself
+	// each turn, and in a stream it would accumulate in dozens of stale copies.
+	// The same reason it was given its own event kind.
 	if e.Kind == EventOptions {
 		return
 	}
@@ -91,14 +95,15 @@ func (l *GameLog) event(e Event) {
 	who := SpeakerOf(e)
 	lines := strings.Split(text, "\n")
 	if who == "" {
-		// Служебный вывод (EventSystem и подобные) печатается БЕЗ отступа —
-		// вровень с левым краем, а не под чужой подписью. Отступ в этой записи
-		// не украшение, а означает принадлежность: подписанный текст стоит
-		// с отступом под своей подписью, и печатать служебный список тем же
-		// отступом значит визуально приписать его тому, чья подпись выше, даже
-		// если l.prev после этого блока сбрасывается. Раз подписать список
-		// НЕЧЬИМ именем нельзя (SpeakerOf для него пуст), формат обязан сказать
-		// «это не чья-то реплика» самим видом строки — без отступа.
+		// System output (EventSystem and similar) is printed WITHOUT indentation
+		// — flush with the left margin, not under someone's label. Indentation
+		// in this recording is not decoration, it means attribution: attributed
+		// text sits indented under its label, and printing a system list with the
+		// same indent would visually attribute it to whoever's label appears above,
+		// even though l.prev is reset after the block. Since the list CANNOT be
+		// labelled with anyone's name (SpeakerOf is empty for it), the format must
+		// say "this is not someone's line" through the shape of the line itself —
+		// no indent.
 		if !l.unsigned && l.prev != "" {
 			l.write("\n")
 		}
@@ -109,11 +114,11 @@ func (l *GameLog) event(e Event) {
 		l.prev = ""
 		return
 	}
-	// Пустой автор — это служебный вывод, и он значит СБРОС атрибуции, а не
-	// «тот же говорящий, что и раньше»: возврат выше уже это отработал. Здесь
-	// же — обычная подписанная реплика: если перед ней стоял служебный блок,
-	// отделяем её пустой строкой по той же причине (отступ без разделителя
-	// не спасает от слипания текста на глаз).
+	// An empty author is system output and means RESET of attribution, not "same
+	// speaker as before": the return above already handled that. Here we have an
+	// ordinary attributed line: if a system block came before it, separate it
+	// with an empty line for the same reason (indentation alone does not prevent
+	// text from running together visually).
 	if l.unsigned {
 		l.write("\n")
 	}
@@ -127,9 +132,10 @@ func (l *GameLog) event(e Event) {
 	}
 }
 
-// write — единственное место, где запись трогает диск. Поломка ход не рушит:
-// игра, падающая из-за надстройки, хуже игры без надстройки. Но и не молчит:
-// молча откатываясь, запись выглядит рабочей при пустом файле.
+// write — the single place where the recording touches the disk. A failure
+// does not break the turn: a game that crashes because of its superstructure
+// is worse than a game without one. But it does not stay silent: silently
+// falling back, the recording looks operational while the file is empty.
 func (l *GameLog) write(s string) {
 	if l.broken {
 		return

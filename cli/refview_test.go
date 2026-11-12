@@ -7,7 +7,7 @@ import (
 	"github.com/kliuchnikovv/dnd/view"
 )
 
-// meterByKind — мера заданного вида из набора, для проверок surface.
+// meterByKind — the meter of the given kind from the set, for surface checks.
 func meterByKind(ms []view.Meter, kind string) (view.Meter, bool) {
 	for _, m := range ms {
 		if m.Kind == kind {
@@ -17,71 +17,71 @@ func meterByKind(ms []view.Meter, kind string) (view.Meter, bool) {
 	return view.Meter{}, false
 }
 
-// TestRulesetHidesHarmAtFullHealth — здоровый персонаж не видит меру ран: её
-// нет причины поднимать, и минимализм держится флагом правила, а не глазом
-// клиента.
+// TestRulesetHidesHarmAtFullHealth — a healthy character does not see the wound
+// meter: there is no reason to surface it, and minimalism is enforced by the
+// ruleset flag, not by client-side inspection.
 func TestRulesetHidesHarmAtFullHealth(t *testing.T) {
 	g := renderGame(t)
 	harm, ok := meterByKind(RefRuleset{}.Meters(g), "harm")
 	if !ok {
-		t.Fatal("меры ран нет в наборе")
+		t.Fatal("wound meter not in the set")
 	}
 	if harm.Surface {
-		t.Errorf("на полном здоровье раны всплыли: %+v", harm)
+		t.Errorf("wounds surfaced at full health: %+v", harm)
 	}
 }
 
-// TestRulesetSurfacesHarmWhenWounded — ранение поднимает меру. Это и есть
-// surfacing: мера всплывает, когда стала важна сейчас.
+// TestRulesetSurfacesHarmWhenWounded — a wound surfaces the meter. That is
+// surfacing: the meter comes up when it has become relevant right now.
 func TestRulesetSurfacesHarmWhenWounded(t *testing.T) {
 	g := renderGame(t)
 	g.DB.Characters[g.Actor].Harm = 1
 	harm, _ := meterByKind(RefRuleset{}.Meters(g), "harm")
 	if !harm.Surface || harm.Value != 1 {
-		t.Errorf("ранение не подняло меру: %+v", harm)
+		t.Errorf("wound did not surface the meter: %+v", harm)
 	}
 	if harm.Max == nil || *harm.Max != core.HarmMax {
-		t.Errorf("у раны нет потолка: %+v", harm)
+		t.Errorf("wound has no ceiling: %+v", harm)
 	}
 }
 
-// TestRulesetSurfacesClockNearFull — часы всплывают, когда близки к срабатыванию,
-// и молчат, пока далеко.
+// TestRulesetSurfacesClockNearFull — a clock surfaces when close to triggering
+// and is silent while far away.
 func TestRulesetSurfacesClockNearFull(t *testing.T) {
 	g := renderGame(t)
 	fresh, ok := meterByKind(RefRuleset{}.Meters(g), "clock")
 	if !ok {
-		t.Fatal("часов нет в наборе мер")
+		t.Fatal("no clock in the meter set")
 	}
 	if fresh.Surface {
-		t.Errorf("свежие часы всплыли: %+v", fresh)
+		t.Errorf("fresh clock surfaced: %+v", fresh)
 	}
-	// До предпоследнего сегмента: один тик до срабатывания.
+	// Up to the second-to-last segment: one tick from triggering.
 	g.C.Tick("c_suspicion", *fresh.Max-1)
 	near, _ := meterByKind(RefRuleset{}.Meters(g), "clock")
 	if !near.Surface {
-		t.Errorf("часы у порога не всплыли: %+v", near)
+		t.Errorf("clock near threshold did not surface: %+v", near)
 	}
 }
 
-// TestDetectiveObjectiveHiddenByDefault — панель цели скрыта по умолчанию:
-// вызывается жестом, а не висит на экране.
+// TestDetectiveObjectiveHiddenByDefault — the objective panel is hidden by
+// default: it is revealed by gesture, not left on screen.
 func TestDetectiveObjectiveHiddenByDefault(t *testing.T) {
 	g := renderGame(t)
 	p := Detective{}.Objective(g)
 	if p == nil {
-		t.Fatal("панель цели пуста")
+		t.Fatal("objective panel is nil")
 	}
 	if p.Surface {
-		t.Errorf("панель всплыла сама: %+v", p)
+		t.Errorf("panel surfaced on its own: %+v", p)
 	}
 	if p.Kind != "deduction" {
-		t.Errorf("архетип панели не дедукция: %q", p.Kind)
+		t.Errorf("panel archetype is not deduction: %q", p.Kind)
 	}
 }
 
-// TestDetectiveObjectiveListsKnownFacts — известный факт попадает в панель под
-// своими словами, а не идентификатором.
+// TestDetectiveObjectiveListsKnownFacts — a known fact appears in the panel
+// under its own words, not its identifier.
 func TestDetectiveObjectiveListsKnownFacts(t *testing.T) {
 	g := renderGame(t)
 	p := Detective{}.Objective(g)
@@ -95,12 +95,12 @@ func TestDetectiveObjectiveListsKnownFacts(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Errorf("известный факт f_ligature не в панели под словами %q: %+v", want, p.Sections)
+		t.Errorf("known fact f_ligature not in panel under words %q: %+v", want, p.Sections)
 	}
 }
 
-// TestDetectiveObjectiveHasAccusationSlots — панель несёт слоты обвинения
-// who/how/when/why, подкреплённые собранными фактами.
+// TestDetectiveObjectiveHasAccusationSlots — the panel carries accusation slots
+// who/how/when/why, backed by the gathered facts.
 func TestDetectiveObjectiveHasAccusationSlots(t *testing.T) {
 	g := renderGame(t)
 	p := Detective{}.Objective(g)
@@ -113,11 +113,11 @@ func TestDetectiveObjectiveHasAccusationSlots(t *testing.T) {
 	for _, name := range []string{"who", "how", "when", "why"} {
 		sl, ok := slots[name]
 		if !ok {
-			t.Errorf("слота %q нет в панели", name)
+			t.Errorf("slot %q not in panel", name)
 			continue
 		}
 		if len(sl.Options) == 0 {
-			t.Errorf("слот %q без опций, хотя факт собран", name)
+			t.Errorf("slot %q has no options, but a fact is gathered", name)
 		}
 	}
 }

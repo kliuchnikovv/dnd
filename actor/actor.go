@@ -1,13 +1,13 @@
-// Package actor даёт NPC голос: короткую реплику в характере, прямой речью.
+// Package actor gives NPCs a voice: a short in-character line, as direct speech.
 //
-// Жёсткое ограничение, без которого компонент опасен: реплика НЕ НЕСЁТ
-// ИНФОРМАЦИИ. Actor получает голос, расположение и список того, что парти уже
-// знает, и не имеет права сообщить ни одного нового факта. Выдача фактов
-// остаётся на авторском тексте и мутациях — иначе модель начинает писать в
-// канон намёком, а это ровно то, что архитектура запрещает.
+// Hard constraint, without which the component is dangerous: the line CARRIES
+// NO INFORMATION. Actor receives a voice, disposition, and a list of what the party
+// already knows, and must not communicate any new facts. Fact disclosure
+// remains in authored text and mutations — otherwise the model starts writing into
+// canon through implication, which is exactly what the architecture forbids.
 //
-// Пакет лежит над доменом и необязателен: без него игра работает как раньше,
-// авторской прозой.
+// The package sits above the domain and is optional: without it the game works
+// as before, with authored prose.
 package actor
 
 import (
@@ -25,7 +25,7 @@ import (
 	"github.com/kliuchnikovv/dnd/store"
 )
 
-// Speaker — кто говорит. Голос авторский, расположение из состояния игры.
+// Speaker — who is speaking. Voice is authored; disposition comes from game state.
 type Speaker struct {
 	ID          string
 	Name        string
@@ -33,117 +33,114 @@ type Speaker struct {
 	Disposition int
 }
 
-// Situation — повод для реплики. Ни одного факта сверх того, что парти знает.
+// Situation — the occasion for a line. No facts beyond what the party knows.
 type Situation struct {
-	// Verb — что игрок сделал: обращение, благодарность, угроза.
+	// Verb — what the player did: address, thanks, threat.
 	Verb string
-	// PlayerText — фраза игрока, если он писал свободным текстом.
+	// PlayerText — the player's phrase, if they typed free text.
 	PlayerText string
-	// History — что уже сказано в ЭТОМ разговоре, от старого к новому.
-	// Однокадровая реплика не помнит, что игрок представился ходом раньше, и
-	// персонаж звучит как автомат при любом промпте.
+	// History — what has already been said in THIS conversation, oldest first.
+	// A single-frame line doesn't remember the player introduced themselves a
+	// turn ago, and the character sounds like an automaton regardless of the prompt.
 	History []store.Exchange
-	// Known — материал: факты, на которые персонажу разрешено ссылаться.
-	// Всё, чего здесь нет, персонаж сообщить не может.
+	// Known — material: facts the character is allowed to reference.
+	// Anything not here the character cannot disclose.
 	Known []Known
-	// CaseNames — имена людей, вещей и мест дела. В промпт НЕ попадает
-	// никогда: это список запрета для проверки озвученной заглушки, а не
-	// материал. Заглушке некого называть по имени, и назвавшая — выдумка.
+	// CaseNames — names of people, things, and places in the case. NEVER goes
+	// into the prompt: this is a prohibition list for the voiced fallback, not
+	// material. The fallback has no one to name, and one that does is fabrication.
 	CaseNames []string
-	// Reveal — факт, который персонаж ГОВОРИТ прямо сейчас. Его выдал этот
-	// ход, и произносит его тот, кого назвало ядро: механическая строка
-	// «узнали» остаётся квитанцией, а знание игрок получает голосом.
+	// Reveal — a fact the character is saying RIGHT NOW. This turn disclosed it,
+	// and the character named by the core speaks it: the mechanical "learned"
+	// receipt stays a receipt, while the player receives knowledge through voice.
 	//
-	// Не расширение материала: факт уже в Known, парти его знает. Здесь
-	// сказано только, что из материала сейчас надо произнести.
+	// Not an expansion of material: the fact is already in Known, the party knows
+	// it. This only says which piece of material must be spoken now.
 	Reveal *Known
-	// Setting — сеттинг-библия дела: уклад, погода, то, что тут все и так
-	// знают. Авторская рамка, за которую разговор цепляется вместо выдумки.
+	// Setting — the case's world-building bible: customs, weather, what everyone
+	// here knows anyway. The authored frame the conversation hooks into instead
+	// of invention.
 	Setting string
-	// Life — быт этого человека: смена, привычки, о чём ворчит.
+	// Life — this person's daily life: shift, habits, what they grumble about.
 	Life string
-	// Canon — ambient-детали мира, решённые Мастером раньше. Материал: их
-	// персонаж вправе озвучивать сам, не запрашивая второй раз.
+	// Canon — ambient world details decided by the Master earlier. Material: the
+	// character may voice these without asking again.
 	Canon []store.CanonFact
-	// Grants — что Мастер решил ПРЯМО СЕЙЧАС, в ответ на запрос персонажа.
+	// Grants — what the Master decided RIGHT NOW, in response to the character's request.
 	Grants []master.Grant
-	// Refused — запросы, которые Мастер отклонил: об этом в мире ничего нет
-	// либо это территория дела. Отказ — законный исход, и уклонение по нему
-	// живее глухой стены.
+	// Refused — requests the Master declined: the world has nothing on this, or
+	// it's case territory. Refusal is a valid outcome, and deflection on it is
+	// livelier than a brick wall.
 	Refused []string
-	// MasterAnswered — Мастер уже ответил, круг закончен. Второй запрос
-	// уводит разговор в цикл и съедает потолок вызовов на ход.
+	// MasterAnswered — the Master has already answered; the round is done. A second
+	// request loops the conversation and burns the per-turn call budget.
 	MasterAnswered bool
-	// Frame — авторская проза хода: реплика должна к ней примыкать, а не
-	// повторять её.
+	// Frame — the authored prose of the turn: the line should follow it, not repeat it.
 	Frame string
-	// Talks — то, что персонаж знает и может к месту упомянуть. Это ЗАМЕТКИ,
-	// а не реплики: заметку он формулирует своими словами и только тогда,
-	// когда она отвечает на сказанное. Готовые фразы модель просто зачитывает
-	// по списку, и разговор превращается в сводку.
+	// Talks — what the character knows and can mention in context. These are NOTES,
+	// not lines: they formulate a note in their own words and only when it answers
+	// what was said. Ready-made phrases the model just reads from a list, turning
+	// the conversation into a briefing.
 	Talks []Topic
-	// Threads — незакрытое с парти: обещания, долги, угрозы. То, из чего у
-	// разговора появляется продолжение, а не повтор.
+	// Threads — unresolved business with the party: promises, debts, threats. What
+	// gives a conversation continuation rather than repetition.
 	Threads []string
-	// Wants — чего персонаж хочет от парти сегодня. То, чем он отличается от
-	// справочника: реактивный NPC только отвечает, персонаж с желанием сам
-	// открывает разговор и просит.
+	// Wants — what the character wants from the party today. What distinguishes them
+	// from a reference: a reactive NPC only answers; a character with a want opens
+	// the conversation and asks.
 	Wants []string
-	// KnowsSomething — персонаж знает нечто, чего парти не знает. Сказать что
-	// именно он не вправе, но «об этом я говорить не буду» честнее и живее
-	// глухого «не могу сказать».
+	// KnowsSomething — the character knows something the party doesn't. They can't
+	// say what exactly, but "I won't talk about this" is more honest and lively than
+	// a blank "I can't say".
 	KnowsSomething bool
-	// MarkTold отмечает тему рассказанной. Необязателен: без него темы просто
-	// не помечаются.
+	// MarkTold marks a topic as told. Optional: without it topics are simply not marked.
 	MarkTold func(Topic)
-	// TellPlace сообщает о месте, которое персонаж назвал рассказанным.
-	// Коллбэк живёт здесь, а не на *Actor: тот один на весь процесс, и поле
-	// на нём переписывалось бы каждый ход, а при двух GameVoicer одновременно
-	// последний зарегистрированный отбирал бы цель у первого. Situation
-	// собирается заново на каждый ход — разделяемого состояния не возникает.
-	// Необязателен: без него рассказ дорогу не открывает, и игра работает как
-	// раньше.
+	// TellPlace reports the place the character named as told.
+	// The callback lives here, not on *Actor: that one is shared for the whole
+	// process, and the field would be overwritten every turn; with two GameVoicers
+	// simultaneously, the last registered would steal the target from the first.
+	// Situation is assembled fresh on each turn — no shared state arises.
+	// Optional: without it telling a road doesn't open a place, and the game works
+	// as before.
 	TellPlace func(place string)
-	// Scene — обстановка: место, погода, кто рядом. Об этом персонаж говорит
-	// свободно, потому что это у всех на виду.
+	// Scene — the setting: location, weather, who's nearby. The character speaks
+	// freely about this because it's visible to everyone.
 	//
-	// Без обстановки в материале уклонение становится глухой стеной: нельзя
-	// сказать даже «мокро сегодня», потому что дождь формально не значится
-	// среди разрешённого. Проверка такую реплику отвергала, и персонаж
-	// отвечал шаблоном.
+	// Without a setting in the material, deflection becomes a brick wall: they can't
+	// even say "it's wet today" because rain isn't formally listed as allowed. The
+	// guard used to reject such lines, leaving the character to respond with a template.
 	Scene []string
-	// Roads — места, куда отсюда ведёт дорога: ID и название. Материал не про
-	// дело, а про географию, и она у всех на виду. Из него собирается
-	// перечисление told_place: назвать несмежное место персонаж не может
-	// физически.
+	// Roads — places the road leads from here: ID and name. Material about geography,
+	// not the case, and geography is visible to all. Used to build told_place
+	// enumeration: the character physically cannot name a non-adjacent place.
 	Roads []Known
-	// State — доверенный дайджест состояния (core.StateDigest). В промпт
-	// генерации НЕ уходит: это материал для проверки, а не для сочинения. Гвард
-	// сверяет реплику с ним, чтобы модель не соврала про владение, место, знание,
-	// исход или часы. Пусто — состояние не проверяется (гвард без дайджеста
-	// ловит только утечку дела, как раньше).
+	// State — a trusted state digest (core.StateDigest). NOT sent to generation:
+	// this is material for verification, not composition. The guard compares lines
+	// against it so the model can't lie about ownership, location, knowledge,
+	// outcome, or time. Empty — state is not checked (guard without a digest only
+	// catches case leaks, as before).
 	State []string
 }
 
-// Move — закрытый набор того, что персонаж может сделать репликой.
+// Move — the closed set of things a character can do with a line.
 //
-// Это не украшение, а несущая конструкция. Свободная реплика с запретом
-// «не выдумывай» дважды подряд выдумала фермера Олсена, книгу учёта
-// магистрата и удвоенные дежурства. Запрет в промпте не держит; закрытый
-// набор ходов не оставляет места, где выдумывать.
+// This is not decoration but load-bearing structure. A free line with a
+// "don't fabricate" prohibition fabricated farmer Olsen, the magistrate's ledger,
+// and doubled guard duties twice in a row. A prohibition in the prompt doesn't hold;
+// a closed set of moves leaves no room to fabricate.
 type Move string
 
 const (
-	MoveDeflect      Move = "deflect"       // уклониться, не сказав ничего нового
-	MoveAskBack      Move = "ask_back"      // переспросить, вернуть вопрос
-	MoveConfirmKnown Move = "confirm_known" // подтвердить ровно один известный факт
-	MoveRefuse       Move = "refuse"        // отказать
-	MoveSmalltalk    Move = "smalltalk"     // пустая любезность без содержания
-	MoveObserve      Move = "observe"       // сказать об обстановке, которая на виду
-	MoveVolunteer    Move = "volunteer"     // поднять свою тему из списка
-	MoveRaiseThread  Move = "raise_thread"  // напомнить о незакрытом деле
-	MoveRaiseWant    Move = "raise_want"    // попросить о своём
-	MoveHint         Move = "hint"          // дать понять, что знает, но не скажет
+	MoveDeflect      Move = "deflect"       // deflect without saying anything new
+	MoveAskBack      Move = "ask_back"      // ask back, return the question
+	MoveConfirmKnown Move = "confirm_known" // confirm exactly one known fact
+	MoveRefuse       Move = "refuse"        // refuse
+	MoveSmalltalk    Move = "smalltalk"     // empty pleasantry with no content
+	MoveObserve      Move = "observe"       // comment on the visible setting
+	MoveVolunteer    Move = "volunteer"     // raise own topic from the list
+	MoveRaiseThread  Move = "raise_thread"  // remind about unresolved business
+	MoveRaiseWant    Move = "raise_want"    // ask for something
+	MoveHint         Move = "hint"          // hint that they know but won't say
 )
 
 func moves() []string {
@@ -207,8 +204,9 @@ func schemaFor(talks []Topic, roads []Known) map[string]any {
 	}
 }
 
-// enumOrEmptyPlaces — перечисление мест, о которых персонаж вправе рассказать,
-// плюс пустая строка. Пустая — обычный случай: дорогу объясняют не каждый ход.
+// enumOrEmptyPlaces — the enumeration of places the character may describe
+// how to reach, plus an empty string. Empty is the common case: roads aren't
+// explained every turn.
 func enumOrEmptyPlaces(roads []Known) map[string]any {
 	ids := []string{""}
 	for _, r := range roads {
@@ -218,8 +216,8 @@ func enumOrEmptyPlaces(roads []Known) map[string]any {
 		"description": "место, о котором ты рассказал, как туда попасть; пусто, если не рассказывал"}
 }
 
-// Topic — заметка о том, что персонаж знает. Идентификатор нужен, чтобы
-// поднятую тему можно было проверить и не поднимать второй раз.
+// Topic — a note about what the character knows. The identifier is needed so
+// a raised topic can be verified and not raised again.
 type Topic struct {
 	ID   string
 	Note string
@@ -251,7 +249,7 @@ func topicField(talks []Topic) map[string]any {
 	return f
 }
 
-// Known — единица материала: факт, на который персонажу разрешено ссылаться.
+// Known — a unit of material: a fact the character is allowed to reference.
 type Known struct {
 	ID   string
 	Text string
@@ -265,18 +263,18 @@ func knownIDs(k []Known) []string {
 	return out
 }
 
-// LineGuard проверяет реплику на два вектора газлайтинга: утечку дела и
-// противоречие установленному состоянию. Отдельный интерфейс, потому что
-// проверка стоит вызова и должна быть отключаемой. Реализация — пакет guard,
-// один на актёра и на прозу Мастера.
+// LineGuard checks a line for two gaslighting vectors: case leak and
+// contradiction with established state. A separate interface because the check
+// costs a call and must be disableable. Implementation is package guard,
+// shared between actor and Master prose.
 type LineGuard interface {
 	Check(ctx context.Context, line string, material, state []string,
 		req llm.Request) (guard.Verdict, error)
 }
 
-// WorldMaster — власть над миром: единственный, кто вправе решить деталь,
-// которой в авторской затравке нет. Интерфейс здесь, потому что нужен он
-// именно протоколу разговора, а реализация живёт в пакете master.
+// WorldMaster — authority over the world: the only one who may decide a detail
+// not present in the authored seed. Interface here because it's needed by the
+// conversation protocol; implementation lives in package master.
 type WorldMaster interface {
 	Grant(ctx context.Context, needs []string, canon []master.CanonFact,
 		w master.World, req llm.Request) ([]master.Grant, []string, error)
@@ -285,49 +283,50 @@ type WorldMaster interface {
 type Actor struct {
 	gw    *llm.Gateway
 	guard LineGuard
-	// notify — куда сообщить, ПОЧЕМУ реплика стала заглушкой. К заглушке ведут
-	// четыре разных пути, и снаружи они дают одну и ту же фразу: живой прогон
-	// принял её за игнор вопроса, и разобраться удалось только чтением кода.
-	// Игроку причина не показывается — это отладка, а не часть разговора.
+	// notify — where to report WHY a line became a fallback. Four different paths
+	// lead to a fallback, and from outside they all produce the same phrase: a live
+	// run mistook it for ignoring the question, and the cause was only found by
+	// reading the code. The reason is not shown to the player — it's debugging,
+	// not part of the conversation.
 	notify func(reason string)
 }
 
 func New(gw *llm.Gateway) *Actor { return &Actor{gw: gw} }
 
-// WithNotify включает сообщения о том, почему реплика не получилась.
-// Необязательно: без него заглушка работает как раньше, молча.
+// WithNotify enables messages about why a line failed.
+// Optional: without it the fallback works as before, silently.
 func (a *Actor) WithNotify(f func(string)) *Actor {
 	a.notify = f
 	return a
 }
 
-// WithGuard включает проверку реплики на выдумку.
+// WithGuard enables fabrication checking for lines.
 func (a *Actor) WithGuard(g LineGuard) *Actor {
 	a.guard = g
 	return a
 }
 
-// Reply — что вернул актёр. Кроме реплики он вправе вернуть запрос к Мастеру:
-// чего он не знает, он спрашивает, а не сочиняет.
+// Reply — what the actor returned. Besides the line, they may return a request
+// to the Master: what they don't know, they ask, not invent.
 type Reply struct {
-	// Line — реплика прямой речью, без оформления.
+	// Line — the spoken line, as direct speech, without formatting.
 	Line string
-	// Needs — о чём спрашивают, чего у персонажа нет. Отвечать на это вправе
-	// только Мастер: расширять мир актёр не может.
+	// Needs — what is being asked about that the character doesn't have. Only
+	// the Master may answer this: the actor cannot expand the world.
 	Needs []string
-	// HintingSecret — персонаж дал понять, что знает нечто, не назвав что.
+	// HintingSecret — the character hinted they know something without naming it.
 	HintingSecret bool
-	// Topic — поднятая тема из списка заметок. Структурный хинт, а не
-	// грамматика: он нужен, чтобы не поднять ту же тему второй раз.
+	// Topic — the raised topic from the notes list. A structural hint, not
+	// grammar: needed to avoid raising the same topic twice.
 	Topic string
-	// TellPlace — место, о котором персонаж рассказал. Схема, а не разбор
-	// текста: догадываться по реплике, упомянул ли он склад, значит завести
-	// второй ненадёжный парсер.
+	// TellPlace — the place the character described how to reach. Schema, not
+	// text parsing: inferring from the line whether they mentioned the warehouse
+	// means maintaining a second unreliable parser.
 	TellPlace string
 }
 
-// speak — один вызов модели и разбор ответа. Без политики: ни шаблонов, ни
-// проверки. Политика выше, в Line, и её проверяют отдельно.
+// speak — a single model call and response parsing. No policy: no templates,
+// no verification. Policy is above, in Line, and is tested separately.
 func (a *Actor) speak(ctx context.Context, s Speaker, sit Situation, req llm.Request) (Reply, error) {
 	act := Classify(sit.PlayerText)
 
@@ -345,10 +344,10 @@ func (a *Actor) speak(ctx context.Context, s Speaker, sit Situation, req llm.Req
 		return Reply{}, err
 	}
 	if strings.TrimSpace(resp.Text) == "" {
-		// Пустой ответ при полном расходе вывода — обрезка, а не молчание
-		// модели. Называть это «реплика не разобралась» значит прятать
-		// причину: чинится она одним числом, а не промптом.
-		return Reply{}, fmt.Errorf("actor: пустой ответ, похоже упёрлись в потолок вывода (%d токенов)",
+		// Empty response with full output budget spent is truncation, not model
+		// silence. Calling it "line failed to parse" hides the cause: it's fixed
+		// by one number, not by a prompt.
+		return Reply{}, fmt.Errorf("actor: empty response, likely hit output token limit (%d tokens)",
 			req.MaxTokens)
 	}
 	var out struct {
@@ -359,17 +358,17 @@ func (a *Actor) speak(ctx context.Context, s Speaker, sit Situation, req llm.Req
 		TellPlace     string   `json:"told_place"`
 	}
 	if err := json.Unmarshal([]byte(resp.Text), &out); err != nil {
-		return Reply{}, fmt.Errorf("actor: реплика не разобралась: %w", err)
+		return Reply{}, fmt.Errorf("actor: failed to parse reply: %w", err)
 	}
 	return Reply{Line: clean(out.Line), Needs: out.Needs,
 		HintingSecret: out.HintingSecret, Topic: out.Topic, TellPlace: out.TellPlace}, nil
 }
 
-// Line возвращает текст реплики без оформления. Пустая строка без ошибки
-// означает, что персонажу сейчас нечего сказать.
+// Line returns the spoken line without formatting. An empty string without an
+// error means the character has nothing to say right now.
 //
-// Запрос к Мастеру (Needs) здесь пока игнорируется: власти над миром ещё нет,
-// и персонаж договаривает тем, что у него есть.
+// The Master request (Needs) is currently ignored here: there's no world
+// authority yet, and the character finishes with what they have.
 func (a *Actor) Line(ctx context.Context, s Speaker, sit Situation, req llm.Request) (string, error) {
 	out, err := a.speak(ctx, s, sit, req)
 	if err != nil {
@@ -378,25 +377,24 @@ func (a *Actor) Line(ctx context.Context, s Speaker, sit Situation, req llm.Requ
 	return a.finish(ctx, s, sit, out, req)
 }
 
-// finish — политика над полученной репликой: пометить тему, отбить пустое и
-// длинное, проверить на выдумку. Отдельно от speak, потому что протокол с
-// Мастером вклинивается между вызовом модели и этой политикой.
+// finish — policy over the received line: mark the topic, reject empty and long
+// lines, check for fabrication. Separate from speak because the Master protocol
+// wedges between the model call and this policy.
 func (a *Actor) finish(ctx context.Context, s Speaker, sit Situation, out Reply,
 	req llm.Request) (string, error) {
-	// Названная тема помечается рассказанной: второй раз она прозвучит как
-	// заклинивший автомат. Названная неверно — просто хинт мимо, и реплику
-	// это не рубит: грамматикой набор ходов больше не является.
+	// A named topic is marked as told: the second time it comes up it sounds
+	// like a stuck automaton. Named incorrectly — just a missed hint, and the
+	// line isn't cut: the move set is no longer a grammar.
 	if out.Topic != "" && sit.MarkTold != nil {
 		if topic, ok := topicByID(sit.Talks, out.Topic); ok {
 			sit.MarkTold(topic)
 		}
 	}
-	// Место сообщается ТОЛЬКО когда реплика окончательна: место — зеркало
-	// исходного бага «мир меняется без рассказа», и открывать его раньше
-	// проверки на пустоту, обрезки и гварда значило бы повторить тот же баг —
-	// реплику зарубят, а место всё равно откроется. Поэтому вызов не здесь, а
-	// в конце каждой ветки, которая возвращает настоящую реплику, а не
-	// заглушку.
+	// Place is reported ONLY when the line is final: place mirrors the original
+	// bug "world changes without narration", and opening it before the empty check,
+	// trimming, and guard would repeat that bug — the line gets cut but the place
+	// opens anyway. So the call is not here but at the end of each branch that
+	// returns a real line, not a fallback.
 	told := func(line string) (string, error) {
 		if out.TellPlace != "" && sit.TellPlace != nil {
 			sit.TellPlace(out.TellPlace)
@@ -407,14 +405,14 @@ func (a *Actor) finish(ctx context.Context, s Speaker, sit Situation, out Reply,
 		return a.floor(ctx, s, sit, req, "модель вернула пустую строку"), nil
 	}
 	if len([]rune(out.Line)) > maxLine {
-		// Обрезаем по границе фразы, а не выбрасываем целиком. Живой прогон:
-		// ответ Нильса — по делу и в характере — превысил предел на 16 знаков
-		// и был потерян весь. Нильс тараторит по авторскому замыслу («сыплет
-		// подробностями»), значит предел он задевает постоянно, и выброс
-		// стоил игроку речи там, где хватало точки.
+		// Trim at a sentence boundary rather than discarding entirely. Live run:
+		// Nils's answer — on-topic and in character — exceeded the limit by 16
+		// characters and was lost entirely. Nils chatters by design ("rattles off
+		// details"), so he hits the limit constantly, and the discard cost the
+		// player speech where a period would have sufficed.
 		//
-		// Обрезать не по чему — тогда дно: одна фраза длиннее предела это
-		// поток, а не речь, и обрубок читается хуже заглушки.
+		// Nothing to trim at — then the floor: a single line longer than the limit
+		// is a stream, not speech, and a stub reads better than a truncated line.
 		trimmed := trimToSentence(out.Line, maxLine)
 		if trimmed == "" {
 			return a.floor(ctx, s, sit, req, fmt.Sprintf(
@@ -433,18 +431,18 @@ func (a *Actor) finish(ctx context.Context, s Speaker, sit Situation, out Reply,
 	material := allowedMaterial(s, sit, "")
 	v, err := a.guard.Check(ctx, out.Line, material, sit.State, req)
 	if err != nil {
-		// Сбой проверки трактуется как отказ: лучше бледно и правдиво, чем
-		// живо и с выдуманным фермером.
+		// A check failure is treated as a refusal: better pale and truthful than
+		// vivid with an invented farmer.
 		return a.floor(ctx, s, sit, req, "проверка на утечку не отработала: "+err.Error()), nil
 	}
 	if v.OK {
 		return told(out.Line)
 	}
-	// Сработавшая проверка не обязана стоить голоса: сначала переспрос «то
-	// же, без нарушающего». Заглушка — дно после провала ремонта, а не
-	// первая реакция. Путь один на оба вектора: и выдумку дела, и ложь про
-	// состояние чинит тот же переспрос, меняется лишь формулировка того, что
-	// убрать.
+	// A triggered check doesn't have to cost the line: first a re-ask "same thing,
+	// without the violation". The fallback is the bottom after a failed repair, not
+	// the first reaction. One path serves both vectors: both a case fabrication and
+	// a state lie are fixed by the same re-ask; only the wording of what to remove
+	// changes.
 	fixed, err := a.repair(ctx, s, sit, out.Line, v.What, v.ContradictsState, req)
 	if err != nil || fixed == "" {
 		reason := "утечка не починилась (" + v.What + "): ремонт вернул пустое"
@@ -453,8 +451,8 @@ func (a *Actor) finish(ctx context.Context, s Speaker, sit Situation, out Reply,
 		}
 		return a.floor(ctx, s, sit, req, reason), nil
 	}
-	// Отремонтированное проверяется снова: ремонт вправе подставить вторую
-	// выдумку вместо первой, и один круг здесь тоже один.
+	// The repaired line is checked again: repair may substitute a second fabrication
+	// for the first, and one round here is also one round.
 	if v2, err := a.guard.Check(ctx, fixed, material, sit.State, req); err != nil || !v2.OK {
 		reason := "утечка после ремонта (" + v.What + " → " + v2.What + ")"
 		if err != nil {
@@ -477,20 +475,21 @@ const repairPrompt = `Ты сказал фразу, в которой оказа
 
 Отвечай на том же языке, на котором сказана фраза.`
 
-// repair переспрашивает модель ту же реплику без нарушающего. Дешёвым тиром:
-// это правка одной фразы, а платится за неё на каждом срабатывании.
+// repair re-asks the model for the same line without the violation. Using the
+// cheap tier: this is a single-phrase fix, and it's paid on every trigger.
 //
-// stateContradiction различает формулировку: «придумано» и «этого на самом деле
-// нет» — разные ошибки, и переспрос точнее, когда назван нужный род нарушения.
+// stateContradiction differentiates the wording: "fabricated" and "this isn't
+// actually true" are different errors, and the re-ask is more precise when the
+// right kind of violation is named.
 func (a *Actor) repair(ctx context.Context, s Speaker, sit Situation,
 	line, what string, stateContradiction bool, req llm.Request) (string, error) {
 	req.Role = llm.RoleActor
 	req.Tier = llm.TierCheap
 	req.Schema = schemaJSON(nil, nil)
 	req.System = repairPrompt
-	// Ремонт — правка одной фразы, но потолок всё равно с запасом на
-	// рассуждение: обрезанный ремонт уронит реплику в заглушку, ради ухода
-	// от которой он и затеян.
+	// Repair is a single-phrase fix, but the ceiling still has reasoning headroom:
+	// a truncated repair will drop the line into a fallback — the very thing the
+	// repair was meant to avoid.
 	req.MaxTokens = 400
 
 	var b strings.Builder
@@ -522,7 +521,7 @@ func (a *Actor) repair(ctx context.Context, s Speaker, sit Situation,
 		Line string `json:"line"`
 	}
 	if err := json.Unmarshal([]byte(resp.Text), &out); err != nil {
-		return "", fmt.Errorf("actor: ремонт реплики не разобрался: %w", err)
+		return "", fmt.Errorf("actor: failed to parse repaired reply: %w", err)
 	}
 	fixed := clean(out.Line)
 	if len([]rune(fixed)) > maxLine {
@@ -531,21 +530,22 @@ func (a *Actor) repair(ctx context.Context, s Speaker, sit Situation,
 	return fixed, nil
 }
 
-// floor — дно: фраза без модели, когда реплики не получилось. Набор ходов
-// остался здесь и только здесь — как подсказка, чем уместнее заполнить
-// пустоту, а не как грамматика ответа.
+// floor — the bottom: a line without the model, when a line couldn't be produced.
+// The move set stays here and only here — as a hint for what would fit best in the
+// silence, not as a grammar of the response.
 //
-// reason называет путь, которым сюда пришли. Он уходит в отладку, а не игроку:
-// четыре пути дают одну фразу, и без причины «guard зарубил» неотличимо от
-// «персонажу нечего сказать».
+// reason names the path that led here. It goes to debugging, not the player:
+// four paths produce the same phrase, and without the reason "guard cut it" is
+// indistinguishable from "character has nothing to say".
 func (a *Actor) floor(ctx context.Context, s Speaker, sit Situation, req llm.Request,
 	reason string) string {
 	act := Classify(sit.PlayerText)
 	tmpl := template(fallbackMove(movesFor(act, sit)), sit)
 
-	// Смысл выбран кодом, голос просим у дешёвой модели: захардкоженная строка
-	// одна на всех, и живой прогон принимал её за сбой движка — «Кто ж его
-	// знает. Сыро только» звучит одинаково у стражника, мальчишки и вдовы.
+	// The meaning is chosen by code; we ask a cheap model for the voice: the
+	// hardcoded string is the same for everyone, and a live run mistook it for
+	// an engine failure — "Who knows. Just damp." sounds the same from a guard,
+	// a boy, and a widow.
 	voiced, ok := a.voiceFloor(ctx, s, sit, req, tmpl)
 	if a.notify != nil {
 		how := "шаблоном"
@@ -560,14 +560,14 @@ func (a *Actor) floor(ctx context.Context, s Speaker, sit Situation, req llm.Req
 	return tmpl
 }
 
-// voiceFloor пересказывает шаблон голосом персонажа. Второй результат — вышло
-// ли: не вышло значит «отдавай шаблон дословно».
+// voiceFloor retells the template in the character's voice. Second result — whether
+// it worked: didn't work means "return the template verbatim".
 //
-// Судья здесь не зовётся намеренно. Дно — уже путь сбоя, и второй вызов
-// проверки на нём либо стоит ещё денег, либо уводит в круг «дно → проверка →
-// дно». Вместо него три детерминированные проверки, и любая непройденная
-// возвращает шаблон: выдумывать модели не из чего, потому что материала дела в
-// промпте нет вовсе, а назвать кого-то по имени она не вправе.
+// The guard is intentionally not called here. The floor is already a failure path,
+// and a second check call either costs more money or leads into a "floor → check →
+// floor" loop. Instead, three deterministic checks, and any failed one returns the
+// template: the model has nothing to fabricate because there's no case material in
+// the prompt at all, and naming anyone by name is not allowed.
 func (a *Actor) voiceFloor(ctx context.Context, s Speaker, sit Situation,
 	req llm.Request, tmpl string) (string, bool) {
 	req.Role = llm.RoleActor
@@ -596,9 +596,10 @@ func (a *Actor) voiceFloor(ctx context.Context, s Speaker, sit Situation,
 	if line == "" || len([]rune(line)) > maxLine {
 		return "", false
 	}
-	// Схемы у этого вызова нет, а модель отвечает как умеет: живой тест поймал
-	// пришедший сюда JSON реплики, и без проверки он уехал бы игроку дословно.
-	// Заглушка — слова вслух, и фигурных скобок в них не бывает.
+	// This call has no schema, and the model replies as it sees fit: a live test
+	// caught the reply JSON arriving here, and without the check it would have
+	// reached the player verbatim. The fallback is words spoken aloud; curly
+	// braces don't appear in them.
 	if strings.ContainsAny(line, "{}") {
 		return "", false
 	}
@@ -608,25 +609,25 @@ func (a *Actor) voiceFloor(ctx context.Context, s Speaker, sit Situation,
 		}
 	}
 	if named := namedOutsidePrompt(line, req.Input); named != "" {
-		// Живой прогон: на шаблон «Кто ж его знает. Сыро только» дешёвая
-		// модель ответила «у Маруси в таверне можно» — человека с таким
-		// именем в деле нет вовсе. Проверка по именам дела такое не ловит
-		// (выдуманного там и не будет), поэтому правило другое: назвать
-		// можно только то, что в промпте уже стояло.
+		// Live run: for the template "Who knows. Just damp." the cheap model
+		// replied "at Marusa's tavern you can" — a person with that name doesn't
+		// exist in the case at all. Case-name checking doesn't catch this
+		// (the fabricated name won't be there), so the rule is different: you may
+		// only name something that was already in the prompt.
 		return "", false
 	}
 	return line, true
 }
 
-// namedOutsidePrompt возвращает первое имя собственное из реплики, которого не
-// было в промпте, — или пустую строку, если таких нет.
+// namedOutsidePrompt returns the first proper noun from the line that wasn't
+// in the prompt, or an empty string if there are none.
 //
-// Заглушке называть некого: смысл ей дали готовый, и всякое имя в ней либо
-// пересказ промпта, либо выдумка. Заглавная буква — грубый признак, но в
-// русском именно она отличает Марусю от таверны, а промах в эту сторону стоит
-// лишь того, что игрок получит шаблон дословно.
+// The fallback has no one to name: its meaning was given ready-made, and any
+// name in it is either a restatement of the prompt or fabrication. A capital
+// letter is a rough heuristic, but in Russian it distinguishes Marusa from
+// tavern, and an error in this direction only costs the player a verbatim template.
 //
-// Первое слово фразы не считается: с заглавной начинается любая речь.
+// The first word of the sentence doesn't count: any speech starts with a capital.
 func namedOutsidePrompt(line, prompt string) string {
 	known := strings.ToLower(prompt)
 	sentenceStart := true
@@ -661,14 +662,13 @@ const floorPrompt = `Скажи то же самое своим голосом.
 Пиши только слова вслух: без ремарок, без описаний своих действий и без тире в
 начале. Отвечай на том же языке, на котором написан твой голос.`
 
-// maxLine — здравый предел длины реплики. Дальше него текст обрезается по
-// границе фразы (см. finish): предел стоит против потока, а не против
-// подробности, и терять целую живую реплику из-за десятка лишних знаков он не
-// вправе.
+// maxLine — a reasonable line length limit. Beyond it, the text is trimmed at
+// a sentence boundary (see finish): the limit guards against streams, not detail,
+// and must not discard an entire live line over a handful of extra characters.
 const maxLine = 220
 
-// trimToSentence обрезает реплику по последней законченной фразе, влезающей в
-// предел. Пусто означает, что резать не по чему.
+// trimToSentence trims the line at the last complete sentence that fits within
+// the limit. Empty means there's nothing to trim at.
 func trimToSentence(line string, max int) string {
 	runes := []rune(line)
 	if len(runes) <= max {
@@ -695,8 +695,8 @@ func allowedMove(m Move, allowed []string) bool {
 	return false
 }
 
-// fallbackMove — на что откатиться, если ход не подошёл. Берём первый
-// разрешённый: набор упорядочен от самого уместного.
+// fallbackMove — what to fall back to if no move fit. Take the first allowed:
+// the set is ordered from most appropriate.
 func fallbackMove(allowed []string) Move {
 	if len(allowed) > 0 {
 		return Move(allowed[0])
@@ -722,8 +722,8 @@ func knownHas(known []Known, id string) bool {
 	return false
 }
 
-// template — безопасная реплика без модели. Нужна как дно: если проверка не
-// пройдена, игрок получает бледную, но честную фразу, а не выдумку.
+// template — a safe line without the model. Needed as the floor: if verification
+// fails, the player gets a pale but honest phrase, not fabrication.
 func template(m Move, sit Situation) string {
 	switch m {
 	case MoveConfirmKnown:
@@ -736,8 +736,8 @@ func template(m Move, sit Situation) string {
 	case MoveRefuse:
 		return "Нет. И не просите."
 	case MoveVolunteer:
-		// Дно для volunteer намеренно не пересказывает заметку: дословная
-		// заметка звучит сводкой, а не речью.
+		// The floor for volunteer intentionally doesn't paraphrase the note:
+		// a verbatim note sounds like a briefing, not speech.
 		return "Есть тут одна вещь, да разговор долгий."
 	case MoveRaiseWant:
 		if len(sit.Wants) > 0 {
@@ -757,8 +757,9 @@ func template(m Move, sit Situation) string {
 		}
 		return "Да так, служба идёт."
 	case MoveDeflect:
-		// Уклонение — самый частый ход, и именно эту фразу игрок слышит чаще
-		// всего. Служебное «тут я вам не помогу» читалось как сбой движка.
+		// Deflect is the most common move, and this phrase is the one the player
+		// hears most often. The bureaucratic "I can't help you there" read as an
+		// engine failure.
 		if len(sit.Scene) > 1 {
 			return "Кто ж его знает. Сыро только, вот и всё, что скажу."
 		}
@@ -768,34 +769,34 @@ func template(m Move, sit Situation) string {
 	}
 }
 
-// allowedMaterial — всё, на что реплике разрешено опираться.
+// allowedMaterial — everything the line is permitted to draw on.
 func allowedMaterial(s Speaker, sit Situation, factID string) []string {
 	out := []string{s.Name, s.Voice}
-	// Обстановка разрешена всегда: она на виду и придумать её нельзя.
+	// Setting is always allowed: it's visible and cannot be invented.
 	out = append(out, sit.Scene...)
-	// Затравка мира — авторский текст, а не выдумка персонажа.
+	// The world seed is authored text, not the character's invention.
 	if sit.Setting != "" {
 		out = append(out, sit.Setting)
 	}
 	if sit.Life != "" {
 		out = append(out, sit.Life)
 	}
-	// Канон и то, что решил Мастер, — правда о мире, а не выдумка персонажа.
+	// Canon and what the Master decided are truths about the world, not invention.
 	for _, c := range sit.Canon {
 		out = append(out, c.Topic+": "+c.Text)
 	}
 	for _, gr := range sit.Grants {
 		out = append(out, gr.Topic+": "+gr.Answer)
 	}
-	// Сказанное персонажем в ЭТОМ разговоре — уже его слова, а не выдумка:
-	// дизайн прямо заявляет, что разговор он помнит, и промпт генерации
-	// историю ему показывает. Без этой строки гвард был вправе зарубить
-	// пересказ собственной реплики, и живой прогон получил канцелярскую
-	// заглушку на прямой вопрос «откуда ты знаешь?».
+	// What the character said in THIS conversation is already their words, not
+	// fabrication: the design explicitly says they remember the conversation, and
+	// the generation prompt shows them the history. Without this line the guard
+	// could cut a restatement of their own line, and a live run got a bureaucratic
+	// fallback to a direct "how do you know?" question.
 	//
-	// Строки ИГРОКА сюда не идут намеренно: иначе мир вписывается вводом —
-	// назови «фермера Олсена» сам, попроси повторить, и выдуманный человек
-	// станет законным материалом.
+	// PLAYER lines are intentionally excluded: otherwise the world can be written
+	// through input — name "farmer Olsen" yourself, ask to repeat, and the
+	// invented person becomes valid material.
 	for _, e := range sit.History {
 		if e.Reply != "" {
 			out = append(out, e.Reply)
@@ -804,10 +805,10 @@ func allowedMaterial(s Speaker, sit Situation, factID string) []string {
 	for _, t := range sit.Talks {
 		out = append(out, t.Note)
 	}
-	// Дорога до смежного места разрешена всегда: планировка посёлка
-	// публична, это география, а не факты дела. Без неё гвард отвергал
-	// «прямо по настилу до второй тумбы, там где бухты» как выдумку — ровно
-	// та реплика, ради которой told_place существует.
+	// Roads to adjacent places are always allowed: the village layout is public,
+	// it's geography, not case facts. Without this the guard rejected
+	// "straight down the gangway to the second bollard, where the coils are" as
+	// fabrication — exactly the line told_place exists for.
 	for _, r := range sit.Roads {
 		out = append(out, r.Text)
 	}
@@ -827,20 +828,20 @@ func allowedMaterial(s Speaker, sit Situation, factID string) []string {
 func schemaJSON(talks []Topic, roads []Known) string {
 	b, err := json.Marshal(schemaFor(talks, roads))
 	if err != nil {
-		panic(err) // схема выводится из данных сцены, ошибка означает битый билд
+		panic(err) // schema is derived from scene data; error means a broken build
 	}
 	return string(b)
 }
 
-// clean снимает обрамление, которое модель могла добавить сама. Оформлением
-// занимается презентация: реплика NPC и реплика игрока должны выглядеть
-// одинаково, а знать об этом должен один слой, а не два.
+// clean strips wrapping the model may have added on its own. Formatting is
+// presentation's job: the NPC line and the player line must look the same, and
+// only one layer should know about that.
 func clean(line string) string {
 	line = strings.TrimSpace(line)
 	line = strings.Trim(line, "«»\"'")
 	line = strings.TrimSpace(line)
-	// Тире прямой речи ставит презентация. Модель, поставившая своё, даёт
-	// «— — Здравствуйте»: об оформлении обязан знать один слой, а не два.
+	// The presentation layer adds the speech dash. A model that added its own
+	// produces "— — Hello": only one layer should know about formatting.
 	line = strings.TrimLeft(line, "—–-")
 	return strings.TrimSpace(line)
 }
@@ -962,8 +963,8 @@ func dispositionWord(d int) string {
 	}
 }
 
-// SpeakerFor собирает говорящего из состояния игры. Возвращает false, если
-// сущность не может говорить: у предметов и записей голоса нет.
+// SpeakerFor builds a speaker from game state. Returns false if the entity
+// cannot speak: items and records have no voice.
 func SpeakerFor(g *core.Game, id store.EntityID) (Speaker, bool) {
 	e, ok := g.DB.Entities[id]
 	if !ok || e.Kind != store.EntityNPC {
@@ -979,8 +980,8 @@ func SpeakerFor(g *core.Game, id store.EntityID) (Speaker, bool) {
 	}, true
 }
 
-// KnownTopics — материал персонажа: ровно банк тем парти, с идентификаторами,
-// чтобы подтверждение было привязано к конкретному факту.
+// KnownTopics — the character's material: exactly the party's topic bank, with
+// identifiers so a confirmation is tied to a specific fact.
 func KnownTopics(g *core.Game) []Known {
 	var out []Known
 	for _, f := range g.K.TopicBank() {
@@ -991,27 +992,27 @@ func KnownTopics(g *core.Game) []Known {
 	return out
 }
 
-// GameVoicer решает, когда персонаж говорит, и говорит. Политика здесь, а не
-// в презентации: её надо проверять тестами, а не глазами.
+// GameVoicer decides when a character speaks, and speaks. Policy here, not in
+// the presentation: it must be tested, not eyeballed.
 type GameVoicer struct {
 	Actor *Actor
 	Game  *core.Game
 	Req   llm.Request
-	// Turn — номер текущего хода. Нужен только памяти: транскрипт читается
-	// как разговор, а не как список. Без него круги нумеруются нулём.
+	// Turn — current turn number. Needed only for memory: the transcript reads
+	// as a conversation, not a list. Without it rounds are numbered zero.
 	Turn func() int
-	// Master — власть над миром. Без него запросы персонажа просто
-	// игнорируются: игра работает как раньше, авторским материалом.
+	// Master — authority over the world. Without it, character requests are
+	// simply ignored: the game works as before, with authored material.
 	Master WorldMaster
-	// Notify — куда сообщить о поломке надстройки. Молча откатываясь, игра
-	// выглядит рабочей при выключенном Мастере, и поломка живёт долго.
+	// Notify — where to report a subsystem failure. Silently falling back makes
+	// the game look functional with the Master off, and the failure lives long.
 	Notify func(error)
-	// OnPropose — куда сообщить вердикт ядра по предложенной мутации. Шов до
-	// аудита (ADR-0002): «что предложили» расходится с «что применили» именно
-	// здесь, и без этого шва отказ исчезал бы внутри озвучки — персонаж
-	// промолчал, а почему, не знает никто.
+	// OnPropose — where to report the core's verdict on a proposed mutation. Seam
+	// for the audit (ADR-0002): "what was proposed" diverges from "what was applied"
+	// exactly here, and without this seam a refusal would vanish inside the
+	// voicing — the character went silent, and no one knows why.
 	//
-	// Необязателен: без него канон работает как работал, молча.
+	// Optional: without it the canon works as it did, silently.
 	OnPropose func(role llm.Role, m core.Mutation, app core.Applied, ref core.Refusal)
 }
 
@@ -1022,17 +1023,18 @@ func (v *GameVoicer) turn() int {
 	return v.Turn()
 }
 
-// Voice возвращает реплику или пустую строку, если сейчас говорить нечему.
+// Voice returns the spoken line or an empty string if nothing should speak now.
 //
-// Кто произносит выданный факт, решает ядро (`TurnResult.SpokenBy`) — здесь
-// это решение исполняется, а не выводится заново. Названный держатель говорит;
-// если ядро не назвало никого (факт от вещи или от отсутствующего), персонаж
-// молчит и факт остаётся прозой Мастера.
+// Who speaks the disclosed fact is decided by the core (TurnResult.SpokenBy) —
+// that decision is executed here, not re-derived. The named holder speaks;
+// if the core named no one (fact from an item or an absent entity), the character
+// stays silent and the fact remains Master's prose.
 //
-// На ходу-выдаче класс глагола не глушит: `question` — исследование, а не
-// разговор, но именно им человека и спрашивают, и молчать в ответ на свой же
-// выданный факт он не может. На всех прочих ходах правило прежнее: голос
-// уместен там, где ход обращён к человеку.
+// On a reveal turn the verb class is not suppressed: "question" is exploration,
+// not conversation, but that's exactly how you question a person, and they
+// cannot stay silent in response to their own just-disclosed fact. On all other
+// turns the old rule applies: voice is appropriate where the turn is addressed to
+// a person.
 func (v *GameVoicer) Voice(ctx context.Context, in core.Intent, res core.TurnResult) (string, error) {
 	if in.Args.Target == "" {
 		return "", nil
@@ -1052,11 +1054,11 @@ func (v *GameVoicer) Voice(ctx context.Context, in core.Intent, res core.TurnRes
 	if !ok {
 		return "", nil
 	}
-	// Что здесь собрано — и есть read scope роли актёра
-	// (llm.Capabilities[llm.RoleActor].Reads): фраза игрока, party_knowledge,
-	// своё досье, гранты Мастера, сцена и авторская рамка мира. Правды дела и
-	// неизвестных парти фактов тут нет и быть не может — новое поле сверять с
-	// реестром, а не с соседними полями.
+	// What is assembled here IS the read scope of the actor role
+	// (llm.Capabilities[llm.RoleActor].Reads): player line, party_knowledge,
+	// their own dossier, Master grants, scene, and world seed. Case truth and
+	// facts unknown to the party are not here and must not be — verify any new
+	// field against the registry, not against neighbouring fields.
 	sit := Situation{
 		Verb:       string(in.Verb),
 		PlayerText: in.Args.Text,
@@ -1076,22 +1078,23 @@ func (v *GameVoicer) Voice(ctx context.Context, in core.Intent, res core.TurnRes
 		Frame:          frameOf(v.Game, res.FlavourKey),
 		CaseNames:      caseNames(v.Game),
 		Roads:          roadsFrom(v.Game),
-		// Доверенный дайджест состояния для гварда: реплика не вправе соврать про
-		// владение, место, знание, исход хода или часы. Только в проверку —
-		// генерации он не показывается.
+		// Trusted state digest for the guard: the line must not lie about
+		// ownership, location, knowledge, turn outcome, or time. Goes only to
+		// verification — not shown to generation.
 		State: core.StateDigest(v.Game, res).Lines(),
 	}
 	if reveals {
 		sit.Reveal = revealed(v.Game, res.Learned)
 	}
 	sit.TellPlace = func(place string) {
-		// Предложение, а не запись: ядро проверит, что место существует и что
-		// отсюда туда ведёт дорога. Отказ ход не рушит — реплика уже сказана.
+		// A proposal, not a write: the core will verify that the place exists
+		// and that a road leads from here. A refusal doesn't break the turn —
+		// the line has already been spoken.
 		m := core.Mutation{Kind: core.MutPlaceKnown, Target: place}
 		app, ref := propose.Mutation(v.Game, llm.RoleActor, m)
-		// Тот же шов, что у канона: «предложили» расходится с «применили»
-		// именно здесь, и без вызова отказ пропадал бы бесследно — отвергнутое
-		// место не оставляло следа ни в аудите, ни где-либо ещё.
+		// Same seam as for canon: "proposed" diverges from "applied" exactly here,
+		// and without the call a refusal would vanish without trace — a rejected
+		// place left no mark in the audit or anywhere else.
 		if v.OnPropose != nil {
 			v.OnPropose(llm.RoleActor, m, app, ref)
 		}
@@ -1101,9 +1104,9 @@ func (v *GameVoicer) Voice(ctx context.Context, in core.Intent, res core.TurnRes
 	if err != nil || line == "" {
 		return "", err
 	}
-	// Помним сказанное на месте: иначе следующий ход снова начнёт с нуля.
-	// Реплику игрока храним его словами, а при структурной команде — глаголом:
-	// «он спросил» без вопроса нечитаемо.
+	// Remember what was said in place: otherwise the next turn starts from zero.
+	// Store the player's line in their words; for a structural command — the verb:
+	// "they asked" without the question is unreadable.
 	said := strings.TrimSpace(in.Args.Text)
 	if said == "" {
 		said = string(in.Verb)
@@ -1112,35 +1115,35 @@ func (v *GameVoicer) Voice(ctx context.Context, in core.Intent, res core.TurnRes
 	return line, nil
 }
 
-// talk — один ход разговора по протоколу: персонаж отвечает, чего не знает —
-// запрашивает, Мастер решает, персонаж договаривает.
+// talk — one conversation turn by the protocol: the character responds, asks for
+// what they don't know, the Master decides, the character finishes.
 //
-// Круг ровно ОДИН. Запросы второго прохода игнорируются: иначе разговор уходит
-// в цикл «а это кто, а тот кто» и съедает потолок вызовов на ход, а игрок
-// ждёт реплику вместо ответа.
+// Exactly ONE round. Second-pass requests are ignored: otherwise the conversation
+// loops "and who's that, and who's that" and burns the per-turn call budget while
+// the player waits for a line instead of an answer.
 func (v *GameVoicer) talk(ctx context.Context, speaker Speaker, sit Situation) (string, error) {
 	first, err := v.Actor.speak(ctx, speaker, sit, v.Req)
 	if err != nil {
 		return "", err
 	}
-	// На ходу-выдаче круг к Мастеру не нужен: персонажу есть что сказать, и
-	// добирать материал значило бы платить второй вызов на каждом факте.
+	// On a reveal turn the Master round isn't needed: the character has something
+	// to say, and fetching more material would pay a second call on every fact.
 	var grants []master.Grant
 	var refused []string
 	if sit.Reveal == nil {
 		grants, refused = v.resolveNeeds(ctx, first.Needs, sit)
 	}
 	if len(grants) == 0 && len(refused) == 0 {
-		// Мастера нет, спрашивать нечего или он не ответил — договаривать
-		// нечем, и переспрашивать модель впустую значит платить за шум.
+		// No Master, nothing to ask, or no answer — nothing to add, and re-asking
+		// the model for nothing means paying for noise.
 		return v.Actor.finish(ctx, speaker, sit, first, v.Req)
 	}
 	sit.Grants, sit.Refused, sit.MasterAnswered = grants, refused, true
 	return v.Actor.Line(ctx, speaker, sit, v.Req)
 }
 
-// caseNames — имена людей, вещей и мест дела: список запрета для озвученной
-// заглушки. В промпт не уходит, только в проверку.
+// caseNames — names of people, things, and places in the case: the prohibition
+// list for the voiced fallback. Never goes into the prompt, only into the check.
 func caseNames(g *core.Game) []string {
 	var out []string
 	for _, e := range g.DB.Entities {
@@ -1156,9 +1159,9 @@ func caseNames(g *core.Game) []string {
 	return out
 }
 
-// revealed — факт этого хода в форме материала. Берётся первый: ход выдаёт
-// один факт, а не список, и второй здесь означал бы, что персонаж зачитывает
-// сводку.
+// revealed — the fact for this turn in material form. Takes the first one:
+// a turn discloses one fact, not a list, and a second one here would mean the
+// character is reading a briefing.
 func revealed(g *core.Game, learned []core.Learned) *Known {
 	for _, l := range learned {
 		if key := g.DB.Facts[l.Fact].Key; key != "" {
@@ -1168,10 +1171,11 @@ func revealed(g *core.Game, learned []core.Learned) *Known {
 	return nil
 }
 
-// resolveNeeds спрашивает Мастера о том, чего у персонажа нет.
+// resolveNeeds asks the Master about things the character doesn't have.
 //
-// Сбой Мастера не рушит ход: персонаж договаривает тем, что у него есть.
-// Реплика уже получена, и ронять из-за надстройки закоммиченный ход нельзя.
+// A Master failure doesn't break the turn: the character finishes with what they
+// have. The line is already received, and dropping a committed turn over a
+// subsystem failure is not acceptable.
 func (v *GameVoicer) resolveNeeds(ctx context.Context, needs []string,
 	sit Situation) ([]master.Grant, []string) {
 	if v.Master == nil || len(needs) == 0 {
@@ -1190,9 +1194,9 @@ func (v *GameVoicer) resolveNeeds(ctx context.Context, needs []string,
 		if g.Canon {
 			text, ok := v.canonize(g.Topic, g.Answer)
 			if !ok {
-				// Ядро деталь не приняло. Озвучить её всё равно значило бы
-				// применить непринятое голосом персонажа: для него это тот же
-				// отказ, что и молчание Мастера.
+				// The core didn't accept the detail. Voicing it anyway would mean
+				// applying a rejected detail through the character's voice: for them
+				// it's the same refusal as the Master's silence.
 				refused = append(refused, g.Topic)
 				continue
 			}
@@ -1203,12 +1207,13 @@ func (v *GameVoicer) resolveNeeds(ctx context.Context, needs []string,
 	return out, refused
 }
 
-// canonize проводит деталь Мастера через капабилити-гейт и ядро. Мастер
-// говорит от роли нарратора — от неё же и предлагает.
+// canonize passes the Master's detail through the capability gate and core.
+// The Master speaks as narrator — and proposes as narrator.
 //
-// Канон держит слово: если тема уже решена, действующий ответ сильнее свежего.
-// Ядро отвергает конфликт вердиктом, а не подменой, поэтому действующий ответ
-// приходится взять здесь — иначе второй вопрос дал бы второй мир.
+// Canon keeps its word: if a topic is already decided, the existing answer beats
+// a fresh one. The core rejects a conflict with a verdict, not a substitution,
+// so the existing answer must be fetched here — otherwise a second question would
+// produce a second world.
 func (v *GameVoicer) canonize(topic, answer string) (string, bool) {
 	m := core.Mutation{
 		Kind: core.MutCanonAmbient, Target: topic, Text: answer, Delta: v.turn(),
@@ -1218,8 +1223,8 @@ func (v *GameVoicer) canonize(topic, answer string) (string, bool) {
 		v.OnPropose(llm.RoleNarrator, m, app, ref)
 	}
 	if !ref.Refused() {
-		// Текст берётся из вердикта, а не из предложения: применённое и
-		// предложенное совпадают не всегда.
+		// Text comes from the verdict, not the proposal: applied and proposed
+		// don't always match.
 		return app.Text, true
 	}
 	if have, ok := v.Game.CanonGet(topic); ok {
@@ -1228,8 +1233,9 @@ func (v *GameVoicer) canonize(topic, answer string) (string, bool) {
 	return "", false
 }
 
-// canonFor — канон дела в форме, которую понимает Мастер. Он обязан видеть
-// решённое: иначе решит тот же вопрос второй раз и по-другому.
+// canonFor — the case's canon in the form the Master understands. It must see
+// what's already decided: otherwise it will decide the same question again
+// and differently.
 func canonFor(g *core.Game) []master.CanonFact {
 	all := g.Canon()
 	out := make([]master.CanonFact, 0, len(all))
@@ -1239,8 +1245,9 @@ func canonFor(g *core.Game) []master.CanonFact {
 	return out
 }
 
-// frameOf — авторская проза хода, если она есть. Отсутствующий ключ Flavour
-// отдаёт «[ключ]» — в промпте это дыра, а не рамка, и её лучше не показывать.
+// frameOf — the authored prose of the turn, if present. A missing Flavour key
+// returns "[key]" — in the prompt that's a hole, not a frame, and it's better
+// not to show it.
 func frameOf(g *core.Game, key string) string {
 	if key == "" {
 		return ""
@@ -1251,8 +1258,8 @@ func frameOf(g *core.Game, key string) string {
 	return ""
 }
 
-// SceneOf собирает обстановку: то, что персонаж видит своими глазами и о чём
-// вправе говорить без разрешения. Придумать это нельзя — оно уже описано.
+// SceneOf builds the setting: what the character sees with their own eyes and
+// may speak about freely. It cannot be invented — it's already described.
 func SceneOf(g *core.Game, speakerID string) []string {
 	loc := g.DB.Locations[g.Node]
 	out := []string{"Место: " + loc.Name}
@@ -1274,8 +1281,8 @@ func SceneOf(g *core.Game, speakerID string) []string {
 	return out
 }
 
-// roadsFrom — куда отсюда ведёт дорога. Смежность здесь и остаётся: она решает
-// не то, куда можно пойти, а то, о чём персонаж вправе рассказать.
+// roadsFrom — where the road leads from here. Adjacency stays here: it decides
+// not where one can go, but what the character is allowed to describe.
 func roadsFrom(g *core.Game) []Known {
 	var out []Known
 	for _, n := range g.DB.Locations[g.Node].Adjacent {
@@ -1284,9 +1291,9 @@ func roadsFrom(g *core.Game) []Known {
 	return out
 }
 
-// knowsUnrevealed сообщает, есть ли у сущности факт, которого парти не знает.
-// Само содержание не передаётся — только то, что оно есть: намёк живее
-// глухого отказа, а утечки не создаёт.
+// knowsUnrevealed reports whether the entity has a fact the party doesn't know.
+// The content itself is not passed — only that it exists: a hint is livelier
+// than a blank refusal, and it creates no leak.
 func knowsUnrevealed(g *core.Game, id store.EntityID) bool {
 	for _, f := range g.D.View(id).KnowsAbout {
 		if !g.K.Knows(f) {
@@ -1296,8 +1303,8 @@ func knowsUnrevealed(g *core.Game, id store.EntityID) bool {
 	return false
 }
 
-// topicsOf нумерует доступные заметки. Идентификатор нужен только на время
-// одного вызова: помечается тема по тексту, потому что список меняется.
+// topicsOf numbers the available notes. The identifier is only needed for the
+// duration of one call: topics are marked by text because the list changes.
 func topicsOf(g *core.Game, id store.EntityID) []Topic {
 	notes := g.D.TalksAbout(id)
 	out := make([]Topic, 0, len(notes))

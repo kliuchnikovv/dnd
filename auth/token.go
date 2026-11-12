@@ -1,5 +1,5 @@
-// Package auth — вход и удостоверение личности. Живёт НАД доменом: core и
-// прочие чистые слои о нём не знают (см. e2e/architecture_test.go).
+// Package auth — authentication and identity. Lives ABOVE the domain: core and
+// other pure layers don't know about it (see e2e/architecture_test.go).
 package auth
 
 import (
@@ -13,8 +13,8 @@ import (
 )
 
 var (
-	ErrExpired = errors.New("auth: токен истёк")
-	ErrInvalid = errors.New("auth: токен недействителен")
+	ErrExpired = errors.New("auth: token expired")
+	ErrInvalid = errors.New("auth: token invalid")
 )
 
 const (

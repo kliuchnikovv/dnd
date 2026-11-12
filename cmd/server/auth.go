@@ -39,7 +39,7 @@ func buildAuth(ctx context.Context, mgr *server.Manager) (svc *auth.Service, dev
 		verifier = v
 		log.Printf("авторизация: Google (%d client id)", len(clientIDs))
 	case devAuth:
-		verifier = &auth.FakeVerifier{Err: errors.New("GoogleLogin недоступен: задайте GOOGLE_CLIENT_ID")}
+		verifier = &auth.FakeVerifier{Err: errors.New("GoogleLogin unavailable: set GOOGLE_CLIENT_ID")}
 		log.Printf("авторизация: только DEV_AUTH (GOOGLE_CLIENT_ID не задан)")
 	default:
 		log.Fatalf("GOOGLE_CLIENT_ID обязателен (или DEV_AUTH=1 для локального входа)")

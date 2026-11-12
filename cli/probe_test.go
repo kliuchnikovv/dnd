@@ -12,28 +12,28 @@ import (
 	"github.com/kliuchnikovv/dnd/store"
 )
 
-// Проба приземляется прозой, а не отказом. До этой ветки тот же ввод приходил
-// игроку как «так не получится: словарь такого не покрывает» — служебный язык
-// про устройство игры вместо отклика мира (ADR-0003, T1).
+// A probe lands as prose, not as a refusal. Before this branch the same input
+// reached the player as "that won't work: the vocabulary does not cover it" —
+// system-speak about the game's internals instead of a world response (ADR-0003, T1).
 func TestProbeLandsAsProseNotRefusal(t *testing.T) {
 	g := renderGame(t)
 	fi := &fakeInterp{probe: "принюхивается к воздуху за бочками"}
 	var out bytes.Buffer
 	s := NewSession(g, strings.NewReader("принюхиваюсь за бочками\nquit\n"), &out).WithInterpreter(fi)
 	if err := s.Run(); err != nil {
-		t.Fatalf("прогон: %v", err)
+		t.Fatalf("run: %v", err)
 	}
 	got := out.String()
 	if strings.Contains(got, "так не получится") || strings.Contains(got, "нельзя:") {
-		t.Errorf("проба пришла отказом:\n%s", got)
+		t.Errorf("probe arrived as a refusal:\n%s", got)
 	}
 	if !strings.Contains(got, probeFallback) {
-		t.Errorf("отклика на пробу нет:\n%s", got)
+		t.Errorf("no probe response:\n%s", got)
 	}
 }
 
-// Чистая проба хода не тратит: наблюдение бесплатно, как look. Иначе
-// исследование стоило бы часов, а часы — это давление дела.
+// A pure probe costs no turn: observation is free, like look. Otherwise
+// exploration would spend clock ticks, and ticks are case pressure.
 func TestProbeCostsNoTime(t *testing.T) {
 	g := renderGame(t)
 	before := g.C.Snapshot()
@@ -41,20 +41,21 @@ func TestProbeCostsNoTime(t *testing.T) {
 	var out bytes.Buffer
 	s := NewSession(g, strings.NewReader("ковыряю щель\nquit\n"), &out).WithInterpreter(fi)
 	if err := s.Run(); err != nil {
-		t.Fatalf("прогон: %v", err)
+		t.Fatalf("run: %v", err)
 	}
 	after := g.C.Snapshot()
 	for i := range before {
 		if before[i].Filled != after[i].Filled {
-			t.Errorf("проба тикнула часы %q: %d → %d",
+			t.Errorf("probe ticked clock %q: %d → %d",
 				before[i].ID, before[i].Filled, after[i].Filled)
 		}
 	}
 }
 
-// probeGame — узел, где за телом стоит авторский гейт на неизвестный факт, а
-// ворох сетей инертен. minimal.json для этого не годится: его единственный факт
-// известен со старта, и цель исчерпана до первого хода.
+// probeGame — a node where behind the body stands an authored gate on an
+// unknown fact, and a pile of nets is inert. minimal.json does not work here:
+// its only fact is known from the start, so the target is exhausted before the
+// first turn.
 func probeGame(t *testing.T) *core.Game {
 	t.Helper()
 	db := store.NewDB()
@@ -78,44 +79,46 @@ func probeGame(t *testing.T) *core.Game {
 	})
 }
 
-// Проба, назвавшая авторскую цель, идёт обычным ходом: журнал, ядро, факт.
-// Так авторский контент становится достижим словами, а не только командой.
+// A probe that named an authored target becomes a full turn: journal, core,
+// fact. This is how authored content becomes reachable with words, not only
+// with a command.
 func TestProbeOnAuthoredTargetBecomesATurn(t *testing.T) {
 	g := probeGame(t)
 	fi := &fakeInterp{probe: "щупает шею у тела"}
 	var out bytes.Buffer
 	s := NewSession(g, strings.NewReader("щупаю шею у тела\nquit\n"), &out).WithInterpreter(fi)
 	if err := s.Run(); err != nil {
-		t.Fatalf("прогон: %v", err)
+		t.Fatalf("run: %v", err)
 	}
 	if !g.K.Knows("f_ligature") {
-		t.Errorf("проба не доехала до авторского факта:\n%s", out.String())
+		t.Errorf("probe did not reach the authored fact:\n%s", out.String())
 	}
 	if strings.Contains(out.String(), probeFallback) {
-		t.Errorf("совпавшая проба ушла в повествование:\n%s", out.String())
+		t.Errorf("matched probe went to narration:\n%s", out.String())
 	}
 }
 
-// Несовпавшая проба состояния не трогает вовсе — ни фактов, ни часов. Канон
-// меняется только через валидируемый путь ядра.
+// An unmatched probe leaves the canon untouched — no facts, no clocks. Canon
+// only changes through the core's validated path.
 func TestUnmatchedProbeLeavesCanonAlone(t *testing.T) {
 	g := probeGame(t)
 	fi := &fakeInterp{probe: "ковыряет ворох сетей"}
 	var out bytes.Buffer
 	s := NewSession(g, strings.NewReader("ковыряю сети\nquit\n"), &out).WithInterpreter(fi)
 	if err := s.Run(); err != nil {
-		t.Fatalf("прогон: %v", err)
+		t.Fatalf("run: %v", err)
 	}
 	if g.K.Knows("f_ligature") {
-		t.Error("чистая проба выдала факт")
+		t.Error("pure probe produced a fact")
 	}
 	if !strings.Contains(out.String(), probeFallback) {
-		t.Errorf("отклика на пробу нет:\n%s", out.String())
+		t.Errorf("no probe response:\n%s", out.String())
 	}
 }
 
-// Отклик на чистую пробу — заказ на прозу Мастера, а не готовая строка. Без
-// Мастера печатается рамка: игра без моделей обязана работать как работала.
+// The response to a pure probe is a prose request to the Master, not a ready
+// line. Without the Master the frame is printed: a game without models must work
+// as it did before.
 func TestPureProbeAsksTheMasterForProse(t *testing.T) {
 	g := probeGame(t)
 	var got Prose
@@ -128,21 +131,22 @@ func TestPureProbeAsksTheMasterForProse(t *testing.T) {
 	s := NewSession(g, strings.NewReader("ковыряю сети\nquit\n"), &out).WithInterpreter(fi)
 	s.r = r
 	if err := s.Run(); err != nil {
-		t.Fatalf("прогон: %v", err)
+		t.Fatalf("run: %v", err)
 	}
 	if got.Kind != ProseProbe {
-		t.Errorf("заказ на прозу пришёл видом %q", got.Kind)
+		t.Errorf("prose request arrived with kind %q", got.Kind)
 	}
 	if got.Probe != "ковыряет ворох сетей" {
-		t.Errorf("проба не доехала до Мастера: %q", got.Probe)
+		t.Errorf("probe did not reach the Master: %q", got.Probe)
 	}
 	if !strings.Contains(out.String(), "ничего, кроме тины") {
-		t.Errorf("проза Мастера не напечатана:\n%s", out.String())
+		t.Errorf("Master's prose not printed:\n%s", out.String())
 	}
 }
 
-// Мастеру нельзя выдать то, чего парти не знает. Проверяется весь заказ, а не
-// одна рамка: утечка ходит тем же путём, что проза (ADR-0003, T2).
+// The Master must not be given what the party does not know. The whole request
+// is verified, not just the frame: a leak travels the same path as prose
+// (ADR-0003, T2).
 func TestProbeProseNamesNoUnknownFact(t *testing.T) {
 	g := probeGame(t)
 	var got Prose
@@ -150,7 +154,7 @@ func TestProbeProseNamesNoUnknownFact(t *testing.T) {
 		WithInterpreter(&fakeInterp{probe: "ковыряет ворох сетей"})
 	s.r = Render{Narrate: func(p Prose) string { got = p; return "" }}
 	if err := s.Run(); err != nil {
-		t.Fatalf("прогон: %v", err)
+		t.Fatalf("run: %v", err)
 	}
 	material := got.Frame + " " + got.Probe + " " +
 		strings.Join(got.Scene, " ") + " " + strings.Join(got.Outcome, " ")
@@ -159,55 +163,55 @@ func TestProbeProseNamesNoUnknownFact(t *testing.T) {
 			continue
 		}
 		if f.Key != "" && strings.Contains(material, f.Key) {
-			t.Errorf("в заказ на прозу пробы попал неизвестный факт %q", f.Key)
+			t.Errorf("unknown fact %q leaked into the probe prose request", f.Key)
 		}
 	}
 }
 
-// В чат-режиме проба идёт тем же маршрутом: сначала авторское, потом
-// повествование. Отдельной ветки у чата быть не должно — два разбора одной
-// фразы разошлись бы молча.
+// In chat mode a probe takes the same route: authored first, then narration.
+// Chat must not have a separate branch — two parses of the same phrase would
+// diverge silently.
 func TestChatProbeRoutesLikeTheOtherMode(t *testing.T) {
 	g := probeGame(t)
 	fc := &fakeChat{probe: "щупает шею у тела"}
 	var out bytes.Buffer
 	s := NewSession(g, strings.NewReader("щупаю шею у тела\nquit\n"), &out).WithChat(fc)
 	if err := s.Run(); err != nil {
-		t.Fatalf("прогон: %v", err)
+		t.Fatalf("run: %v", err)
 	}
 	if !g.K.Knows("f_ligature") {
-		t.Errorf("проба чат-режима не доехала до авторского факта:\n%s", out.String())
+		t.Errorf("chat-mode probe did not reach the authored fact:\n%s", out.String())
 	}
 }
 
-// Реплика Мастера пробу не предваряет. Подводка предваряет ДЕЙСТВИЕ, а у пробы
-// отклик и есть весь её текст: показать оба значило бы описать одно событие
-// дважды, причём вторым — тем же голосом.
+// The Master's reply does not precede a probe. A reply precedes an ACTION; for
+// a probe the response IS the whole text: showing both would describe the same
+// event twice, the second time in the same voice.
 func TestChatReplyDoesNotPrecedeAProbe(t *testing.T) {
 	g := probeGame(t)
 	fc := &fakeChat{probe: "ковыряет ворох сетей", reply: "Вы тянетесь к сетям."}
 	var out bytes.Buffer
 	s := NewSession(g, strings.NewReader("ковыряю сети\nquit\n"), &out).WithChat(fc)
 	if err := s.Run(); err != nil {
-		t.Fatalf("прогон: %v", err)
+		t.Fatalf("run: %v", err)
 	}
 	if strings.Contains(out.String(), "Вы тянетесь к сетям") {
-		t.Errorf("реплика предварила пробу — одно событие описано дважды:\n%s", out.String())
+		t.Errorf("reply preceded the probe — one event described twice:\n%s", out.String())
 	}
 	if !strings.Contains(out.String(), probeFallback) {
-		t.Errorf("отклика на пробу нет:\n%s", out.String())
+		t.Errorf("no probe response:\n%s", out.String())
 	}
 }
 
-// Проба чат-режима оставляет строку аудита: модель по недоверенному вводу
-// высказалась, и инъекция живёт ровно здесь (ADR-0002, ADR-0003 T4).
+// A chat-mode probe leaves an audit trail: the model spoke on untrusted input,
+// and injection lives exactly here (ADR-0002, ADR-0003 T4).
 func TestChatProbeLeavesAnAuditTrail(t *testing.T) {
 	g := probeGame(t)
 	fc := &fakeChat{probe: "ковыряет ворох сетей"}
 	s := NewSession(g, strings.NewReader("ковыряю сети\nquit\n"), &bytes.Buffer{}).
 		WithChat(fc).WithJournal(NewJournal(g.DB, "s-chat-probe", "snap", 1))
 	if err := s.Run(); err != nil {
-		t.Fatalf("прогон: %v", err)
+		t.Fatalf("run: %v", err)
 	}
 	var found bool
 	for _, e := range g.DB.Audit {
@@ -216,16 +220,17 @@ func TestChatProbeLeavesAnAuditTrail(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Errorf("проба чат-режима не оставила следа в аудите: %+v", g.DB.Audit)
+		t.Errorf("chat-mode probe left no trace in the audit: %+v", g.DB.Audit)
 	}
 	if len(g.DB.CommandLog) != 0 {
-		t.Errorf("чистая проба попала в журнал команд: %+v", g.DB.CommandLog)
+		t.Errorf("pure probe reached the command log: %+v", g.DB.CommandLog)
 	}
 }
 
-// Подсказка класса доезжает от парсера до ядра — иначе канал есть только на
-// бумаге. Проверяется именно доставка: у тела два авторских гейта на разные
-// глаголы, и без подсказки проба легла бы на первый из них.
+// A class hint travels from the parser to the core — otherwise the channel
+// exists only on paper. Delivery is what is verified: the body has two authored
+// gates on different verbs, and without the hint a probe would land on the first
+// of them.
 func TestProbeClassHintReachesTheCore(t *testing.T) {
 	newGame := func() *core.Game {
 		g := probeGame(t)
@@ -241,7 +246,7 @@ func TestProbeClassHintReachesTheCore(t *testing.T) {
 		fi := &fakeInterp{probe: "берётся за тело", probeClass: class}
 		s := NewSession(g, strings.NewReader("берусь за тело\nquit\n"), &out).WithInterpreter(fi)
 		if err := s.Run(); err != nil {
-			t.Fatalf("прогон: %v", err)
+			t.Fatalf("run: %v", err)
 		}
 		return out.String()
 	}
@@ -249,30 +254,31 @@ func TestProbeClassHintReachesTheCore(t *testing.T) {
 	plain := newGame()
 	out := run(plain, "")
 	if !plain.K.Knows("f_ligature") || plain.K.Knows("f_wound") {
-		t.Errorf("без подсказки проба легла не на осмотр:\n%s", out)
+		t.Errorf("without hint probe did not land on examine:\n%s", out)
 	}
 
 	hinted := newGame()
 	out = run(hinted, core.ClassAttack)
 	if !hinted.K.Knows("f_wound") {
-		t.Errorf("подсказка attack не доехала до ядра:\n%s", out)
+		t.Errorf("attack hint did not reach the core:\n%s", out)
 	}
 }
 
-// Подсказка не даёт хода там, где автор ничего не написал. Иначе класс от
-// модели становился бы способом открывать действия, которых в деле нет.
+// A class hint does not produce a turn where the author wrote nothing. Otherwise
+// a model-supplied class would become a way to open actions that do not exist in
+// the case.
 func TestProbeClassHintCreatesNoTurnOfItsOwn(t *testing.T) {
 	g := probeGame(t)
 	var out bytes.Buffer
 	fi := &fakeInterp{probe: "бьёт по вороху сетей", probeClass: core.ClassAttack}
 	s := NewSession(g, strings.NewReader("бью по сетям\nquit\n"), &out).WithInterpreter(fi)
 	if err := s.Run(); err != nil {
-		t.Fatalf("прогон: %v", err)
+		t.Fatalf("run: %v", err)
 	}
 	if g.K.Knows("f_ligature") {
-		t.Error("подсказка открыла факт на цели, за которой автор ничего не положил")
+		t.Error("hint opened a fact on a target the author put nothing behind")
 	}
 	if !strings.Contains(out.String(), probeFallback) {
-		t.Errorf("проба с подсказкой не приземлилась прозой:\n%s", out.String())
+		t.Errorf("probe with hint did not land as prose:\n%s", out.String())
 	}
 }

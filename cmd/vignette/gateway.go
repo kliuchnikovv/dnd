@@ -63,7 +63,7 @@ func resolveProvider(name, model string) (llm.Target, error) {
 	case "anthropic":
 		return llm.Target{Provider: llm.NewAnthropic(), Model: model}, nil
 	default:
-		return llm.Target{}, fmt.Errorf("неизвестный PROVIDER %q: ожидается openrouter или anthropic", name)
+		return llm.Target{}, fmt.Errorf("unknown PROVIDER %q: expected openrouter or anthropic", name)
 	}
 }
 
@@ -79,8 +79,8 @@ func ensurePrice(model string, in, out float64) error {
 	if llm.HasPrice(model) {
 		return nil
 	}
-	return fmt.Errorf("цена модели %q неизвестна: задайте PRICE_IN и PRICE_OUT "+
-		"($/млн токенов), цены на https://openrouter.ai/models", model)
+	return fmt.Errorf("price for model %q is unknown: set PRICE_IN and PRICE_OUT "+
+		"($/million tokens); prices at https://openrouter.ai/models", model)
 }
 
 // hasAPIKey — есть ли ключ провайдера в окружении (гейт «живого» режима: MODEL
