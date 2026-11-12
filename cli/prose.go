@@ -6,13 +6,14 @@ import (
 	"github.com/kliuchnikovv/dnd/store"
 )
 
-// Экспортируемые сборщики прозы: сервер строит аргументы Мастеру ТЕМИ ЖЕ
-// helper'ами, что печатает терминал (Render.Turn/Scene/Briefing). Один
-// источник правды о том, какая рамка, сцена и дайджест уходят Мастеру — иначе
-// проза сервера и CLI разошлись бы молча.
+// Exported prose builders: the server builds the Master's arguments with the
+// SAME helpers the terminal uses to print (Render.Turn/Scene/Briefing). One
+// source of truth for the frame, scene, and digest sent to the Master —
+// otherwise the server's prose and the CLI's would diverge silently.
 
-// OutcomeProse — проза исхода хода. Второй результат ложен, когда описывать
-// нечего: ход отказан или у исхода нет авторской рамки (FlavourKey пуст).
+// OutcomeProse — prose for a turn outcome. The second result is false when
+// there is nothing to describe: the turn was refused or the outcome has no
+// authored frame (FlavourKey is empty).
 func OutcomeProse(g *core.Game, in core.Intent, t core.TurnResult) (Prose, bool) {
 	if t.Refused || t.FlavourKey == "" {
 		return Prose{}, false
@@ -27,10 +28,11 @@ func OutcomeProse(g *core.Game, in core.Intent, t core.TurnResult) (Prose, bool)
 	}, true
 }
 
-// ReplyProse — прямая речь NPC в ответ на ход игрока. Второй результат ложен,
-// когда отвечать некому (не разговорный ход) или нет авторской рамки исхода, на
-// которой реплику можно заземлить. Заземляется той же рамкой, что и исход:
-// слова персонажа не должны расходиться с авторским беатом.
+// ReplyProse — an NPC's direct speech in response to the player's turn. The
+// second result is false when there is nobody to reply (not a conversational
+// turn) or when there is no authored outcome frame to ground the reply on.
+// Grounded on the same frame as the outcome: the character's words must not
+// contradict the authored beat.
 func ReplyProse(g *core.Game, in core.Intent, t core.TurnResult) (Prose, bool) {
 	if t.Refused || t.FlavourKey == "" {
 		return Prose{}, false
@@ -50,13 +52,13 @@ func ReplyProse(g *core.Game, in core.Intent, t core.TurnResult) (Prose, bool) {
 	}, true
 }
 
-// speakerCard — карточка NPC для KindReply. Живёт здесь, а не в core, потому
-// что core про домен, а карточка — про то, что Мастер прочтёт в промпте;
-// склеиваем её из уже существующих геттеров Dossiers.
+// speakerCard — the NPC's card for KindReply. Lives here, not in core, because
+// the core is about the domain and the card is about what the Master reads in
+// the prompt; assembled from existing Dossiers getters.
 //
-// Правды дела в карточку не кладём: KnowsAbout/TalksAbout остаются в ядре и
-// вплывают в реплику только через авторскую рамку. Здесь только человек —
-// голос, быт, отношение, незакрытое, желания, память разговора.
+// No case truth goes into the card: KnowsAbout/TalksAbout stay in the core and
+// surface in the reply only through the authored frame. Here: only the person
+// — voice, background, disposition, open business, desires, conversation memory.
 func speakerCard(g *core.Game, id store.EntityID) *master.Speaker {
 	if g == nil || g.D == nil || id == "" {
 		return nil
@@ -76,22 +78,24 @@ func speakerCard(g *core.Game, id store.EntityID) *master.Speaker {
 	}
 }
 
-// entityKindWord — роль NPC для карточки. Берётся из авторского Voice, если
-// автор её туда положил (первая строка «стражник у ворот» — этого достаточно
-// для промпта); иначе пусто — врать про роль хуже, чем промолчать.
+// entityKindWord — the NPC's role for the card. Taken from the authored Voice
+// if the author put it there (a first line "guard at the gate" is enough for
+// the prompt); otherwise empty — lying about the role is worse than saying
+// nothing.
 func entityKindWord(g *core.Game, id store.EntityID) string {
-	// Явного поля роли у Entity нет: kind — это только npc/location/character.
-	// Оставляем пусто; при необходимости автор дела кладёт роль в Voice первой
-	// фразой, и Мастер её читает целиком.
+	// Entity has no explicit role field: kind is only npc/location/character.
+	// Leave empty; when needed the case author puts the role in Voice as the
+	// first phrase, and the Master reads it in full.
 	_ = g
 	_ = id
 	return ""
 }
 
-// ProbeProse — отклик мира на свободную пробу (ввод, который словарь не выразил
-// и который не задел авторскую цель). Ход проба не тратит, канон не меняет —
-// чистое повествование. Текст пробы едет Мастеру слотом outcome «Игрок пробует:
-// …» (так же, как cmd/dnd), рамка кодовая (авторской под пробу нет).
+// ProbeProse — the world's response to a free probe (input the vocabulary
+// could not express and that did not hit an authored target). A probe does not
+// spend a turn or change canon — pure narration. The probe text goes to the
+// Master in the outcome slot "Player tries: …" (same as cmd/dnd); the frame is
+// code (no authored frame exists for probes).
 func ProbeProse(g *core.Game, probe core.Probe) Prose {
 	return Prose{
 		Kind:    ProseProbe,
@@ -103,13 +107,13 @@ func ProbeProse(g *core.Game, probe core.Probe) Prose {
 	}
 }
 
-// clarifyFallback — отклик на неясное обращение, когда Мастера нет: игра без
-// моделей работает как раньше, а молчание игрок читает как поломку.
+// clarifyFallback — the response to an unclear address when there is no
+// Master: a game without models works as before, and silence reads as a crash.
 const clarifyFallback = "Ваши слова повисли без ответа — непонятно, к кому вы обращаетесь."
 
-// ClarifyProse — диегетический отклик на неясное обращение: мир не понял игрока
-// и ждёт, пока он скажет яснее. Рамка кодовая (авторской под это нет), гвардить
-// нечем — состояние не менялось.
+// ClarifyProse — a diegetic response to an unclear address: the world did not
+// understand the player and waits for them to speak more clearly. The frame is
+// code (no authored frame for this), nothing to guard — state did not change.
 func ClarifyProse(g *core.Game) Prose {
 	return Prose{
 		Kind:  ProseClarify,
@@ -118,7 +122,7 @@ func ClarifyProse(g *core.Game) Prose {
 	}
 }
 
-// PlaceProse — проза описания места (как Render.Scene).
+// PlaceProse — prose for a location description (like Render.Scene).
 func PlaceProse(g *core.Game) Prose {
 	return Prose{
 		Kind:  ProsePlace,
@@ -128,9 +132,9 @@ func PlaceProse(g *core.Game) Prose {
 	}
 }
 
-// BriefingProse — авторское введение в дело. State пуст намеренно: это
-// единственное место, где игроку легально сообщают факты дела, и гвардить его
-// состоянием нельзя.
+// BriefingProse — the authored case introduction. State is intentionally
+// empty: this is the one place where the player may legitimately be told case
+// facts, and guarding it with state is wrong.
 func BriefingProse(g *core.Game) Prose {
 	return Prose{Kind: ProseBriefing, Frame: g.Briefing}
 }

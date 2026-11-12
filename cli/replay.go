@@ -9,28 +9,30 @@ import (
 	"github.com/kliuchnikovv/dnd/store"
 )
 
-// ErrNoJournal — реплей без журнала. Отказ, а не работа молча: без журнала
-// нечем сверить снепшот и seed, а реплей, который не сверяет, воспроизводит
-// не сессию, а совпадение.
-var ErrNoJournal = errors.New("реплей без журнала: снепшот и seed сверять нечем")
+// ErrNoJournal — replay without a journal. A refusal, not silent operation:
+// without a journal there is nothing to verify the snapshot and seed against,
+// and a replay that skips verification reproduces a coincidence, not a session.
+var ErrNoJournal = errors.New("replay without a journal: cannot verify snapshot and seed")
 
-// Replay прогоняет журнал команд по этой сессии: (дело + seed + журнал) →
-// состояние сессии. Сырой ввод игрока для этого не нужен и не используется —
-// правда реплея это структурный интент (ADR-0002).
+// Replay runs the command journal through this session: (case + seed + journal)
+// → session state. The player's raw input is not needed and not used — the
+// replay truth is the structured intent (ADR-0002).
 //
-// Реплей идёт ТЕМ ЖЕ путём, что живой ход, а не отдельной веткой. Так надо:
-// перемещение живёт в afterAction (известный шов — ядро резолвит бросок,
-// презентация меняет узел), и реплей в обход презентации оставил бы игрока
-// стоять на месте всю записанную сессию.
+// Replay goes through THE SAME path as a live turn, not a separate branch.
+// This is deliberate: movement lives in afterAction (the known seam — the core
+// resolves the roll, the presentation changes the node), and a replay that
+// bypasses the presentation would leave the player standing still for the whole
+// recorded session.
 //
-// Модели во время реплея быть не должно: озвучка недетерминирована и стоит
-// денег, а на состояние не влияет. Сессию под реплей собирают без них.
+// There should be no model during replay: voicing is non-deterministic and
+// costs money, and does not affect state. Sessions assembled for replay are
+// built without models.
 //
-// Пока состояние нигде не снимается, восстановление после падения — это реплей
-// ВСЕГО журнала, а не только хвоста pending: в памяти после падения не остаётся
-// ничего, к чему хвост можно было бы дописать. Двойного применения при этом не
-// бывает по построению: реплей журнал не дописывает, а прерванная команда лишь
-// получает отметку «применена».
+// While state is not snapshotted anywhere, recovery after a crash is a replay
+// of THE WHOLE journal, not just the pending tail: nothing remains in memory
+// after a crash for the tail to append to. Double-apply cannot happen by
+// construction: replay does not append to the journal, and an interrupted
+// command only gets its "applied" mark.
 func (s *Session) Replay(entries []store.CommandLogEntry) error {
 	if s.journal == nil {
 		return ErrNoJournal
@@ -41,11 +43,11 @@ func (s *Session) Replay(entries []store.CommandLogEntry) error {
 		}
 		var c loggedCommand
 		if err := json.Unmarshal(e.Intent, &c); err != nil {
-			return fmt.Errorf("seq %d: интент не разбирается: %w", e.Seq, err)
+			return fmt.Errorf("seq %d: intent cannot be parsed: %w", e.Seq, err)
 		}
-		// Номер хода восстанавливается из журнала, а не считается заново: на
-		// нём стоит ключ идемпотентности, и без этого реплей записал бы те же
-		// команды второй раз под другими номерами.
+		// The turn number is restored from the journal, not recomputed: the
+		// idempotency key is based on it, and without this replay would write
+		// the same commands a second time under different numbers.
 		s.turn = e.DiceCtx.Turn
 		s.raw, s.llmRole, s.llmProposal = "", "", ""
 		entry := e
@@ -59,48 +61,50 @@ func (s *Session) Replay(entries []store.CommandLogEntry) error {
 	return nil
 }
 
-// checkEntry сверяет заголовок записи с тем, на чём её собираются переигрывать.
-// Расхождение — явная ошибка, а не молчаливый дрейф: правка правил меняет исход
-// прошлых бросков, и реплей обязан сказать это вслух, а не выдать другую
-// сессию за ту же.
+// checkEntry verifies the entry header against what it is being replayed on.
+// A mismatch is an explicit error, not silent drift: changing rules changes the
+// outcome of past rolls, and replay must say so, not silently produce a
+// different session under the name of the original.
 func (s *Session) checkEntry(e store.CommandLogEntry) error {
 	if e.CoreVersion != core.Version {
-		return fmt.Errorf("seq %d: журнал снят на ядре %q, сейчас %q",
+		return fmt.Errorf("seq %d: journal recorded on core %q, now %q",
 			e.Seq, e.CoreVersion, core.Version)
 	}
-	// Seed сверяется раньше снепшота, хотя входит в него: иначе запуск с
-	// другим seed объясняется расхождением хешей, а игрок ошибся флагом.
+	// Seed is verified before snapshot, even though it is part of the snapshot:
+	// otherwise a launch with the wrong seed explains itself as a hash mismatch,
+	// but the player just used the wrong flag.
 	if e.DiceCtx.Seed != s.journal.seed {
-		return fmt.Errorf("seq %d: журнал снят на seed %d, сессия на %d",
+		return fmt.Errorf("seq %d: journal recorded on seed %d, session on %d",
 			e.Seq, e.DiceCtx.Seed, s.journal.seed)
 	}
 	if e.SnapshotID != s.journal.snapshot {
-		return fmt.Errorf("seq %d: журнал снят со снепшота %q, сессия на %q",
+		return fmt.Errorf("seq %d: journal recorded on snapshot %q, session on %q",
 			e.Seq, e.SnapshotID, s.journal.snapshot)
 	}
 	return nil
 }
 
-// replayOne исполняет одну записанную команду. Ветки — те же тела, что у
-// живого ввода: расхождение между вводом и реплеем было бы багом, который
-// виден только в одном из них.
+// replayOne executes one recorded command. The branches are the same bodies
+// as for live input: a divergence between input and replay would be a bug
+// visible in only one of them.
 func (s *Session) replayOne(c loggedCommand) error {
 	switch c.Verb {
 	case "accuse":
 		if c.Form == nil {
-			return errors.New("обвинение без формы")
+			return errors.New("accusation without a form")
 		}
 		s.resolveAccusation(*c.Form)
 	case "rest":
 		s.applyRest(c.Args.Text)
 	case "compare":
 		if len(c.Args.Facts) != 2 {
-			return fmt.Errorf("сопоставление не пары фактов: %v", c.Args.Facts)
+			return fmt.Errorf("comparison is not a pair of facts: %v", c.Args.Facts)
 		}
 		s.applyCompare(c.Args.Facts)
 	default:
-		// Интент записан уже готовым: актёр и адресат разрешены на живом
-		// ходу, и разрешать их второй раз значит дать другой ответ.
+		// The intent is recorded already resolved: actor and addressee were
+		// resolved on the live turn, and resolving them a second time gives a
+		// different answer.
 		s.execute(c.Intent)
 	}
 	return nil

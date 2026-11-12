@@ -10,24 +10,24 @@ import (
 	"github.com/kliuchnikovv/dnd/core/scenarios/deduction/accusation"
 	"github.com/kliuchnikovv/dnd/store"
 
-	// Дефолт сценария — "deduction". Пакет-загрузчик гарантирует его наличие
-	// в реестре независимо от того, кто вызвал cases.Load: без этого импорта
-	// любое дело без явного поля "scenario" отказывалось бы загружаться.
+	// Default scenario is "deduction". The loader guarantees its presence
+	// in the registry regardless of who called cases.Load: without this import
+	// any case without an explicit "scenario" field would refuse to load.
 	_ "github.com/kliuchnikovv/dnd/core/scenarios/deduction"
 )
 
-// defaultParty — та же строка, которой пользуется ядро для одиночной игры.
-// Ключ по парти закладывается с первого дня, чтобы кооп не требовал миграции.
+// defaultParty — same string the core uses for single-player games.
+// The party key is established from day one so co-op requires no migration.
 const defaultParty = "party"
 
 func Load(path string) (*core.Config, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("чтение дела %s: %w", path, err)
+		return nil, fmt.Errorf("loading case %s: %w", path, err)
 	}
 	cfg, err := Parse(raw)
 	if err != nil {
-		return nil, fmt.Errorf("разбор дела %s: %w", path, err)
+		return nil, fmt.Errorf("parsing case %s: %w", path, err)
 	}
 	return cfg, nil
 }
@@ -62,11 +62,10 @@ func Parse(raw []byte) (*core.Config, error) {
 		db.Items[item.ID] = item
 	}
 	for _, id := range f.StartInventory {
-		// Предмет, которого в деле нет, — опечатка автора, и видеть её надо на
-		// загрузке. Молча положить его в инвентарь значит открыть гейт на
-		// предмет, которого не существует.
+		// An item absent from the case is an author typo; catch it at load time.
+		// Silently adding it to inventory would open a gate for a non-existent item.
 		if _, ok := db.Items[id]; !ok {
-			return nil, fmt.Errorf("cases: start_inventory ссылается на предмет %q, которого нет в items", id)
+			return nil, fmt.Errorf("cases: start_inventory references item %q which is not in items", id)
 		}
 		db.AddItem(defaultParty, id)
 	}
@@ -78,8 +77,8 @@ func Parse(raw []byte) (*core.Config, error) {
 		c := f.Clocks[i]
 		db.Clocks[c.ID] = &c
 	}
-	// Стартовые факты пишутся прямо в party_knowledge: расследование начинается
-	// не с пустого листа, иначе первый ход некуда сделать.
+	// Starting facts are written directly into party_knowledge: the investigation
+	// does not begin from a blank slate — otherwise there's nowhere to make the first move.
 	for i, s := range f.StartFacts {
 		db.Knowledge = append(db.Knowledge, store.Knowledge{
 			FactID: s.Fact, LearnedFrom: s.From,
@@ -87,18 +86,18 @@ func Parse(raw []byte) (*core.Config, error) {
 		})
 	}
 
-	// Кто держит факт, тот его знает. Выводится, а не пишется руками:
-	// расхождение между fact_holders и дневником было бы багом, который
-	// проявляется только в разговоре.
+	// Whoever holds a fact knows it. This is derived, not written by hand:
+	// a mismatch between fact_holders and the dossier would be a bug that
+	// only surfaces during conversation.
 	for _, h := range f.FactHolders {
 		world := db.DossierFor(h.HolderID, "")
 		world.Kind = "npc"
 		world.KnowsAbout = append(world.KnowsAbout, h.FactID)
 	}
 
-	// Дневник раскладывается на два слоя: объективное в мировой, отношение к
-	// парти — в отношенческий. Разделение обязательно, иначе при коопе знание
-	// разных парти склеится.
+	// The dossier splits into two layers: objective facts in the world layer,
+	// party relations in the relational layer. The split is required; otherwise
+	// knowledge from different parties would merge in co-op.
 	for _, d := range f.Dossiers {
 		world := db.DossierFor(d.Entity, "")
 		world.Kind = "npc"
@@ -130,12 +129,11 @@ func Parse(raw []byte) (*core.Config, error) {
 	}
 	sc, ok := core.LookupScenario(kind)
 	if !ok {
-		return nil, fmt.Errorf("cases: неизвестный сценарий %q (импорт пакета?)", kind)
+		return nil, fmt.Errorf("cases: unknown scenario %q (missing package import?)", kind)
 	}
-	// victory: в case.json имеет смысл только для adventure — у deduction
-	// своё условие победы через Truth/Accuse. Пустой Type у File.Victory
-	// (поле отсутствует в JSON) SetVictoryOn кладёт как есть: VictorySpec.check
-	// без типа победы не объявляет.
+	// victory: in case.json only applies to adventure — deduction has its own
+	// win condition via Truth/Accuse. An empty Type in File.Victory (field absent
+	// from JSON) is passed through as-is: VictorySpec.check without a type does not declare victory.
 	if kind == core.ScenarioAdventure {
 		spec := adventure.VictorySpec{Type: f.Victory.Type, Item: f.Victory.Item, Node: f.Victory.Node}
 		if err := adventure.SetVictoryOn(sc, spec); err != nil {
@@ -161,8 +159,8 @@ func Parse(raw []byte) (*core.Config, error) {
 	}, nil
 }
 
-// dossierKeyFor — ключ отношенческого слоя парти по умолчанию. Нужен тестам
-// и вызывающим, которым иначе пришлось бы знать имя парти загрузчика.
+// dossierKeyFor returns the relational-layer key for the default party.
+// Needed by tests and callers that would otherwise have to know the loader's party name.
 func dossierKeyFor(e store.EntityID) store.DossierKey {
 	return store.DossierKey{EntityID: e, PartyID: defaultParty}
 }

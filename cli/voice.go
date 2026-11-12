@@ -10,54 +10,57 @@ import (
 	"github.com/kliuchnikovv/dnd/store"
 )
 
-// turnContext помечает контекст номером хода. Потолок вызовов модели на ход
-// считается по нему: перевод и озвучка одной строки ввода — один ход.
+// turnContext tags the context with the turn number. The model call budget
+// per turn is counted by it: translating and voicing one input line is one
+// turn.
 func (s *Session) turnContext() context.Context {
 	return llm.WithTurnID(context.Background(), "turn-"+strconv.Itoa(s.turn))
 }
 
-// Turn — номер текущего хода. Нужен надстройкам, которые ведут память
-// разговора: транскрипт читается как разговор, а не как список.
+// Turn — the current turn number. Needed by superstructures that maintain
+// conversation memory: the transcript is read as a conversation, not a list.
 func (s *Session) Turn() int { return s.turn }
 
-// PlayerName — как подписана речь игрока. Одно место на всю игру: подпись
-// участвует в раскладке полноэкранного режима, и расхождение подписей там
-// видно сразу.
+// PlayerName — how the player's speech is labelled. One place for the whole
+// game: the label takes part in full-screen mode layout, and a divergence in
+// labels is immediately visible there.
 const PlayerName = "Вы"
 
-// HunchName — как подписано чутьё. Оно принадлежит игроку, а не персонажу:
-// подсказку выбирает движок, и единственное место, где выбранное движком
-// знание законно, — голова самого игрока. Напарник, произносивший её раньше,
-// отвечал за слова, которых не выбирал.
+// HunchName — how the hunch is labelled. It belongs to the player, not to a
+// character: the hint is chosen by the engine, and the only place where
+// engine-chosen knowledge is legitimate is inside the player's own head. A
+// partner who spoke it before was held responsible for words they did not
+// choose.
 const HunchName = "Чутьё"
 
-// HunchMark — как чутьё помечено В СТРОКЕ. Пометка живёт в тексте, а не только
-// в авторе события, потому что построчный режим метки автора не печатает
-// вообще: там мысль сливалась бы с прозой Мастера, и игрок читал бы подсказку
-// движка как описание мира.
+// HunchMark — how the hunch is marked IN THE LINE. The mark lives in the text,
+// not only in the event's author, because line-by-line mode does not print
+// author labels at all: without it the thought would merge with the Master's
+// prose and the player would read an engine hint as a world description.
 const HunchMark = HunchName + ": "
 
-// MasterName — как подписан Мастер. Он такой же голос, как персонаж, и игрок
-// обязан видеть, кто именно с ним говорит. Одно место на всю игру по той же
-// причине, что и PlayerName: расхождение подписей видно сразу.
+// MasterName — how the Master is labelled. The Master is a voice just like a
+// character, and the player must see who exactly is speaking to them. One place
+// for the whole game, same reason as PlayerName: a divergence in labels is
+// immediately visible.
 const MasterName = "Мастер"
 
-// Voicer — необязательный голос NPC. Без него игра работает как раньше,
-// авторской прозой: озвучка это надстройка, а не условие работы.
+// Voicer — optional NPC voice. Without it the game works as before on authored
+// prose: voicing is a superstructure, not a prerequisite for operation.
 type Voicer interface {
-	// Voice возвращает реплику прямой речью либо пустую строку, если
-	// персонажу сейчас нечего сказать.
+	// Voice returns a direct-speech line, or an empty string if the character
+	// has nothing to say right now.
 	Voice(ctx context.Context, in core.Intent, res core.TurnResult) (string, error)
 }
 
-// WithVoicer включает реплики NPC.
+// WithVoicer enables NPC lines.
 func (s *Session) WithVoicer(v Voicer) *Session {
 	s.voicer = v
 	return s
 }
 
-// Spoken оформляет прямую речь. Одно место на всю игру: реплика NPC и
-// реплика игрока должны выглядеть одинаково.
+// Spoken formats direct speech. One place for the whole game: an NPC's line
+// and the player's line must look the same.
 func Spoken(line string) string {
 	line = strings.TrimSpace(line)
 	if line == "" {
@@ -66,8 +69,9 @@ func Spoken(line string) string {
 	return "— " + line
 }
 
-// speak печатает реплику, если персонаж заговорил. Сбой канала не должен
-// прерывать ход: озвучка необязательна, а ход уже закоммичен.
+// speak prints a character's line if the character spoke. A channel failure
+// must not interrupt the turn: voicing is optional, and the turn is already
+// committed.
 func (s *Session) speak(in core.Intent, res core.TurnResult) {
 	if s.voicer == nil || res.Refused {
 		return
@@ -78,9 +82,9 @@ func (s *Session) speak(in core.Intent, res core.TurnResult) {
 		return
 	}
 	if line != "" {
-		// Реплика персонажа — тоже вывод модели по недоверенному вводу, и
-		// отвечает за свои слова она отдельно от разбора: у неё своя строка
-		// аудита при той же команде.
+		// A character's line is also model output on untrusted input, and it
+		// accounts for itself separately from the parse: its own audit row under
+		// the same command.
 		s.journal.audit(store.AuditEntry{
 			Seq:         s.auditSeq,
 			RawInput:    s.raw,
@@ -91,36 +95,38 @@ func (s *Session) speak(in core.Intent, res core.TurnResult) {
 	}
 }
 
-// speakerName — имя сущности для подписи реплики. Пустое имя означает, что
-// говорит не человек, и подпись тогда не нужна.
+// speakerName — the entity's name for the speech label. An empty name means
+// it is not a person speaking, and no label is needed.
 func (s *Session) speakerName(id store.EntityID) string {
 	return s.Game.DB.Entities[id].Name
 }
 
-// Narrator — необязательная проза Мастера. Он описывает сцену и исход вместо
-// статичного авторского текста, но авторский текст остаётся рамкой: Мастер её
-// оживляет, не заменяя.
+// Narrator — optional Master's prose. The Master describes the scene and the
+// outcome instead of static authored text, but the authored text remains the
+// frame: the Master animates it, not replaces it.
 //
-// Механические строки — бросок, «узнали», цена — Мастеру не принадлежат: их
-// печатает код, иначе проза начнёт врать о механике.
+// Mechanical lines — roll, "learned", cost — do not belong to the Master:
+// they are printed by code, otherwise prose would start lying about mechanics.
 type Narrator interface {
-	// kind различает описание места и исход хода. Догадываться по пустому
-	// исходу нельзя: у социального хода механики нет вовсе, и «поздороваться»
-	// выглядело как «игрок озирается».
+	// kind distinguishes a place description from a turn outcome. Inferring it
+	// from an empty outcome is not possible: a social turn has no mechanics at
+	// all, and "greet" looked like "the player looks around".
 	Narrate(ctx context.Context, p Prose) (string, error)
 }
 
-// WithNarrator включает прозу Мастера.
+// WithNarrator enables the Master's prose.
 func (s *Session) WithNarrator(n Narrator) *Session {
 	s.narrator = n
 	s.r.Narrate = func(p Prose) string {
-		// Сбой надстройки не рушит ход: печатается авторский текст, как без
-		// -nl. Проза необязательна, а ход уже сыгран.
+		// A superstructure failure does not break the turn: the authored text is
+		// printed, as without -nl. Prose is optional, and the turn has already
+		// been played.
 		//
-		// Но молчать о сбое нельзя. Молча откатываясь, игра выглядит рабочей
-		// при выключенном Мастере: код написан, вызов не доходит до модели,
-		// игрок видит бледный текст и не знает, что это поломка. Именно так
-		// незароученная роль прожила целую фазу.
+		// But a failure must not go unnoticed. Silently falling back, the game
+		// looks operational with the Master switched off: the code is there, the
+		// call never reaches the model, the player sees pale text and does not
+		// know it is a failure. This is exactly how an unvoiced role lived
+		// through a whole session.
 		out, err := n.Narrate(s.turnContext(), p)
 		if err != nil {
 			s.noteOnce("Мастер промолчал: " + err.Error())
@@ -134,16 +140,18 @@ func (s *Session) WithNarrator(n Narrator) *Session {
 	return s
 }
 
-// Refuser — необязательный голос Мастера у отказа мира. Формулировку решает
-// не он: текст отказа приходит из ядра, Мастер только одевает его в речь.
+// Refuser — optional Master's voice for world refusals. The wording is not
+// the Master's to decide: the refusal text comes from the core, and the Master
+// only dresses it in speech.
 type Refuser interface {
 	Refuse(ctx context.Context, refusal string) (string, error)
 }
 
-// WithRefuser отдаёт отказ мира Мастеру, беря на себя ровно то же, что
-// WithNarrator: сбой надстройки не рушит ход — печатается прежнее «нельзя:
-// …», — но и не молчит о себе. Молча откатываясь, игра выглядит рабочей при
-// выключенном Мастере.
+// WithRefuser hands world refusals to the Master, taking on exactly the same
+// responsibility as WithNarrator: a superstructure failure does not break the
+// turn — the old "нельзя: …" is printed — but it also does not go unnoticed.
+// Silently falling back, the game looks operational with the Master switched
+// off.
 func (s *Session) WithRefuser(r Refuser) *Session {
 	return s.WithRefusalVoice(func(refusal string) string {
 		out, err := r.Refuse(s.turnContext(), refusal)
@@ -155,8 +163,8 @@ func (s *Session) WithRefuser(r Refuser) *Session {
 	})
 }
 
-// noteOnce сообщает о поломке надстройки один раз на прогон. Каждая строка
-// прозы жаловалась бы отдельно, а шум читается хуже тишины.
+// noteOnce reports a superstructure failure once per run. Each prose line
+// would complain separately, and noise is worse to read than silence.
 func (s *Session) noteOnce(text string) {
 	if s.noted == nil {
 		s.noted = map[string]bool{}

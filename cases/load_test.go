@@ -11,26 +11,26 @@ import (
 func TestLoadBuildsPlayableConfig(t *testing.T) {
 	cfg, err := Load("testdata/minimal.json")
 	if err != nil {
-		t.Fatalf("загрузка: %v", err)
+		t.Fatalf("load: %v", err)
 	}
 	if cfg.Start != "n_quay" || cfg.Actor != "pc" {
-		t.Errorf("стартовое состояние: узел %q, актор %q", cfg.Start, cfg.Actor)
+		t.Errorf("start state: node %q, actor %q", cfg.Start, cfg.Actor)
 	}
 	if len(cfg.DB.Locations) != 2 || len(cfg.DB.Entities) != 2 {
-		t.Errorf("таблицы заполнены не полностью: %d локаций, %d сущностей",
+		t.Errorf("tables not fully populated: %d locations, %d entities",
 			len(cfg.DB.Locations), len(cfg.DB.Entities))
 	}
 	if got := cfg.DB.Locations["n_quay"].Tags; len(got) != 1 || got[0] != "rain" {
-		t.Errorf("теги локации = %v", got)
+		t.Errorf("location tags = %v", got)
 	}
 	if len(cfg.DB.Holders["f_ligature"]) != 1 {
-		t.Error("держатель факта не загружен")
+		t.Error("fact holder not loaded")
 	}
 	if cfg.Flavour["look.n_quay"] == "" {
-		t.Error("флейвор не загружен")
+		t.Error("flavour not loaded")
 	}
 	if len(cfg.Tokens) != 4 {
-		t.Errorf("токенов обвинения %d, ожидалось 4", len(cfg.Tokens))
+		t.Errorf("accusation tokens %d, expected 4", len(cfg.Tokens))
 	}
 }
 
@@ -40,12 +40,13 @@ func TestStartFactsArePrewritten(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(cfg.DB.Knowledge) != 1 || cfg.DB.Knowledge[0].FactID != "f_ligature" {
-		t.Errorf("стартовые факты не записаны: %v", cfg.DB.Knowledge)
+		t.Errorf("start facts not written: %v", cfg.DB.Knowledge)
 	}
 }
 
-// Character больше не приходит из case.json — лист персонажа кладётся тестом
-// напрямую в базу, а проверяется лишь то, что сама база не портит сырые байты.
+// Character no longer comes from case.json — the character sheet is placed by
+// the test directly into the database; only that the database does not corrupt
+// the raw bytes is verified.
 func TestSheetSurvivesAsRawBytes(t *testing.T) {
 	cfg, err := Load("testdata/minimal.json")
 	if err != nil {
@@ -58,10 +59,10 @@ func TestSheetSurvivesAsRawBytes(t *testing.T) {
 		Attrs map[string]int `json:"attrs"`
 	}
 	if err := json.Unmarshal(cfg.DB.Characters["pc"].Sheet, &probe); err != nil {
-		t.Fatalf("лист не разобрался: %v", err)
+		t.Fatalf("sheet could not be parsed: %v", err)
 	}
 	if probe.Attrs["mind"] != 3 {
-		t.Errorf("mind = %d, ожидалось 3", probe.Attrs["mind"])
+		t.Errorf("mind = %d, expected 3", probe.Attrs["mind"])
 	}
 }
 
@@ -70,26 +71,26 @@ func TestTruthNeverAppearsInConfigDump(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Сериализация конфига обязана падать, а не печатать правильный ответ.
+	// Config serialization must fail, not print the correct answer.
 	if b, err := json.Marshal(cfg.Truth); err == nil {
-		t.Fatalf("truth сериализовался: %s", b)
+		t.Fatalf("truth serialized: %s", b)
 	}
 	if s := cfg.Truth.String(); strings.Contains(s, "toke") {
-		t.Errorf("truth просочился: %q", s)
+		t.Errorf("truth leaked: %q", s)
 	}
 }
 
 func TestBrokenJSONReportsPath(t *testing.T) {
 	if _, err := Load("testdata/does-not-exist.json"); err == nil {
-		t.Fatal("несуществующий файл загрузился")
+		t.Fatal("non-existent file loaded successfully")
 	}
 	if _, err := Parse([]byte("{не json")); err == nil {
-		t.Fatal("битый JSON загрузился")
+		t.Fatal("broken JSON loaded successfully")
 	}
 }
 
-// Кто держит факт, тот его знает. Выводится из fact_holders, а не пишется
-// руками: расхождение проявилось бы только в разговоре.
+// Whoever holds a fact knows it. Derived from fact_holders, not written by
+// hand: a mismatch would only surface in conversation.
 func TestDossierKnowledgeDerivedFromHolders(t *testing.T) {
 	cfg, err := Load("testdata/minimal.json")
 	if err != nil {
@@ -97,7 +98,7 @@ func TestDossierKnowledgeDerivedFromHolders(t *testing.T) {
 	}
 	world, ok := cfg.DB.WorldDossier("e_body")
 	if !ok {
-		t.Fatal("у держателя факта нет мирового дневника")
+		t.Fatal("fact holder has no world dossier")
 	}
 	var found bool
 	for _, f := range world.KnowsAbout {
@@ -106,46 +107,47 @@ func TestDossierKnowledgeDerivedFromHolders(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Errorf("держатель не знает своего факта: %v", world.KnowsAbout)
+		t.Errorf("holder does not know its own fact: %v", world.KnowsAbout)
 	}
 }
 
-// Затравка мира — авторская рамка, за которую можно цепляться, не выдумывая.
-// Без неё персонажу нечего сказать о быте, и он либо молчит, либо сочиняет.
+// The world seed is an author-provided frame to hold onto without inventing
+// details. Without it a character has nothing to say about daily routine and
+// either stays silent or makes things up.
 func TestSettingAndLifeReachTheGame(t *testing.T) {
 	cfg, err := Load("harbour/case.json")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if strings.TrimSpace(cfg.Setting) == "" {
-		t.Error("сеттинг дела не доехал в конфиг")
+		t.Error("case setting did not reach the config")
 	}
 	world, ok := cfg.DB.WorldDossier("e_bern")
 	if !ok {
-		t.Fatal("у Берна нет мирового слоя — фикстура сломана")
+		t.Fatal("Bern has no world layer — fixture is broken")
 	}
 	if strings.TrimSpace(world.Life) == "" {
-		t.Error("быт Берна не доехал в мировой слой")
+		t.Error("Bern's life routine did not reach the world layer")
 	}
-	// Быт объективен: он у человека один, а не свой для каждой парти.
+	// Routine is objective: a person has one, not one per party.
 	if rel := cfg.DB.Dossiers[dossierKeyFor("e_bern")]; rel != nil && rel.Life != "" {
-		t.Error("быт продублирован в отношенческий слой — два места правды")
+		t.Error("life routine duplicated into relational layer — two sources of truth")
 	}
 }
 
-// Оба поля необязательны: старое дело обязано грузиться без них.
+// Both fields are optional: an old case must load without them.
 func TestSettingAndLifeAreOptional(t *testing.T) {
 	cfg, err := Load("testdata/minimal.json")
 	if err != nil {
-		t.Fatalf("дело без затравки не загрузилось: %v", err)
+		t.Fatalf("case without seed failed to load: %v", err)
 	}
 	if cfg.Setting != "" {
-		t.Errorf("сеттинг взялся из ниоткуда: %q", cfg.Setting)
+		t.Errorf("setting appeared from nowhere: %q", cfg.Setting)
 	}
 }
 
-// Предметы дела и стартовый инвентарь: без них у детектива нет рычага,
-// который в жанре базовый — «у меня бумага, ты обязан говорить».
+// Case items and starting inventory: without them the detective has no
+// leverage — the genre's basic move is "I have a warrant, you must talk".
 func TestItemsAndStartInventoryLoad(t *testing.T) {
 	cfg, err := Load("testdata/items.json")
 	if err != nil {
@@ -153,45 +155,45 @@ func TestItemsAndStartInventoryLoad(t *testing.T) {
 	}
 	writ, ok := cfg.DB.Items["i_writ"]
 	if !ok {
-		t.Fatal("предмет не загрузился")
+		t.Fatal("item not loaded")
 	}
 	if writ.Kind != "credential" || writ.Name == "" {
-		t.Errorf("предмет загрузился неполно: %+v", writ)
+		t.Errorf("item loaded incompletely: %+v", writ)
 	}
-	// CaseID проставляет загрузчик, как и факту: предмет принадлежит делу, а
-	// не глобальному пространству.
+	// CaseID is set by the loader, as for facts: an item belongs to the case,
+	// not to the global namespace.
 	if writ.CaseID != cfg.CaseID {
-		t.Errorf("дело предмета %q, а дело %q", writ.CaseID, cfg.CaseID)
+		t.Errorf("item case %q, but case is %q", writ.CaseID, cfg.CaseID)
 	}
 	if !cfg.DB.HasItem(defaultParty, "i_writ") {
-		t.Error("стартовый инвентарь не доехал до парти")
+		t.Error("start inventory did not reach the party")
 	}
 	if cfg.DB.HasItem(defaultParty, "i_lamp") {
-		t.Error("в инвентаре предмет, которого не было в start_inventory")
+		t.Error("item in inventory that was not in start_inventory")
 	}
 }
 
-// Дело без предметов грузится как раньше: оба поля необязательны.
+// A case without items loads as before: both fields are optional.
 func TestItemsAreOptional(t *testing.T) {
 	cfg, err := Load("testdata/minimal.json")
 	if err != nil {
-		t.Fatalf("дело без предметов не загрузилось: %v", err)
+		t.Fatalf("case without items failed to load: %v", err)
 	}
 	if len(cfg.DB.Items) != 0 || len(cfg.DB.Inventory) != 0 {
-		t.Errorf("предметы взялись из ниоткуда: %+v", cfg.DB.Items)
+		t.Errorf("items appeared from nowhere: %+v", cfg.DB.Items)
 	}
 }
 
-// Стартовый инвентарь не может назвать предмет, которого в деле нет: это
-// опечатка автора, и её надо видеть на загрузке, а не в середине партии.
+// The starting inventory cannot name an item that is not in the case: that is
+// an author typo, and it must be visible at load time, not mid-session.
 func TestStartInventoryRejectsUnknownItem(t *testing.T) {
 	if _, err := Load("testdata/items_broken.json"); err == nil {
-		t.Fatal("дело с несуществующим предметом в старт-инвентаре загрузилось")
+		t.Fatal("case with non-existent item in start inventory loaded successfully")
 	}
 }
 
-// Место, названное брифингом, обязано быть известно с начала: иначе игрок
-// читает про склад в первой строке и не может туда пойти.
+// A location named in the briefing must be known from the start: otherwise the
+// player reads about the warehouse in the first line and cannot go there.
 func TestStartPlacesReachTheGame(t *testing.T) {
 	cfg, err := Load("harbour/case.json")
 	if err != nil {
@@ -204,6 +206,6 @@ func TestStartPlacesReachTheGame(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Error("склад не объявлен известным с начала")
+		t.Error("warehouse not declared as known from the start")
 	}
 }

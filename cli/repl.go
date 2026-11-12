@@ -15,90 +15,92 @@ import (
 	"github.com/kliuchnikovv/dnd/view"
 )
 
-// Session гоняет один и тот же цикл и для интерактивного REPL, и для скрипта:
-// прогон воспроизводится парой (seed, файл команд).
+// Session runs the same loop for both an interactive REPL and a script:
+// a run is reproducible from a (seed, command file) pair.
 type Session struct {
 	Game *core.Game
 	In   io.Reader
-	// sink — куда уходит вывод. Сессия печатает только через него: иначе
-	// полноэкранный режим пришлось бы делать вторым форматом вывода, а не
-	// вторым приёмником.
+	// sink — where output goes. The session prints only through it: otherwise
+	// full-screen mode would have to be a second output format, not a second
+	// receiver.
 	sink   Sink
 	r      Render
 	sc     *bufio.Scanner
 	interp Interpreter
-	// chat — переводчик чат-режима. Взаимоисключен с interp: два разбора
-	// одной фразы это два разных ответа на один ввод.
+	// chat — chat-mode translator. Mutually exclusive with interp: two parses
+	// of one phrase would mean two different answers to one input.
 	chat     ChatInterpreter
 	voicer   Voicer
 	narrator Narrator
-	// refuse — голос Мастера у отказа мира. Пустой означает прежнее «нельзя:
-	// …» побайтово: игра без моделей обязана работать как работала.
+	// refuse — the Master's voice for world refusals. Empty means the old
+	// byte-identical "нельзя: …" output: a game without models must work as
+	// it did before.
 	refuse func(string) string
-	// noted — о какой поломке надстройки уже сказано. Жаловаться на неё
-	// каждой строкой значит топить в шуме сам вывод игры.
+	// noted — which superstructure failures have already been reported.
+	// Complaining every line would drown the game output in noise.
 	noted map[string]bool
 	turn  int
-	// spokenTo — последний, к кому обращались. Разговор продолжается с тем же
-	// человеком: игроку не надо называть его в каждой реплике.
+	// spokenTo — the last entity addressed. Conversation continues with the
+	// same person: the player does not have to name them in every line.
 	spokenTo store.EntityID
-	// held — ход, отложенный вопросом «к кому ты обращаешься?». Ответ на этот
-	// вопрос ДОГОВАРИВАЕТ начатое, а не начинает новое: без этого фраза игрока
-	// исчезала, а названное имя уезжало в движок отдельным обращением — живой
-	// прогон получал «вы заводите разговор о погоде» вместо своего вопроса.
+	// held — a turn deferred by the question "whom are you addressing?". The
+	// answer COMPLETES the started intent, not starts a new one: without this,
+	// the player's phrase disappeared and the named entity arrived in the engine
+	// as a separate address — a live run got "you open a conversation about the
+	// weather" instead of their actual question.
 	held *core.Intent
-	// pending — вопрос, заданный игроку игрой. Следующая его фраза — ответ на
-	// этот вопрос, и разбор обязан это знать.
+	// pending — the question the game asked the player. Their next phrase is
+	// the answer, and the parser must know that.
 	pending string
-	// hunch — показывать ли подсказки чутья. По умолчанию НЕТ: живой прогон
-	// показал, что чутьё срабатывает, пока игрок спокойно осматривает мир —
-	// счётчик холостых ходов считает любой ход без находки, а осмотр без
-	// находки это нормальный осмотр, а не «встал». Пока признак «застрял» не
-	// стал честнее, помощь молчит: подсказка не вовремя хуже её отсутствия,
-	// потому что читает решение вслух.
+	// hunch — whether to show hunch hints. Off by default: live playtesting
+	// showed that the hunch fires while the player is calmly exploring the world
+	// — the idle-turn counter counts any turn without a find, and an examination
+	// without a find is a normal examination, not being "stuck". Until the
+	// "stuck" signal becomes more honest, hints are silent: an ill-timed hint
+	// is worse than none, because it reads the solution aloud.
 	hunch bool
-	// affordances — печатать ли набор вариантов и разворачивать ли номера.
-	// По умолчанию НЕТ: скриптовые прогоны и тесты сверяют вывод дословно, и
-	// список, появившийся в них сам, менял бы правду каждого из них разом.
-	// Включает его проводка в cmd/dnd — там, где играет человек.
+	// affordances — whether to print the option set and expand numbers.
+	// Off by default: scripted runs and tests compare output verbatim, and a
+	// list appearing in them on its own would change the truth of each at once.
+	// Enabled by the wiring in cmd/dnd — where a human is playing.
 	affordances bool
-	// offered — набор, показанный игроку последним. Номер разворачивается по
-	// нему, а не пересчитывается: между печатью и вводом состояние не менялось,
-	// но пересчёт сделал бы это допущение невидимым.
+	// offered — the last option set shown to the player. A number is expanded
+	// against it, not recomputed: state did not change between printing and
+	// input, but recomputation would make that assumption invisible.
 	offered []core.Affordance
-	// optionVoicer — необязательные слова Мастера для набора.
+	// optionVoicer — optional Master's words for the option set.
 	optionVoicer OptionVoicer
-	// offeredWords — слова показанного набора; пусто означает кодовые.
-	// voicedKey — отпечаток набора, для которого слова уже спрошены.
+	// offeredWords — words for the shown set; empty means code labels.
+	// voicedKey — fingerprint of the set for which words have already been requested.
 	offeredWords []string
 	voicedKey    string
-	// chatShown, chatEaten — сколько реплик Мастера игрок увидел и сколько
-	// съел отказ ядра. Эксперимент надо мерить: высокая доля съеденных значит,
-	// что модель уверенно отвечает на ходы, которых мир не допускает, — и
-	// тогда порядок «сначала ответить» неверен.
+	// chatShown, chatEaten — how many Master's lines the player saw and how
+	// many were swallowed by core refusals. The experiment must be measured:
+	// a high eaten fraction means the model confidently replies to turns the
+	// world does not allow — in which case the "reply first" order is wrong.
 	chatShown, chatEaten int
-	// raw, llmRole, llmProposal — аудит текущего хода: сырой ввод игрока и то,
-	// что предложила по нему модель (ADR-0002). Живут ровно один ход: аудит
-	// пишется рядом с командой, а не накапливается.
+	// raw, llmRole, llmProposal — audit of the current turn: the player's raw
+	// input and the model's proposal for it (ADR-0002). They live for exactly
+	// one turn: the audit is written alongside the command, not accumulated.
 	raw         string
 	llmRole     string
 	llmProposal string
-	// auditSeq — команда текущего хода. Реплика персонажа приходит уже после
-	// применения, и ей нужно, к чему приписаться. Ноль означает, что команды
-	// не было.
+	// auditSeq — the command of the current turn. An NPC's line arrives after
+	// the apply, and it needs something to attach to. Zero means no command.
 	auditSeq int
-	// replaying — запись журнала, которую сессия сейчас переигрывает. Не nil
-	// означает реплей: журнал в этот момент читают, а не пишут.
+	// replaying — the journal entry the session is currently replaying. Non-nil
+	// means replay: the journal is being read, not written.
 	replaying *store.CommandLogEntry
-	// journal — журнал действий сессии (ADR-0002). nil означает «не пишем»:
-	// проводка флага живёт в cmd/dnd, а игра без журнала обязана работать
-	// как работала.
+	// journal — the session's action journal (ADR-0002). nil means "not
+	// writing": the flag wiring lives in cmd/dnd, and a game without a journal
+	// must work as it did before.
 	journal *Journal
-	// log — запись игры: читаемый транскрипт прогона. nil означает «не пишем».
+	// log — the game recording: a human-readable run transcript. nil means "not
+	// writing".
 	log *GameLog
-	// accusing — открытый набор слотов обвинения. Не nil, пока сессия ждёт
-	// очередной токен: полноэкранный режим отдаёт ввод по одной строке и
-	// не может сам дождаться следующей внутри одного хода.
+	// accusing — the open accusation slot set. Non-nil while the session is
+	// waiting for the next token: full-screen mode hands input one line at a
+	// time and cannot wait for the next one inside a single turn.
 	accusing *accusation4
 }
 
@@ -106,21 +108,22 @@ func NewSession(g *core.Game, in io.Reader, out io.Writer) *Session {
 	return &Session{Game: g, In: in, sink: TextSink{W: out}}
 }
 
-// WithSink подменяет приёмник вывода.
+// WithSink replaces the output receiver.
 func (s *Session) WithSink(k Sink) *Session {
 	s.sink = k
 	return s
 }
 
-// WithJournal включает журнал действий: команда пишется до обработки ядром и
-// отмечается применённой после. Без него сессия не пишет ничего.
+// WithJournal enables the action journal: the command is written before the
+// core processes it and marked applied after. Without it the session writes
+// nothing.
 func (s *Session) WithJournal(j *Journal) *Session {
 	s.journal = j
 	return s
 }
 
-// WithLog включает запись игры. Без неё сессия не пишет ничего, и вывод на
-// экран от неё не меняется ни на байт.
+// WithLog enables the game recording. Without it the session writes nothing,
+// and screen output is byte-identical.
 func (s *Session) WithLog(l *GameLog) *Session {
 	s.log = l
 	if l != nil {
@@ -129,18 +132,19 @@ func (s *Session) WithLog(l *GameLog) *Session {
 	return s
 }
 
-// journalBegin пишет команду до обработки. Поломка журнала не отменяет ход:
-// сказать о ней надо, но игра, которая падает из-за надстройки, хуже игры без
-// надстройки.
+// journalBegin writes the command before processing. A journal failure does
+// not cancel the turn: reporting it is necessary, but a game that crashes
+// because of its superstructure is worse than a game without one.
 func (s *Session) journalBegin(in core.Intent) store.CommandLogEntry {
 	return s.journalBeginForm(in, nil)
 }
 
 func (s *Session) journalBeginForm(in core.Intent, form *accusation.Form) store.CommandLogEntry {
 	if s.replaying != nil {
-		// Реплей журнал читает, а не пишет: команда в нём уже есть, и вторая
-		// её копия сделала бы журнал вдвое длиннее прогона. Отметку
-		// «применена» ставит journalApplied — она же лечит прерванный ход.
+		// Replay reads the journal, not writes it: the command is already there,
+		// and a second copy would make the journal twice as long as the run.
+		// The "applied" mark is set by journalApplied — which also heals an
+		// interrupted turn.
 		return *s.replaying
 	}
 	e, err := s.journal.begin(in, form, s.turn)
@@ -150,20 +154,21 @@ func (s *Session) journalBeginForm(in core.Intent, form *accusation.Form) store.
 	return e
 }
 
-// journalApplied отмечает команду применённой после возврата из ядра.
+// journalApplied marks the command applied after returning from the core.
 func (s *Session) journalApplied(e store.CommandLogEntry) {
 	if err := s.journal.commit(e); err != nil {
 		s.noteOnce("журнал: " + err.Error())
 	}
 }
 
-// journalAudit пишет строку аудита текущего хода: сырой ввод игрока,
-// предложение модели, вердикт ядра. Отвечает на единственный вопрос, на
-// который журнал команд не отвечает: что предлагали против того, что применили.
+// journalAudit writes the audit line for the current turn: the player's raw
+// input, the model's proposal, the core's verdict. It answers the one
+// question the command journal does not: what was proposed versus what was
+// applied.
 func (s *Session) journalAudit(verdict string) {
 	if s.replaying != nil {
-		// Аудит живого хода уже записан. Вторая строка сообщала бы, что игрок
-		// в этот ход молчал, — а он не молчал, он играл его тогда.
+		// The live turn's audit is already written. A second line would say the
+		// player was silent that turn — but they were not; they played it then.
 		return
 	}
 	s.journal.audit(store.AuditEntry{
@@ -175,23 +180,23 @@ func (s *Session) journalAudit(verdict string) {
 	})
 }
 
-// noteProposal запоминает, что предложила модель по этому вводу. Вердикта у неё
-// нет: его выносит ядро, и в одной строке они встречаются позже.
+// noteProposal records what the model proposed for this input. It has no
+// verdict: the core issues that, and they meet in one line later.
 func (s *Session) noteProposal(role llm.Role, p llmProposal) {
 	s.llmRole, s.llmProposal = string(role), p.encode()
 }
 
-// emitEvent — единственная точка, где событие уходит наружу. Одна воронка, а
-// не пять вызовов приёмника: запись игры обязана видеть ВСЁ, что видел игрок, а
-// вывод, испущенный мимо неё, выпадает из записи молча — и заметить это можно
-// только по тому, чего в записи нет.
+// emitEvent — the single point where an event goes out. One funnel, not five
+// receiver calls: the game recording must see EVERYTHING the player saw, and
+// output emitted past it falls out of the recording silently — detectable only
+// by what is absent.
 func (s *Session) emitEvent(e Event) {
 	s.sink.Emit(e)
 	s.log.event(e)
 }
 
-// emit — форматированное событие. Обёртка нужна, чтобы места печати меняли
-// только вид события, а не способ вывода.
+// emit — a formatted event. The wrapper exists so that call sites change only
+// the event kind, not the output mechanism.
 func (s *Session) emit(kind EventKind, format string, args ...any) {
 	s.emitEvent(Event{Kind: kind, Text: fmt.Sprintf(format, args...)})
 }
@@ -200,31 +205,32 @@ func (s *Session) emitText(kind EventKind, text string) {
 	s.emitEvent(Event{Kind: kind, Text: text})
 }
 
-// emitSpeech — прямая речь с автором. Точек, где кто-то говорит, несколько
-// (NPC, игрок), и у всех должен быть один и тот же
-// формат события, иначе полноэкранный режим научится узнавать говорящего
-// по месту вызова, а не по данным.
+// emitSpeech — direct speech with attribution. There are several places where
+// someone speaks (NPC, player), and all of them must produce the same event
+// format; otherwise full-screen mode would learn to identify the speaker by
+// call site, not by data.
 func (s *Session) emitSpeech(speaker, format string, args ...any) {
 	s.emitEvent(Event{Kind: EventSpeech, Speaker: speaker, Text: fmt.Sprintf(format, args...)})
 }
 
-// WithRefusalVoice отдаёт отказ мира Мастеру. Формулировку решает не он:
-// текст отказа приходит из ядра, Мастер только одевает его в речь — иначе у
-// «можно» появилось бы второе место правды. Голос, вернувший пустую строку
-// (сбой модели), означает откат на прежний вывод.
+// WithRefusalVoice hands world refusals to the Master. The wording is not his
+// to decide: the refusal text comes from the core, the Master only dresses it
+// in speech — otherwise "allowed" would have a second source of truth. A voice
+// that returns an empty string (model failure) means falling back to the old
+// output.
 func (s *Session) WithRefusalVoice(v func(string) string) *Session {
 	s.refuse = v
 	return s
 }
 
-// turnNotSpent — механический хвост отказа. Печатается КОДОМ, а не голосом:
-// «ход не потрачен» это факт движка, и отдавать его прозе значит позволить ей
-// об этом врать. Без него живая формулировка съедает единственный признак, по
-// которому игрок отличает отказ от провала.
+// turnNotSpent — the mechanical tail of a refusal. Printed by CODE, not by
+// voice: "turn not spent" is an engine fact, and giving it to prose means
+// letting prose lie about it. Without it a live formulation swallows the only
+// signal by which the player distinguishes a refusal from a failure.
 const turnNotSpent = "  (ход не потрачен)\n"
 
-// emitTurn печатает исход хода. Отказ уходит своим путём: у него есть автор,
-// и он единственный, кого игра отдаёт Мастеру на переформулировку.
+// emitTurn prints the turn outcome. A refusal takes its own path: it has an
+// author, and it is the only thing the game hands to the Master to rephrase.
 func (s *Session) emitTurn(in core.Intent, res core.TurnResult) {
 	if res.Refused {
 		s.emitRefusal(res.Refusal)
@@ -233,8 +239,9 @@ func (s *Session) emitTurn(in core.Intent, res core.TurnResult) {
 	s.emitText(EventProse, s.r.Turn(s.Game, in, res))
 }
 
-// emitRefusal — отказ мира. Одно место на всю игру: отказы приходят из трёх
-// команд, и расхождение между ними было бы багом, видимым только в одной.
+// emitRefusal — a world refusal. One place for the whole game: refusals come
+// from three commands, and divergence between them would be a bug visible in
+// only one.
 func (s *Session) emitRefusal(refusal string) {
 	if s.refuse != nil {
 		if said := strings.TrimSpace(s.refuse(refusal)); said != "" {
@@ -246,43 +253,43 @@ func (s *Session) emitRefusal(refusal string) {
 	s.emit(EventRefusal, "нельзя: %s\n", refusal)
 }
 
-// WithHunch включает подсказки чутья. Выключены по умолчанию — см. поле hunch.
+// WithHunch enables hunch hints. Off by default — see the hunch field.
 func (s *Session) WithHunch() *Session {
 	s.hunch = true
 	return s
 }
 
-// ChatStats — сколько реплик чат-режима показано и сколько съедено отказом
-// ядра. Нули означают, что чат-режим не работал.
-// WithAffordances включает набор вариантов: печать списка каждый ход и ввод
-// номером наравне со словами.
+// ChatStats — how many chat-mode lines were shown and how many were eaten by
+// core refusals. Zeros mean chat mode was not active.
+// WithAffordances enables the option set: printing a list each turn and
+// accepting numbers alongside words.
 func (s *Session) WithAffordances() *Session {
 	s.affordances = true
 	return s
 }
 
-// WithOptionVoicer отдаёт слова набора Мастеру. Сбой и потолок расхода
-// откатывают на кодовые слова: список без слов хуже кодового списка, а
-// список без модели обязан работать как работал.
+// WithOptionVoicer hands option set words to the Master. A failure or a
+// spending cap falls back to code labels: a list without words is worse than
+// a code-label list, and a list without a model must work as it did before.
 func (s *Session) WithOptionVoicer(v OptionVoicer) *Session {
 	s.optionVoicer = v
 	return s
 }
 
-// OfferedWords — слова показанного набора. Пусто означает, что печатаются
-// кодовые: полноэкранная панель обязана видеть ровно то, что напечатал
-// построчный режим.
+// OfferedWords — words for the shown option set. Empty means code labels are
+// being printed: the full-screen panel must see exactly what line-by-line mode
+// printed.
 func (s *Session) OfferedWords() []string { return s.offeredWords }
 
 func (s *Session) ChatStats() (shown, eaten int) { return s.chatShown, s.chatEaten }
 
-// Start печатает стартовую сцену. Отдельно от Run, потому что драйверов два:
-// построчный читает stdin сам, полноэкранный владеет своим циклом.
+// Start prints the opening scene. Separate from Run, because there are two
+// drivers: line-by-line reads stdin itself, full-screen owns its own loop.
 func (s *Session) Start() {
-	// Брифинг — голос Мастера, список известного — печать кода. Разделены по
-	// той же причине, по которой бросок Мастеру не принадлежит: прозе нельзя
-	// доверять точность, а брифинг это единственное место, где игрок обязан
-	// получить факты дела дословно.
+	// Briefing — the Master's voice; the known-facts list — code output. Separated
+	// for the same reason the roll does not belong to the Master: prose cannot be
+	// trusted for accuracy, and the briefing is the one place where the player
+	// must receive the case facts verbatim.
 	if text := s.r.Briefing(s.Game); text != "" {
 		s.emitText(EventProse, text)
 	}
@@ -293,10 +300,10 @@ func (s *Session) Start() {
 	s.offerAffordances()
 }
 
-// offerAffordances печатает набор вариантов и запоминает его для разбора
-// номера. Одно место на все ветки хода — действие, проба, уточнение, отказ:
-// список, появляющийся не после каждого исхода, читался бы как признак того,
-// что ход «не тот».
+// offerAffordances prints the option set and stores it for number parsing.
+// One place for all turn branches — action, probe, clarification, refusal:
+// a list appearing only after some outcomes would read as a signal that the
+// turn was "wrong".
 func (s *Session) offerAffordances() {
 	if !s.affordances {
 		return
@@ -308,12 +315,11 @@ func (s *Session) offerAffordances() {
 	}
 }
 
-// voiceOptions просит слова у Мастера. Пустой ответ означает кодовые слова —
-// и это законный исход: сбой надстройки не рушит ход.
+// voiceOptions asks the Master for words. An empty response means code labels
+// — a legitimate outcome: a superstructure failure must not break the turn.
 //
-// Слова применяются целиком либо не применяются вовсе. Частичное применение
-// подписало бы строку под соседний интент, и игрок, выбравший «поблагодарить»,
-// угрожал бы.
+// Words are applied all-or-nothing. Partial application would sign a line
+// under the wrong intent: a player who chose "thank" would threaten.
 func (s *Session) voiceOptions(list []core.Affordance) []string {
 	if s.optionVoicer == nil || len(list) == 0 {
 		return nil
@@ -330,17 +336,17 @@ func (s *Session) voiceOptions(list []core.Affordance) []string {
 	if len(words) != len(list) {
 		return nil
 	}
-	// Ключ запоминается только при успехе. Пометь его раньше — и разовый сбой
-	// сети или потолок расхода залип бы до смены набора, а набор в разговоре
-	// меняется редко: игрок просидел бы десяток ходов с кодовыми словами из-за
-	// одной секундной ошибки.
+	// The key is stored only on success. Storing it earlier would cause a
+	// transient network error or a spending cap to stick until the set changes
+	// — and in a conversation the set changes rarely: the player would spend
+	// a dozen turns with code labels because of one second-long error.
 	s.voicedKey = key
-	// Слова — вывод модели по недоверенному вводу, и отвечают они за себя
-	// отдельно от разбора: своя строка аудита при той же команде. noteProposal
-	// тут не годится: набор предлагается из afterFeed/Start, уже ПОСЛЕ того,
-	// как journalAudit отработал за этот ход, а следующий Feed стирает поля
-	// предложения в первой же строке. Как и реплика персонажа в speak, пишем
-	// в журнал напрямую, минуя очередь разбора.
+	// Words are model output on untrusted input, and they account for
+	// themselves separately from the parse: their own audit line for the same
+	// command. noteProposal does not work here: the set is offered from
+	// afterFeed/Start, already AFTER journalAudit ran for this turn, and the
+	// next Feed wipes the proposal fields in its first line. As with the NPC
+	// line in speak, write directly to the journal, bypassing the parse queue.
 	s.journal.audit(store.AuditEntry{
 		Seq:         s.auditSeq,
 		RawInput:    s.raw,
@@ -350,16 +356,16 @@ func (s *Session) voiceOptions(list []core.Affordance) []string {
 	return words
 }
 
-// Offered — набор, показанный игроку последним.
+// Offered — the last option set shown to the player.
 //
-// Структурой, а не текстом: полноэкранный режим рисует его своей панелью и
-// подсвечивает выбранный вариант, а разбирать для этого напечатанные строки
-// значило бы парсить собственный вывод.
+// As a structure, not text: full-screen mode draws it in its own panel and
+// highlights the selected option, and parsing the printed lines for that
+// would mean parsing the game's own output.
 func (s *Session) Offered() []core.Affordance { return s.offered }
 
-// chosen разворачивает номер варианта. Разбирается он ДО структурированного
-// парсера: «3» тот отдаёт как неизвестное действие, а перевод свободного текста
-// отбивает как бессмыслицу — одна цифра не дотягивает до двух букв.
+// chosen expands an option number. It is parsed BEFORE the structured parser:
+// "3" comes out of that as an unknown action, and the free-text translator
+// rejects it as meaningless — one digit does not reach two letters.
 func (s *Session) chosen(line string) (core.Intent, bool) {
 	n, err := strconv.Atoi(strings.TrimSpace(line))
 	if err != nil || !s.affordances || len(s.offered) == 0 {
@@ -372,10 +378,10 @@ func (s *Session) chosen(line string) (core.Intent, bool) {
 	return s.offered[n-1].Intent, true
 }
 
-// chosenToken разворачивает токен опции в её интент. Сервер стоит здесь: токен
-// сопоставляется с ПОКАЗАННЫМ набором этого хода, а не декодируется на веру, —
-// и найденный интент всё равно уходит в applyIntent на валидацию. Клиент
-// интентов не сочиняет; он лишь ссылается на предложенное.
+// chosenToken expands an option token into its intent. The server lives here:
+// the token is matched against the SHOWN set for this turn, not decoded on
+// faith — and the found intent still goes through applyIntent for validation.
+// The client does not compose intents; it only references what was offered.
 func (s *Session) chosenToken(line string) (core.Intent, bool) {
 	if !s.affordances || len(s.offered) == 0 {
 		return core.Intent{}, false
@@ -389,14 +395,15 @@ func (s *Session) chosenToken(line string) (core.Intent, bool) {
 	return core.Intent{}, false
 }
 
-// Feed исполняет ОДИН ввод и сообщает, пора ли заканчивать. Здесь живёт всё,
-// что раньше было телом цикла Run: разбор, перевод свободного текста,
-// исполнение и проверка развязки.
+// Feed executes ONE input line and reports whether to stop. Everything that
+// used to be the body of the Run loop lives here: parsing, free-text
+// translation, execution, and end-state checking.
 func (s *Session) Feed(line string) bool {
 	s.turn++
-	// Сырой ввод — правда аудита, но НЕ правда реплея: переигрывать текст
-	// через модель нельзя, второй прогон даст другой интент. Реплей берёт
-	// интент из журнала команд, разбор инцидента — эту строку.
+	// Raw input is the audit truth, but NOT the replay truth: replaying text
+	// through the model is not possible — a second run gives a different intent.
+	// Replay takes the intent from the command journal; incident analysis takes
+	// this line.
 	s.raw, s.llmRole, s.llmProposal, s.auditSeq = line, "", "", 0
 	s.log.turn(s.turn)
 	s.log.input(line)
@@ -407,22 +414,23 @@ func (s *Session) Feed(line string) bool {
 	if s.resumeHeld(line) {
 		return s.ended()
 	}
-	// Номер и слова — один путь применения: интент, развёрнутый из варианта,
-	// идёт тем же applyIntent, что разобранная фраза. Правда реплея от способа
-	// ввода не зависит — в журнал ложится ход, а «3» остаётся в аудите.
+	// A number and words are one application path: an intent expanded from an
+	// option goes through the same applyIntent as a parsed phrase. Replay truth
+	// does not depend on input method — the turn goes into the journal, and "3"
+	// stays in the audit.
 	if in, ok := s.chosen(line); ok {
 		s.applyIntent(in)
 		return s.afterFeed()
 	}
 	if numeric(line) {
-		// Номер вне диапазона: ход не состоялся, и разбирать строку дальше
-		// нечего. Отправить «9» в модель значило бы платить за опечатку.
+		// Number out of range: the turn did not happen, and there is nothing
+		// more to parse. Sending "9" to the model would mean paying for a typo.
 		return s.afterFeed()
 	}
-	// Токен опции — тот же путь, что номер: клиент шлёт непрозрачный токен,
-	// сессия разворачивает его в интент показанного набора и гонит тем же
-	// applyIntent. Раньше номера: цифру распознать дешевле, а токен по форме с
-	// цифрой не пересекается.
+	// An option token is the same path as a number: the client sends an opaque
+	// token, the session expands it into the shown set's intent and runs it
+	// through the same applyIntent. Before numbers: a digit is cheaper to
+	// recognise, and tokens do not overlap with digits by shape.
 	if in, ok := s.chosenToken(line); ok {
 		s.applyIntent(in)
 		return s.afterFeed()
@@ -436,8 +444,8 @@ func (s *Session) Feed(line string) bool {
 	return s.afterFeed()
 }
 
-// afterFeed закрывает ход: сначала развязка, потом набор вариантов. Печатать
-// список после раскрытого дела значило бы предлагать ходы в законченной игре.
+// afterFeed closes the turn: resolution first, then the option set. Printing
+// the list after a solved case would offer moves in a finished game.
 func (s *Session) afterFeed() bool {
 	if s.ended() {
 		return true
@@ -446,17 +454,18 @@ func (s *Session) afterFeed() bool {
 	return false
 }
 
-// numeric — строка целиком число. Отдельно от chosen, потому что вопросы
-// разные: chosen отвечает «какой это вариант», а этот — «стоит ли вообще
-// искать здесь слова».
+// numeric — the string is entirely a number. Separate from chosen, because
+// the questions are different: chosen answers "which option is this", and
+// this one answers "is it worth looking for words at all".
 func numeric(line string) bool {
 	_, err := strconv.Atoi(strings.TrimSpace(line))
 	return err == nil
 }
 
-// resumeHeld договаривает ход, отложенный вопросом «к кому?». Отложенный ход
-// отпускается в любом случае: если игрок передумал и написал другое, запирать
-// его в вопросе нельзя — ввод пойдёт обычным путём как новый.
+// resumeHeld completes the turn deferred by "whom are you addressing?". The
+// deferred turn is released unconditionally: if the player changed their mind
+// and wrote something else, they must not be trapped in the question — the
+// input goes through the normal path as a new turn.
 func (s *Session) resumeHeld(line string) bool {
 	held := s.held
 	if held == nil {
@@ -486,9 +495,9 @@ func (s *Session) Run() error {
 	return s.sc.Err()
 }
 
-// ended закрывает прогон развязкой. Раскрытое дело уже напечатало речь игрока
-// и последствия; висяку остаётся напечатать свой текст. Продолжать после
-// любого из двух исходов нечего.
+// ended closes the run with the resolution. A solved case already printed the
+// player's speech and the aftermath; a cold case still needs to print its own
+// text. Continuing after either outcome has nothing to do.
 func (s *Session) ended() bool {
 	if s.Game.Solved() {
 		return true
@@ -532,23 +541,24 @@ func (s *Session) dispatch(cmd Command) bool {
 	return false
 }
 
-// afterAction — последствия действия, не выражаемые мутацией. Перемещение
-// живёт здесь, а не в ядре, и это известный шов: ядро резолвит бросок,
-// презентация меняет узел. Вынесено, чтобы структурированный ввод и
-// переводчик свободного текста вели себя одинаково.
+// afterAction — consequences of an action that cannot be expressed as a
+// mutation. Movement lives here, not in the core, and this is a known seam:
+// the core resolves the roll, the presentation changes the node. Extracted so
+// that structured input and the free-text translator behave identically.
 //
-// ЧАСТИЧНО по таксономии move — «попал + ухудшение позиции»: игрок доходит
-// и платит. Требовать УСПЕХ значило бы брать цену прихода, не давая прийти.
+// PARTIAL in the move taxonomy — "arrived + position worsened": the player
+// gets there and pays. Requiring SUCCESS would take the cost of arriving while
+// not letting them arrive.
 func (s *Session) afterAction(in core.Intent, res core.TurnResult) {
 	s.speak(in, res)
-	// Чутьё вступает, когда расследование встало. Текст авторский, момент
-	// выбирает движок: подсказка на каждом ходу читает решение вслух, а
-	// подсказка никогда — это закрытая консоль на первой сессии.
+	// The hunch kicks in when the investigation is stuck. The text is authored;
+	// the moment is chosen by the engine: a hint on every turn reads the
+	// solution aloud, and no hint ever is a closed console on the first session.
 	//
-	// Автор события — само чутьё, а не персонаж. Раньше подсказку произносил
-	// напарник и оказывался в ответе за слова, которые выбрал движок: четыре
-	// подсказки «Гавани» из шести называют человека или запись, то есть ровно
-	// то, что гвард обязан рубить как выдумку персонажа.
+	// The event's author is the hunch itself, not a character. Previously the
+	// hint was spoken by a partner who was then held responsible for words the
+	// engine chose: four of Harbour's six hints name a person or a record —
+	// exactly what the guard must cut as character invention.
 	if s.hunch {
 		if line, ok := s.Game.Hint(); ok {
 			s.emitEvent(Event{Kind: EventHunch, Speaker: HunchName,
@@ -561,17 +571,18 @@ func (s *Session) afterAction(in core.Intent, res core.TurnResult) {
 	}
 }
 
-// addressee подставляет собеседника прямой речи, перебирая три способа от
-// надёжного к правдоподобному: назван по имени, разговор уже идёт с ним,
-// он единственный в сцене. Без адресата реплика уходит в воздух — и это
-// худший исход, потому что игрок не понимает, сработало ли что-нибудь.
+// addressee fills in the conversation partner by trying three methods from
+// most reliable to most plausible: named by name, the conversation is already
+// with them, they are the only one in the scene. Without an addressee the line
+// goes into the air — the worst outcome, because the player cannot tell whether
+// anything worked.
 func (s *Session) addressee(in *core.Intent, hint string) {
 	if in.Args.Target != "" || !utterance(in.Verb) {
 		return
 	}
 	npcs := s.npcsHere()
-	// Подсказка вне кавычек надёжнее самой реплики: в ней игрок как раз и
-	// называет, к кому обращается.
+	// A hint outside quotes is more reliable than the line itself: the player
+	// names the addressee there.
 	for _, source := range []string{hint, in.Args.Text} {
 		if source == "" {
 			continue
@@ -590,8 +601,8 @@ func (s *Session) addressee(in *core.Intent, hint string) {
 	}
 }
 
-// needsAddressee сообщает, что сказанное некому услышать. Тогда надо спросить,
-// а не промолчать.
+// needsAddressee reports that what was said has nobody to hear it. Then we
+// must ask, not stay silent.
 func (s *Session) needsAddressee(in core.Intent) bool {
 	if in.Args.Target != "" || in.Args.Text == "" || !utterance(in.Verb) {
 		return false
@@ -599,19 +610,19 @@ func (s *Session) needsAddressee(in core.Intent) bool {
 	return len(s.npcsHere()) > 0
 }
 
-// utterance — несёт ли ход слова игрока КОМУ-ТО. Раньше здесь стоял класс
-// ClassNone, и это было неверно: в него входит look, а осмотреться — не
-// обращение.
+// utterance — does the turn carry the player's words TO someone. Previously
+// ClassNone was used here, which was wrong: it includes look, and looking
+// around is not an address.
 //
-// Признаком речи нельзя считать и непустой Args.Text: переводчик заполняет его
-// у любого глагола, потому что слова игрока нужны актёру и при осмотре, и при
-// вопросе. Живой прогон под -chat получал на «Осмотреться» вопрос «к кому ты
-// обращаешься?» — и ход при этом придерживался, то есть осмотр не происходил
-// вовсе.
+// A non-empty Args.Text cannot be the speech signal either: the translator
+// fills it for any verb, because the player's words are needed by the actor
+// on examination as well as on questioning. A live run under -chat got
+// "whom are you addressing?" on "Look around" — and the turn was deferred,
+// meaning the examination never happened.
 //
-// Набор закрыт и мал сознательно. emote сюда не входит: жест показывают, а не
-// произносят, и подставлять ему единственного присутствующего — отдельное
-// решение, которого этот список не принимает.
+// The set is closed and small deliberately. emote is not in it: a gesture is
+// shown, not spoken, and filling in the sole person present for it is a
+// separate decision this list does not make.
 func utterance(v core.Verb) bool { return v == "say" }
 
 func (s *Session) npcsHere() []naming.Candidate {
@@ -633,7 +644,7 @@ func containsID(list []naming.Candidate, id string) bool {
 	return false
 }
 
-// remember запоминает собеседника, чтобы следующая реплика ушла ему же.
+// remember stores the conversation partner so the next line goes to them too.
 func (s *Session) remember(in core.Intent) {
 	if in.Args.Target == "" {
 		return
@@ -643,11 +654,11 @@ func (s *Session) remember(in core.Intent) {
 	}
 }
 
-// applyCompare — сопоставление как ход. Общее тело для команды и реплея: два
-// пути к одному ходу разошлись бы, и разошлись бы молча.
+// applyCompare — comparison as a turn. Shared body for command and replay:
+// two paths to one turn would diverge, and silently.
 //
-// Сопоставление выводит факты, то есть меняет состояние, и в журнал идёт
-// наравне с действиями: без него реплей разойдётся с прогоном.
+// Comparison reveals facts, i.e. changes state, and goes into the journal
+// alongside actions: without it replay diverges from the run.
 func (s *Session) applyCompare(facts []store.FactID) {
 	in := core.Intent{Verb: "compare", Args: core.Args{Facts: facts}}
 	entry := s.journalBegin(in)
@@ -658,8 +669,8 @@ func (s *Session) applyCompare(facts []store.FactID) {
 	s.emitTurn(core.Intent{Verb: "compare"}, res)
 }
 
-// applyRest — отдых как ход. Длина лежит в Text: реплею нужно знать, короткий
-// он был или длинный.
+// applyRest — rest as a turn. The length lives in Text: replay needs to know
+// whether it was short or long.
 func (s *Session) applyRest(text string) {
 	kind := core.RestShort
 	if text == "long" {
@@ -676,13 +687,13 @@ func (s *Session) applyRest(text string) {
 	s.emitTurn(core.Intent{Verb: "rest"}, res)
 }
 
-// applyIntent — единственный путь, которым интент доходит до движка. И
-// команда, и свободный текст идут через него: расхождение между двумя входами
-// было бы багом, который проявляется только в одном из режимов.
+// applyIntent — the single path through which an intent reaches the engine.
+// Both a command and free text go through it: a divergence between the two
+// inputs would be a bug visible in only one mode.
 func (s *Session) applyIntent(in core.Intent) { s.applyIntentWithHint(in, "") }
 
-// applyIntentWithHint принимает подсказку об адресате из той части строки,
-// что осталась вне кавычек: «Обращаясь к Нильсу» стоит именно там.
+// applyIntentWithHint accepts an addressee hint from the part of the line
+// that was outside quotes: "Addressing Nils" lives exactly there.
 func (s *Session) applyIntentWithHint(in core.Intent, hint string) {
 	ready, ok := s.prepare(in, hint)
 	if !ok {
@@ -691,47 +702,49 @@ func (s *Session) applyIntentWithHint(in core.Intent, hint string) {
 	s.execute(ready)
 }
 
-// prepare доводит интент до исполнимого вида: актёр, адресат, вопрос игроку,
-// если адресата взять негде. Отделено от исполнения ради чат-режима: там надо
-// знать, что ход состоится, ДО того как игрок увидит реплику Мастера, — а
-// вопрос «к кому ты обращаешься» означает, что не состоится.
+// prepare brings the intent to a ready-to-execute state: actor, addressee,
+// and a question to the player if the addressee cannot be found. Separated
+// from execution for chat mode: there, the turn must be known to happen BEFORE
+// the player sees the Master's line — and "whom are you addressing?" means it
+// will not.
 //
-// false означает, что ход не пойдёт: игре есть что спросить.
+// false means the turn will not proceed: the game has something to ask.
 func (s *Session) prepare(in core.Intent, hint string) (core.Intent, bool) {
 	in.Actor = s.Game.Actor
 	s.addressee(&in, hint)
 	if s.needsAddressee(in) {
-		// Спросить дешевле, чем промолчать: молчание игрок читает как
-		// поломку, а не как отсутствие адресата.
+		// Asking is cheaper than staying silent: silence reads as a crash,
+		// not as the absence of an addressee.
 		var names []string
 		for _, c := range s.npcsHere() {
 			names = append(names, c.Name)
 		}
 		s.emit(EventPrompt, "к кому ты обращаешься? здесь %s\n", strings.Join(names, ", "))
-		// Ход придержан: ответ на вопрос его договорит. Иначе сказанное
-		// исчезает, и игрок отвечает на вопрос игры в пустоту.
+		// The turn is deferred: the answer to the question will complete it.
+		// Otherwise the said line disappears, and the player answers the game's
+		// question into the void.
 		s.held = &in
 		return in, false
 	}
 	return in, true
 }
 
-// execute — единственное место, где интент доходит до движка. И команда, и
-// свободный текст, и чат-режим идут через него: расхождение между входами
-// было бы багом, который проявляется только в одном из режимов.
+// execute — the single place where an intent reaches the engine. Command,
+// free text, and chat mode all go through it: a divergence between inputs
+// would be a bug visible in only one mode.
 func (s *Session) execute(in core.Intent) {
 	s.remember(in)
-	// Запись до обработки: команда лежит в журнале раньше, чем ядро тронуло
-	// состояние. Падение между этими двумя строками — единственный случай,
-	// который реплей хвоста pending обязан вылечить.
+	// Write before processing: the command is in the journal before the core
+	// touches state. A crash between these two lines is the only case that
+	// replay of the pending tail must heal.
 	entry := s.journalBegin(in)
 	s.auditSeq = entry.Seq
 	res := s.Game.Apply(in)
 	s.journalApplied(entry)
 	s.journalAudit(verdictOf(res))
 	if said := spokenAloud(in); said != "" && !res.Refused {
-		// Реплика игрока показывается как реплика. Описание того, что он
-		// «сказал это вслух», на каждой фразе читается как шум.
+		// The player's line is shown as direct speech. Describing that they
+		// "said it aloud" on every phrase reads as noise.
 		s.emitSpeech(PlayerName, "%s\n", Spoken(said))
 	} else {
 		s.emitTurn(in, res)
@@ -739,7 +752,7 @@ func (s *Session) execute(in core.Intent) {
 	s.afterAction(in, res)
 }
 
-// spokenAloud возвращает сказанное игроком вслух, если ход этим и был.
+// spokenAloud returns what the player said aloud, if that is what the turn was.
 func spokenAloud(in core.Intent) string {
 	if in.Verb != "say" {
 		return ""

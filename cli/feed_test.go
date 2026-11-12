@@ -5,9 +5,8 @@ import (
 	"testing"
 )
 
-// Полноэкранному режиму нужен ход по одной строке: циклом владеет он, а не
-// сессия. Логика при этом та же самая, и оба драйвера обязаны давать
-// одинаковый результат.
+// Full-screen mode needs one turn at a time: it owns the loop, not the session.
+// The logic is the same either way, and both drivers must give identical output.
 func TestFeedRunsOneTurn(t *testing.T) {
 	g := renderGame(t)
 	var out strings.Builder
@@ -15,18 +14,18 @@ func TestFeedRunsOneTurn(t *testing.T) {
 
 	s.Start()
 	if !strings.Contains(out.String(), "==") {
-		t.Error("Start не напечатал стартовую сцену")
+		t.Error("Start did not print the opening scene")
 	}
 	if done := s.Feed("look"); done {
-		t.Error("осмотр закончил игру")
+		t.Error("look ended the game")
 	}
 	if done := s.Feed("quit"); !done {
-		t.Error("quit не закончил игру")
+		t.Error("quit did not end the game")
 	}
 }
 
-// Ход считается один раз на ввод: по нему считается потолок вызовов модели, и
-// сбитый счёт означает сбитый лимит.
+// A turn is counted once per input: it is the ceiling for model call budgeting,
+// and a wrong count means a wrong limit.
 func TestFeedCountsTurns(t *testing.T) {
 	g := renderGame(t)
 	s := NewSession(g, strings.NewReader(""), &strings.Builder{})
@@ -34,12 +33,12 @@ func TestFeedCountsTurns(t *testing.T) {
 	s.Feed("look")
 	s.Feed("look")
 	if got := s.Turn(); got != 2 {
-		t.Errorf("ходов %d, ждали 2", got)
+		t.Errorf("turns: %d, want 2", got)
 	}
 }
 
-// Run — тот же Feed в цикле: построчный режим обязан остаться побайтово тем
-// же, иначе скрипты и тесты разойдутся с игрой.
+// Run is the same as Feed in a loop: line-by-line mode must remain byte-identical,
+// otherwise scripts and tests will diverge from the game.
 func TestRunAndFeedAgree(t *testing.T) {
 	script := "look\nfacts\nquit\n"
 
@@ -58,42 +57,43 @@ func TestRunAndFeedAgree(t *testing.T) {
 	}
 
 	if viaRun.String() != viaFeed.String() {
-		t.Errorf("драйверы разошлись:\n--- Run ---\n%s\n--- Feed ---\n%s",
+		t.Errorf("drivers diverged:\n--- Run ---\n%s\n--- Feed ---\n%s",
 			viaRun.String(), viaFeed.String())
 	}
 }
 
-// Игра начинается брифингом: кто ты, что случилось, чего от тебя ждут. Живой
-// прогон встал ровно на его отсутствии — «мы ничего не знаем о деле в начале
-// игры», и всё, что дальше опиралось на склад и на предписание магистрата,
-// читалось как знание из ниоткуда. Материал у дела был: стартовый факт и
-// предмет в инвентаре. Игра их не показывала.
+// The game opens with a briefing: who you are, what happened, what is expected
+// of you. A live playtest stalled exactly on its absence — "we know nothing about
+// the case at the start", and everything that followed relying on the warehouse
+// and the magistrate's warrant read as knowledge from nowhere. The case had the
+// material: a start fact and an item in the inventory. The game was not showing
+// them.
 func TestStartOpensWithABriefing(t *testing.T) {
 	g := harbourGame(t)
 	var out strings.Builder
 	NewSession(g, strings.NewReader(""), &out).Start()
 
 	got := out.String()
-	// Авторский текст брифинга.
+	// Authored briefing text.
 	if !strings.Contains(got, g.Briefing) || strings.TrimSpace(g.Briefing) == "" {
-		t.Errorf("авторский брифинг не напечатан:\n%s", got)
+		t.Errorf("authored briefing not printed:\n%s", got)
 	}
-	// Что известно: стартовый факт называется своими словами.
+	// What is known: the start fact is named in its own words.
 	if !strings.Contains(got, "Халдена") {
-		t.Errorf("известное о деле не показано:\n%s", got)
+		t.Errorf("known case facts not shown:\n%s", got)
 	}
-	// Что при себе: без этого «предъявить предписание» неоткуда узнать.
+	// What is carried: without this "present the warrant" has no source.
 	if !strings.Contains(got, "Предписание магистрата") {
-		t.Errorf("инвентарь не показан:\n%s", got)
+		t.Errorf("inventory not shown:\n%s", got)
 	}
-	// И только потом место.
+	// And only then the scene.
 	if strings.Index(got, "== ") < strings.Index(got, "Халдена") {
-		t.Errorf("сцена напечатана раньше брифинга:\n%s", got)
+		t.Errorf("scene printed before the briefing:\n%s", got)
 	}
 }
 
-// Брифинг печатается ОДИН раз, на старте: повторять его каждый ход — шум, а
-// перечитать можно командами facts и items.
+// The briefing is printed ONCE, at start: repeating it every turn is noise, and
+// it can be re-read with the facts and items commands.
 func TestBriefingIsPrintedOnce(t *testing.T) {
 	g := harbourGame(t)
 	var out strings.Builder
@@ -102,6 +102,6 @@ func TestBriefingIsPrintedOnce(t *testing.T) {
 	s.Feed("look")
 
 	if got := strings.Count(out.String(), g.Briefing); got != 1 {
-		t.Errorf("брифинг напечатан %d раз, ждали один", got)
+		t.Errorf("briefing printed %d times, want 1", got)
 	}
 }

@@ -13,7 +13,7 @@ func decodeFile(t *testing.T, raw []byte) File {
 	t.Helper()
 	var f File
 	if err := json.Unmarshal(raw, &f); err != nil {
-		t.Fatalf("разбор эталонного дела: %v", err)
+		t.Fatalf("parsing reference case: %v", err)
 	}
 	return f
 }
@@ -31,49 +31,49 @@ func mutate(t *testing.T, edit func(*File)) error {
 
 func TestMinimalCaseIsValid(t *testing.T) {
 	if _, err := Load("testdata/minimal.json"); err != nil {
-		t.Fatalf("эталонное дело не проходит валидацию: %v", err)
+		t.Fatalf("reference case failed validation: %v", err)
 	}
 }
 
 func TestFactWithoutMandatoryHolderIsRejected(t *testing.T) {
 	err := mutate(t, func(f *File) { f.FactHolders[0].Mandatory = false })
 	if err == nil || !strings.Contains(err.Error(), "mandatory") {
-		t.Fatalf("факт без mandatory-держателя принят: %v", err)
+		t.Fatalf("fact without mandatory holder was accepted: %v", err)
 	}
 }
 
 func TestDanglingHolderReferenceIsRejected(t *testing.T) {
 	err := mutate(t, func(f *File) { f.FactHolders[0].HolderID = "e_nobody" })
 	if err == nil || !strings.Contains(err.Error(), "e_nobody") {
-		t.Fatalf("держатель-призрак принят: %v", err)
+		t.Fatalf("ghost holder was accepted: %v", err)
 	}
 }
 
 func TestAsymmetricAdjacencyIsRejected(t *testing.T) {
 	err := mutate(t, func(f *File) { f.Locations[1].Adjacent = nil })
-	if err == nil || !strings.Contains(err.Error(), "смежност") {
-		t.Fatalf("односторонний проход принят: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "adjacency") {
+		t.Fatalf("one-way passage was accepted: %v", err)
 	}
 }
 
 func TestMissingFlavourKeyIsRejected(t *testing.T) {
 	err := mutate(t, func(f *File) { delete(f.Flavour, "clock.suspicion.filled") })
 	if err == nil || !strings.Contains(err.Error(), "clock.suspicion.filled") {
-		t.Fatalf("отсутствующий ключ флейвора принят: %v", err)
+		t.Fatalf("missing flavour key was accepted: %v", err)
 	}
 }
 
 func TestTruthSlotWithoutTokenIsRejected(t *testing.T) {
 	err := mutate(t, func(f *File) { f.Truth.Why = "нет_такого_токена" })
 	if err == nil || !strings.Contains(err.Error(), "why") {
-		t.Fatalf("правильный ответ, недостижимый ни одним токеном, принят: %v", err)
+		t.Fatalf("correct answer unreachable by any token was accepted: %v", err)
 	}
 }
 
 func TestUnknownVerbInGateIsRejected(t *testing.T) {
 	err := mutate(t, func(f *File) { f.FactHolders[0].Gate.Verbs = []string{"hack"} })
 	if err == nil || !strings.Contains(err.Error(), "hack") {
-		t.Fatalf("несуществующий глагол в gate принят: %v", err)
+		t.Fatalf("non-existent verb in gate was accepted: %v", err)
 	}
 }
 
@@ -83,10 +83,10 @@ func TestValidatorReportsEveryViolationAtOnce(t *testing.T) {
 		f.FactHolders[0].HolderID = "e_nobody"
 	})
 	if err == nil {
-		t.Fatal("нарушения не обнаружены")
+		t.Fatal("violations not detected")
 	}
 	if !strings.Contains(err.Error(), "mandatory") || !strings.Contains(err.Error(), "e_nobody") {
-		t.Errorf("сообщено не всё: %v", err)
+		t.Errorf("not all violations reported: %v", err)
 	}
 }
 
@@ -95,7 +95,7 @@ func TestDanglingRequirementReferenceIsRejected(t *testing.T) {
 		f.FactHolders[0].Gate.Requires = store.RequireAll("f_nonexistent")
 	})
 	if err == nil || !strings.Contains(err.Error(), "f_nonexistent") {
-		t.Fatalf("висячая ссылка в предпосылках принята: %v", err)
+		t.Fatalf("dangling reference in prerequisites was accepted: %v", err)
 	}
 }
 
@@ -103,13 +103,13 @@ func TestRequirementThresholdOutOfRangeIsRejected(t *testing.T) {
 	err := mutate(t, func(f *File) {
 		f.FactHolders[0].Gate.Requires = store.RequireN(5, "f_ligature")
 	})
-	if err == nil || !strings.Contains(err.Error(), "порог") {
-		t.Fatalf("порог больше числа предпосылок принят: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "threshold") {
+		t.Fatalf("threshold exceeding prerequisite count was accepted: %v", err)
 	}
 }
 
-// Проп инертен: держать факт он не может. Проверка по типу невозможна, пока
-// пропы и сущности — разные таблицы, поэтому её делает загрузчик.
+// A prop is inert: it cannot hold a fact. Type-based checking is impossible
+// while props and entities are separate tables, so the loader does it.
 func TestPropCannotHoldAFact(t *testing.T) {
 	err := mutate(t, func(f *File) {
 		f.Props = append(f.Props, store.SceneProp{
@@ -117,13 +117,13 @@ func TestPropCannotHoldAFact(t *testing.T) {
 		})
 		f.FactHolders[0].HolderID = "p_crates"
 	})
-	if err == nil || !strings.Contains(err.Error(), "инертны") {
-		t.Fatalf("проп принят как держатель факта: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "inert") {
+		t.Fatalf("prop accepted as a fact holder: %v", err)
 	}
 }
 
-// Тег вне словаря модификаторов декоративен, а декоративных тегов быть не
-// должно: проп обязан что-то менять в броске.
+// A tag outside the modifier vocabulary is decorative, and decorative tags
+// must not exist: a prop must change something in a roll.
 func TestPropTagOutsideVocabularyIsRejected(t *testing.T) {
 	err := mutate(t, func(f *File) {
 		f.Props = append(f.Props, store.SceneProp{
@@ -131,7 +131,7 @@ func TestPropTagOutsideVocabularyIsRejected(t *testing.T) {
 		})
 	})
 	if err == nil || !strings.Contains(err.Error(), "уютный") {
-		t.Fatalf("декоративный тег принят: %v", err)
+		t.Fatalf("decorative tag was accepted: %v", err)
 	}
 }
 
@@ -142,11 +142,11 @@ func TestPropInUnknownNodeIsRejected(t *testing.T) {
 		})
 	})
 	if err == nil || !strings.Contains(err.Error(), "n_nowhere") {
-		t.Fatalf("проп в несуществующем узле принят: %v", err)
+		t.Fatalf("prop in non-existent node was accepted: %v", err)
 	}
 }
 
-// Проп без прозы печатается как «[prop.p_rug]» и тем самым сам себя выдаёт.
+// A prop without prose prints as "[prop.p_rug]" and thus exposes itself.
 func TestPropWithoutTextIsRejected(t *testing.T) {
 	err := mutate(t, func(f *File) {
 		f.Props = append(f.Props, store.SceneProp{
@@ -154,36 +154,36 @@ func TestPropWithoutTextIsRejected(t *testing.T) {
 		})
 	})
 	if err == nil || !strings.Contains(err.Error(), "p_rug") {
-		t.Fatalf("проп без текста принят: %v", err)
+		t.Fatalf("prop without text was accepted: %v", err)
 	}
 }
 
-// Без клаузы верное обвинение печатает пустоту: игрок доходит до конца и не
-// получает развязки. Это дыра в DoD, а не косметика.
+// Without a clause a correct accusation prints nothing: the player reaches the
+// end and gets no resolution. This is a hole in the DoD, not cosmetics.
 func TestFactBehindTruthTokenNeedsASummationClause(t *testing.T) {
 	err := mutate(t, func(f *File) { f.Facts[0].SummationClause = "" })
-	if err == nil || !strings.Contains(err.Error(), "клауз") {
-		t.Fatalf("факт правильного ответа без клаузы принят: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "clause") {
+		t.Fatalf("truth-answer fact without clause was accepted: %v", err)
 	}
 }
 
 func TestCaseWithoutAftermathIsRejected(t *testing.T) {
 	err := mutate(t, func(f *File) { f.Aftermath = "" })
 	if err == nil || !strings.Contains(err.Error(), "aftermath") {
-		t.Fatalf("дело без последствий принято: %v", err)
+		t.Fatalf("case without aftermath was accepted: %v", err)
 	}
 }
 
 func TestCaseWithoutColdCaseTextIsRejected(t *testing.T) {
 	err := mutate(t, func(f *File) { f.ColdCase = "" })
 	if err == nil || !strings.Contains(err.Error(), "cold_case") {
-		t.Fatalf("дело без текста висяка принято: %v", err)
+		t.Fatalf("case without cold-case text was accepted: %v", err)
 	}
 }
 
-// Гарантия нужна ровно одна. Второй держатель того же факта — это
-// подтверждение, а подтверждение обязано стоить броска: иначе корроборация
-// собирается сама собой и кубик не участвует в расследовании вовсе.
+// Exactly one guarantee is needed. A second holder of the same fact is a
+// confirmation, and confirmations must cost a roll: otherwise corroboration
+// assembles itself and the die plays no part in the investigation at all.
 func TestSecondMandatoryHolderOfTheSameFactIsRejected(t *testing.T) {
 	err := mutate(t, func(f *File) {
 		second := f.FactHolders[0]
@@ -191,48 +191,47 @@ func TestSecondMandatoryHolderOfTheSameFactIsRejected(t *testing.T) {
 		second.Gate.Verbs = []string{"question"}
 		f.FactHolders = append(f.FactHolders, second)
 	})
-	if err == nil || !strings.Contains(err.Error(), "подтверждение") {
-		t.Fatalf("второй mandatory-держатель принят: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "confirmation") {
+		t.Fatalf("second mandatory holder was accepted: %v", err)
 	}
 }
 
-// Последнее звено цепочки флейвора — общий ключ на глагол. Без него проба по
-// цели, у которой фактов не осталось, печатает «[examine.e_bern]» — и игрок
-// видит служебную строку вместо ответа мира.
+// The last link in the flavour chain is the shared verb key. Without it a
+// probe against a target with no facts left prints "[examine.e_bern]" — the
+// player sees a raw key instead of a world response.
 func TestVerbWithoutGenericFlavourIsRejected(t *testing.T) {
 	err := mutate(t, func(f *File) { delete(f.Flavour, "examine") })
 	if err == nil || !strings.Contains(err.Error(), "examine") {
-		t.Fatalf("глагол без общего текста принят: %v", err)
+		t.Fatalf("verb without shared text was accepted: %v", err)
 	}
 }
 
-// Факт, стоящий за токеном правильного ответа, по определению объясняет, что
-// произошло, — значит concept. Разметка ни на что не влияет в M1a, но станет
-// входом валидатора генератора в M1b, и неверной она туда попасть не должна.
+// A fact behind a truth-answer token by definition explains what happened —
+// so it must be concept. The marking has no effect in M1a, but will be an
+// input to the M1b generator validator, and must not arrive there incorrectly.
 func TestTruthFactMarkedAsTransitionIsRejected(t *testing.T) {
 	err := mutate(t, func(f *File) { f.Facts[0].Kind = store.FactTransition })
 	if err == nil || !strings.Contains(err.Error(), "concept") {
-		t.Fatalf("факт правильного ответа с разметкой transition принят: %v", err)
+		t.Fatalf("truth-answer fact marked as transition was accepted: %v", err)
 	}
 }
 
-// Предмет, на который ссылается гейт, обязан быть добываемым. Иначе дело
-// выглядит проходимым, а факт закрыт навсегда — и видно это будет на сороковой
-// минуте прогона, а не на загрузке.
+// An item referenced by a gate must be obtainable. Otherwise the case looks
+// completable, but the fact is locked forever — visible 40 minutes in, not at load.
 func TestGateOnUnobtainableItemIsRejected(t *testing.T) {
 	err := mutate(t, func(f *File) {
 		f.Items = append(f.Items, store.Item{ID: "i_writ", Kind: "credential", Name: "Предписание"})
 		f.FactHolders[0].Gate.RequiresItems = []store.ItemID{"i_writ"}
 	})
 	if err == nil {
-		t.Fatal("гейт на недобываемый предмет прошёл валидацию")
+		t.Fatal("gate on unobtainable item passed validation")
 	}
 	if !strings.Contains(err.Error(), "i_writ") {
-		t.Errorf("сообщение не называет предмет: %v", err)
+		t.Errorf("message does not name the item: %v", err)
 	}
 }
 
-// Предмет в стартовом инвентаре добываем по определению.
+// An item in the starting inventory is obtainable by definition.
 func TestGateOnStartingItemIsAccepted(t *testing.T) {
 	err := mutate(t, func(f *File) {
 		f.Items = append(f.Items, store.Item{ID: "i_writ", Kind: "credential", Name: "Предписание"})
@@ -240,11 +239,11 @@ func TestGateOnStartingItemIsAccepted(t *testing.T) {
 		f.FactHolders[0].Gate.RequiresItems = []store.ItemID{"i_writ"}
 	})
 	if err != nil {
-		t.Errorf("гейт на стартовый предмет отвергнут: %v", err)
+		t.Errorf("gate on starting item was rejected: %v", err)
 	}
 }
 
-// Выдаваемый фактом — тоже добываем: путь до предмета есть, он просто длиннее.
+// An item granted by a fact is also obtainable: there is a path to it, just longer.
 func TestGateOnItemGrantedByFactIsAccepted(t *testing.T) {
 	err := mutate(t, func(f *File) {
 		f.Items = append(f.Items, store.Item{ID: "i_knife", Kind: "evidence", Name: "Нож"})
@@ -252,104 +251,104 @@ func TestGateOnItemGrantedByFactIsAccepted(t *testing.T) {
 		f.FactHolders[0].Gate.RequiresItems = []store.ItemID{"i_knife"}
 	})
 	if err != nil {
-		t.Errorf("гейт на предмет, выдаваемый фактом, отвергнут: %v", err)
+		t.Errorf("gate on item granted by fact was rejected: %v", err)
 	}
 }
 
-// Гейт на предмет, которого в деле нет вовсе, — опечатка автора.
+// A gate on an item that is not in the case at all is an author typo.
 func TestGateOnUnknownItemIsRejected(t *testing.T) {
 	err := mutate(t, func(f *File) {
 		f.FactHolders[0].Gate.RequiresItems = []store.ItemID{"i_нет_такого"}
 	})
 	if err == nil || !strings.Contains(err.Error(), "i_нет_такого") {
-		t.Errorf("гейт на несуществующий предмет прошёл: %v", err)
+		t.Errorf("gate on non-existent item passed: %v", err)
 	}
 }
 
-// Факт, выдающий предмет, которого нет в items, — та же опечатка с другой
-// стороны: узнав факт, парти получила бы пустоту.
+// A fact granting an item that is not in items is the same typo from the other
+// side: learning the fact would grant the party nothing.
 func TestFactGrantingUnknownItemIsRejected(t *testing.T) {
 	err := mutate(t, func(f *File) { f.Facts[0].GrantsItem = "i_нет_такого" })
 	if err == nil || !strings.Contains(err.Error(), "i_нет_такого") {
-		t.Errorf("выдача несуществующего предмета прошла: %v", err)
+		t.Errorf("granting non-existent item passed: %v", err)
 	}
 }
 
-// Тег у пропа теперь опечатка: инструментальность переехала в kind, и
-// сообщение обязано сказать это автору, а не просто отвергнуть дело.
+// A prop tag is now a typo: instrumentality moved to kind, and the message
+// must tell the author that, not just reject the case.
 func TestPropToolTagIsRejectedWithAPointer(t *testing.T) {
 	err := mutate(t, func(f *File) { f.Props[0].Tags = []string{"tool"} })
 	if err == nil {
-		t.Fatal("тег вне словаря прошёл")
+		t.Fatal("tag outside vocabulary passed")
 	}
 	if !strings.Contains(err.Error(), "kind") {
-		t.Errorf("сообщение не говорит, куда переехала инструментальность: %v", err)
+		t.Errorf("message does not say where instrumentality moved: %v", err)
 	}
 }
 
-// Вид предмета — закрытый словарь: опечатка делает предмет молча бесполезным.
+// Item kind is a closed vocabulary: a typo silently makes the item useless.
 func TestUnknownItemKindIsRejected(t *testing.T) {
 	err := mutate(t, func(f *File) {
 		f.Items = append(f.Items, store.Item{ID: "i_x", Kind: "credentials", Name: "Бумага"})
 	})
 	if err == nil || !strings.Contains(err.Error(), "credentials") {
-		t.Errorf("вид вне словаря прошёл: %v", err)
+		t.Errorf("kind outside vocabulary passed: %v", err)
 	}
 }
 
-// Подсказка на факт, известный парти с самого начала, не сработает НИКОГДА:
-// Hint пропускает известное. Валидатор такое пропускал, и в эталонном деле
-// ровно это и лежало — два теста сбились на «чутьё молчит», прежде чем
-// выяснилось, что молчать оно обязано.
+// A hint pointing to a fact the party already knows at the start will NEVER
+// fire: Hint skips known facts. The validator used to miss this, and the
+// reference case had exactly that — two tests failed on "hunch is silent"
+// before it turned out that silence was correct.
 func TestHintAtStartFactIsRejected(t *testing.T) {
 	err := mutate(t, func(f *File) {
 		f.Hints = map[store.FactID]string{"f_ligature": "Посмотрите на шею."}
 	})
 	if err == nil || !strings.Contains(err.Error(), "f_ligature") {
-		t.Errorf("бесполезная подсказка принята: %v", err)
+		t.Errorf("useless hint was accepted: %v", err)
 	}
 }
 
-// Дело, где есть что добывать, обязано уметь помочь застрявшему: иначе игрок
-// первой сессии закрывает консоль молча.
+// A case with something to discover must be able to help a stuck player:
+// otherwise a first-session player quietly closes the console.
 func TestCaseWithObtainableFactsNeedsAHint(t *testing.T) {
 	err := mutate(t, func(f *File) {
 		f.Facts = append(f.Facts, store.Fact{ID: "f_second", Key: "второй"})
 		f.Hints = nil
 	})
-	if err == nil || !strings.Contains(err.Error(), "подсказ") {
-		t.Errorf("дело без подсказок принято: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "hint") {
+		t.Errorf("case without hints was accepted: %v", err)
 	}
 }
 
-// А дело, все факты которого выданы на старте, подсказки требовать не может:
-// указывать не на что. Так устроены минимальные дела для тестов.
+// But a case where all facts are given at start cannot require hints:
+// there is nothing to point to. This is how minimal test cases are structured.
 func TestCaseWithNothingToFindNeedsNoHint(t *testing.T) {
 	if err := mutate(t, func(f *File) { f.Hints = nil }); err != nil {
-		t.Errorf("дело без добываемых фактов отбито за отсутствие подсказок: %v", err)
+		t.Errorf("case with no obtainable facts rejected for missing hints: %v", err)
 	}
 }
 
-// Подсказка не имеет права называть человека, который этого факта НЕ ДЕРЖИТ.
-// Живой прогон получил «Ивар не отходит от стойки, спросите его про деньги»,
-// хотя f_ivar_debt держит Сигрид: подсказка отправляла мимо цели, и это
-// пережило и авторскую редактуру, и мою.
+// A hint must not name a person who does NOT hold that fact.
+// A live run got "Ivar never leaves the bar, ask him about the money", even
+// though f_ivar_debt is held by Sigrid: the hint sent the player to the wrong
+// target, and that survived both the author's review and my own.
 func TestHintNamingANonHolderIsRejected(t *testing.T) {
 	raw, err := os.ReadFile("../cases/harbour/case.json")
 	if err != nil {
 		t.Fatal(err)
 	}
 	f := decodeFile(t, raw)
-	// Ивар — кузнец из дела, но f_ivar_debt держит вдова, а не он.
+	// Ivar is the blacksmith in the case, but f_ivar_debt is held by the widow, not him.
 	f.Hints["f_ivar_debt"] = "Ивар не отходит от стойки. Спросите его про деньги."
 
 	err = validateFile(f)
 	if err == nil || !strings.Contains(err.Error(), "f_ivar_debt") {
-		t.Errorf("подсказка мимо держателя принята: %v", err)
+		t.Errorf("hint pointing to wrong holder was accepted: %v", err)
 	}
 }
 
-// Назвать держателя — законно: подсказка указывает именно на него.
+// Naming the actual holder is valid: the hint points directly to them.
 func TestHintNamingItsOwnHolderIsAccepted(t *testing.T) {
 	raw, err := os.ReadFile("../cases/harbour/case.json")
 	if err != nil {
@@ -359,11 +358,11 @@ func TestHintNamingItsOwnHolderIsAccepted(t *testing.T) {
 	f.Hints["f_ivar_debt"] = "С Сигрид вы так и не поговорили."
 
 	if err := validateFile(f); err != nil {
-		t.Errorf("подсказка на своего держателя отбита: %v", err)
+		t.Errorf("hint naming the correct holder was rejected: %v", err)
 	}
 }
 
-// Оба рукописных дела обязаны проходить эту проверку как есть.
+// Both hand-authored cases must pass this check as-is.
 func TestHandwrittenCasesNameNoWrongHolders(t *testing.T) {
 	for _, path := range []string{"../cases/harbour/case.json", "../cases/forte_merlo/case.json"} {
 		if _, err := Load(path); err != nil {
@@ -372,13 +371,13 @@ func TestHandwrittenCasesNameNoWrongHolders(t *testing.T) {
 	}
 }
 
-// Опечатка в start_places — это место, которого нет: валидатор обязан сказать
-// об этом при загрузке, а не оставить игрока без выхода.
+// A typo in start_places — a place that doesn't exist — must be caught at
+// load time, not leave the player with no exit.
 func TestValidateRejectsUnknownStartPlace(t *testing.T) {
 	err := mutate(t, func(f *File) {
 		f.StartPlaces = []store.NodeID{"n_нет"}
 	})
 	if err == nil {
-		t.Error("несуществующее стартовое место принято")
+		t.Error("non-existent start place was accepted")
 	}
 }

@@ -319,12 +319,12 @@ func checkReplay(replay, script string, nl, chat bool) error {
 		return nil
 	}
 	if script != "" {
-		return errors.New("-replay и -script вместе не работают: журнал сам " +
-			"и есть ввод, а второй источник ходов сделал бы прогон не тем, что записан")
+		return errors.New("-replay and -script cannot be used together: the journal itself " +
+			"is the input, and a second source of turns would make the run differ from what was recorded")
 	}
 	if nl || chat {
-		return errors.New("-replay не работает с -nl и -chat: правда реплея — " +
-			"записанный интент, а второй прогон через модель дал бы другой")
+		return errors.New("-replay does not work with -nl and -chat: the truth of a replay is " +
+			"the recorded intent, and a second pass through the model would produce a different one")
 	}
 	return nil
 }
@@ -349,8 +349,8 @@ func replaySession(session *cli.Session, path string) error {
 // узнал бы об этом.
 func checkModes(nl, chat bool) error {
 	if nl && chat {
-		return errors.New("-nl и -chat вместе не работают: это два разных разбора " +
-			"одной фразы. -chat отвечает игроку тем же вызовом, которым разбирает")
+		return errors.New("-nl and -chat cannot be used together: they are two different parsers " +
+			"for the same phrase. -chat replies to the player in the same call that parses")
 	}
 	return nil
 }
@@ -622,6 +622,6 @@ func resolveProvider(name, model string) (llm.Target, error) {
 		}
 		return llm.Target{Provider: llm.NewAnthropic(), Model: model}, nil
 	default:
-		return llm.Target{}, fmt.Errorf("неизвестный поставщик %q: ожидается openrouter или anthropic", name)
+		return llm.Target{}, fmt.Errorf("unknown provider %q: expected openrouter or anthropic", name)
 	}
 }

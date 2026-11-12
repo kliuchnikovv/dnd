@@ -19,7 +19,7 @@ func transcript(t *testing.T, seed int64, script string) string {
 	t.Helper()
 	cfg, err := cases.Load("../cases/testdata/minimal.json")
 	if err != nil {
-		t.Fatalf("загрузка дела: %v", err)
+		t.Fatalf("load case: %v", err)
 	}
 	cfg.Rules = threshold.New()
 	cfg.Dice = dice.NewSource(seed).Stream("resolve")
@@ -28,7 +28,7 @@ func transcript(t *testing.T, seed int64, script string) string {
 	in := strings.NewReader(script)
 	var out bytes.Buffer
 	if err := NewSession(g, in, &out).Run(); err != nil {
-		t.Fatalf("прогон: %v", err)
+		t.Fatalf("run: %v", err)
 	}
 	return out.String()
 }
@@ -38,10 +38,10 @@ func TestScriptModeRunsEveryLine(t *testing.T) {
 	in := strings.NewReader("look\nfacts\nstate\nquit\n")
 	var out bytes.Buffer
 	if err := NewSession(g, in, &out).Run(); err != nil {
-		t.Fatalf("прогон: %v", err)
+		t.Fatalf("run: %v", err)
 	}
 	if out.Len() == 0 {
-		t.Fatal("прогон не дал вывода")
+		t.Fatal("run produced no output")
 	}
 }
 
@@ -50,57 +50,58 @@ func TestUnknownCommandDoesNotStopTheRun(t *testing.T) {
 	in := strings.NewReader("interrogate ivar\nfacts\nquit\n")
 	var out bytes.Buffer
 	if err := NewSession(g, in, &out).Run(); err != nil {
-		t.Fatalf("неизвестная команда уронила прогон: %v", err)
+		t.Fatalf("unknown command crashed the run: %v", err)
 	}
 	if !strings.Contains(out.String(), "нельзя") {
-		t.Errorf("нет сообщения об отказе: %q", out.String())
+		t.Errorf("no refusal message: %q", out.String())
 	}
 }
 
-// TestScriptedAccuseConsumesItsSlotLines регрессионный тест на общий сканер:
-// Session.accuse() раньше заводил свой bufio.Scanner поверх того же s.In, что
-// уже читал Run(), и это заставляло accuse() терять все четыре строки со
-// значениями слотов (первый Scan() в Run() вычерпывал остаток скрипта в свой
-// внутренний буфер). Скрипт ниже гонит `accuse` через реальный REPL-цикл и
-// проверяет, что все четыре ответа дошли и обвинение подтвердилось.
+// TestScriptedAccuseConsumesItsSlotLines is a regression test for the shared
+// scanner: Session.accuse() used to create its own bufio.Scanner on top of the
+// same s.In that Run() was already reading, which caused accuse() to lose all
+// four slot-value lines (the first Scan() in Run() drained the rest of the
+// script into its internal buffer). The script below drives `accuse` through
+// the real REPL loop and verifies that all four answers arrived and the
+// accusation was confirmed.
 func TestScriptedAccuseConsumesItsSlotLines(t *testing.T) {
 	g := renderGame(t)
 	in := strings.NewReader("accuse\ntoke\ncord\nnight\naudit\nquit\n")
 	var out bytes.Buffer
 	if err := NewSession(g, in, &out).Run(); err != nil {
-		t.Fatalf("прогон: %v", err)
+		t.Fatalf("run: %v", err)
 	}
 	got := out.String()
 	if !strings.Contains(got, "Обвинение верно.") {
-		t.Errorf("верное обвинение не распознано: %q", got)
+		t.Errorf("correct accusation not recognised: %q", got)
 	}
 	for _, slot := range []string{"who:", "how:", "when:", "why:"} {
 		if !strings.Contains(got, slot) {
-			t.Errorf("слот %q не был запрошен: %q", slot, got)
+			t.Errorf("slot %q was not requested: %q", slot, got)
 		}
 	}
 }
 
 func TestSameSeedSameTranscript(t *testing.T) {
-	// Пара (seed, скрипт) полностью задаёт вывод — это и есть харнесс.
+	// A (seed, script) pair fully determines the output — that is the harness.
 	script := "look\nexamine body\nfacts\nquit\n"
 	first := transcript(t, 7, script)
 	second := transcript(t, 7, script)
 	if first != second {
-		t.Error("один seed дал разные транскрипты")
+		t.Error("same seed produced different transcripts")
 	}
 	if other := transcript(t, 8, script); other == first {
-		t.Log("разные seed дали одинаковый транскрипт — допустимо на коротком скрипте")
+		t.Log("different seeds produced the same transcript — acceptable for a short script")
 	}
 }
 
 func TestPartialMoveStillArrives(t *testing.T) {
-	// Таксономия move: ЧАСТИЧНО — «попал + ухудшение позиции». Игрок обязан
-	// оказаться в новом узле, иначе цена прихода берётся без прихода.
+	// Move taxonomy: PARTIAL — "hit + worsened position". The player must end up
+	// in the new node; otherwise the cost of arrival is taken without arrival.
 	//
-	// Проверяется правило презентации, а не бросок: сам move_zone в M1a не
-	// бросается вовсе, но flee и всё, что придёт с боем в M1b, пойдут этим же
-	// путём.
+	// What is tested here is the presentation rule, not the roll: move_zone in
+	// M1a does not roll at all, but flee and everything that arrives with a fight
+	// in M1b will follow the same path.
 	g := renderGame(t)
 	start := g.Node
 	var out bytes.Buffer
@@ -109,7 +110,7 @@ func TestPartialMoveStillArrives(t *testing.T) {
 	s.afterAction(core.Intent{Verb: "move_zone", Args: core.Args{Node: "n_forge"}}, partial)
 
 	if g.Node == start {
-		t.Errorf("на ЧАСТИЧНО игрок остался в %s — цена взята без прихода", start)
+		t.Errorf("on PARTIAL player stayed at %s — cost taken without arrival", start)
 	}
 }
 
@@ -122,22 +123,22 @@ func TestFailedMoveDoesNotArrive(t *testing.T) {
 	s.afterAction(core.Intent{Verb: "move_zone", Args: core.Args{Node: "n_forge"}}, fail)
 
 	if g.Node != start {
-		t.Errorf("на ПРОВАЛЕ игрок всё равно дошёл до %s", g.Node)
+		t.Errorf("on FAILURE player still reached %s", g.Node)
 	}
 }
 
-// --- переводчик свободного текста ---
+// --- free-text interpreter ---
 
 type fakeInterp struct {
 	intent *core.Intent
 	probe  string
-	// probeClass — форма, предложенная парсером. Недоверенная: ядро её
-	// проверяет само.
+	// probeClass — the verb class suggested by the parser. Untrusted: the core
+	// validates it independently.
 	probeClass core.VerbClass
 	clarify    string
 	err        error
 	seen       []string
-	// with, pending — контекст разговора, доехавший до разбора.
+	// with, pending — the conversation context that reached the parse.
 	with    []store.EntityID
 	pending []string
 }
@@ -159,16 +160,16 @@ func runWith(t *testing.T, interp Interpreter, script string) (string, *core.Gam
 		s.WithInterpreter(interp)
 	}
 	if err := s.Run(); err != nil {
-		t.Fatalf("прогон: %v", err)
+		t.Fatalf("run: %v", err)
 	}
 	return out.String(), g
 }
 
-// Без переводчика поведение прежнее: структурированный ввод и отказ.
+// Without an interpreter the behaviour is unchanged: structured input and refusal.
 func TestUnparsedInputStillRefusedWithoutInterpreter(t *testing.T) {
 	out, _ := runWith(t, nil, "поболтать с кузнецом о погоде\nquit\n")
 	if !strings.Contains(out, "нельзя") {
-		t.Errorf("нет отказа: %q", out)
+		t.Errorf("no refusal: %q", out)
 	}
 }
 
@@ -176,20 +177,20 @@ func TestInterpreterTurnsFreeTextIntoAction(t *testing.T) {
 	fi := &fakeInterp{intent: &core.Intent{Verb: "look"}}
 	out, _ := runWith(t, fi, "оглядываюсь по сторонам\nquit\n")
 	if strings.Contains(out, "нельзя") {
-		t.Errorf("переводчик не подхватил ввод: %q", out)
+		t.Errorf("interpreter did not pick up the input: %q", out)
 	}
 	if len(fi.seen) != 1 || fi.seen[0] != "оглядываюсь по сторонам" {
-		t.Errorf("переводчик получил %v", fi.seen)
+		t.Errorf("interpreter received %v", fi.seen)
 	}
 }
 
-// Структурированный ввод обязан идти напрямую: он детерминирован, и на нём
-// держится воспроизводимость. Переводчик к нему не привлекается.
+// Structured input must go directly: it is deterministic, and reproducibility
+// depends on that. The interpreter is not involved.
 func TestStructuredInputBypassesInterpreter(t *testing.T) {
 	fi := &fakeInterp{intent: &core.Intent{Verb: "look"}}
 	runWith(t, fi, "look\nfacts\nstate\nquit\n")
 	if len(fi.seen) != 0 {
-		t.Errorf("переводчик вызван на структурированном вводе: %v", fi.seen)
+		t.Errorf("interpreter called on structured input: %v", fi.seen)
 	}
 }
 
@@ -197,43 +198,43 @@ func TestInterpreterClarificationIsShown(t *testing.T) {
 	fi := &fakeInterp{clarify: "К кузнецу или к стражнику?"}
 	out, _ := runWith(t, fi, "спрошу его\nquit\n")
 	if !strings.Contains(out, "К кузнецу или к стражнику?") {
-		t.Errorf("вопрос не показан: %q", out)
+		t.Errorf("question not shown: %q", out)
 	}
 }
 
-// Сбой канала не должен выглядеть как отказ мира.
+// A channel failure must not look like a world refusal.
 func TestInterpreterFailureIsDistinguishedFromRefusal(t *testing.T) {
-	fi := &fakeInterp{err: errors.New("потолок расхода")}
+	fi := &fakeInterp{err: errors.New("spend limit")}
 	out, _ := runWith(t, fi, "что-нибудь непонятное\nquit\n")
 	if !strings.Contains(out, "переводчик недоступен") {
-		t.Errorf("сбой канала подан как отказ мира: %q", out)
+		t.Errorf("channel failure presented as world refusal: %q", out)
 	}
-	if !strings.Contains(out, "потолок расхода") {
-		t.Errorf("причина сбоя скрыта: %q", out)
+	if !strings.Contains(out, "spend limit") {
+		t.Errorf("failure reason hidden: %q", out)
 	}
 }
 
-// Перемещение через переводчик обязано работать так же, как через команду.
+// A move through the interpreter must work the same as through the command.
 func TestInterpretedMoveChangesNode(t *testing.T) {
 	fi := &fakeInterp{intent: &core.Intent{Verb: "move_zone",
 		Args: core.Args{Node: "n_forge"}}}
 	g := renderGame(t)
-	// Гейт перемещения — знание, а не смежность (core/places.go): кузница в
-	// minimal.json смежна пристани, но не объявлена автором, поэтому делаем
-	// её известной напрямую через стор, минуя домен, — сам факт узнавания
-	// здесь не то, что проверяет тест.
+	// The movement gate is knowledge, not adjacency (core/places.go): the forge
+	// in minimal.json is adjacent to the quay but not declared by the author,
+	// so we make it known directly through the store, bypassing the domain —
+	// the act of learning is not what this test verifies.
 	g.DB.KnowPlace("party", g.CaseID, "n_forge")
 	var out bytes.Buffer
 	s := NewSession(g, strings.NewReader("пойду в кузницу\nquit\n"), &out).WithInterpreter(fi)
 	if err := s.Run(); err != nil {
-		t.Fatalf("прогон: %v", err)
+		t.Fatalf("run: %v", err)
 	}
 	if g.Node != "n_forge" {
-		t.Errorf("узел %q — переводчик и команда ведут себя по-разному", g.Node)
+		t.Errorf("node %q — interpreter and command behave differently", g.Node)
 	}
 }
 
-// --- голос NPC ---
+// --- NPC voice ---
 
 type fakeVoicer struct {
 	line  string
@@ -255,35 +256,35 @@ func TestVoicerLinePrintedAfterTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "— Мокро сегодня.") {
-		t.Errorf("реплика не напечатана: %q", out.String())
+		t.Errorf("line not printed: %q", out.String())
 	}
 }
 
-// Отказ ход не тратит, значит и модель звать незачем.
+// A refusal costs no turn, so there is no reason to call the model.
 func TestVoicerNotCalledOnRefusal(t *testing.T) {
-	fv := &fakeVoicer{line: "не должно прозвучать"}
+	fv := &fakeVoicer{line: "should not be spoken"}
 	g := renderGame(t)
 	var out bytes.Buffer
 	NewSession(g, strings.NewReader("talk_to призрак\nquit\n"), &out).WithVoicer(fv).Run()
 	if fv.calls != 0 {
-		t.Errorf("голос вызван на отказе (%d раз)", fv.calls)
+		t.Errorf("voice called on refusal (%d times)", fv.calls)
 	}
 }
 
-// Озвучка необязательна: её сбой не должен прерывать ход, который уже прошёл.
+// Voicing is optional: its failure must not interrupt a turn that has already passed.
 func TestVoicerFailureDoesNotBreakTurn(t *testing.T) {
-	fv := &fakeVoicer{err: errors.New("потолок расхода")}
+	fv := &fakeVoicer{err: errors.New("spend limit")}
 	g := renderGame(t)
 	var out bytes.Buffer
 	s := NewSession(g, strings.NewReader("talk_to toke\nfacts\nquit\n"), &out).WithVoicer(fv)
 	if err := s.Run(); err != nil {
-		t.Fatalf("сбой озвучки уронил прогон: %v", err)
+		t.Fatalf("voice failure crashed the run: %v", err)
 	}
 	if !strings.Contains(out.String(), "персонаж промолчал") {
-		t.Errorf("сбой не показан: %q", out.String())
+		t.Errorf("failure not shown: %q", out.String())
 	}
 	if !strings.Contains(out.String(), "0.500") {
-		t.Errorf("ход после сбоя озвучки не продолжился: %q", out.String())
+		t.Errorf("turn after voice failure did not continue: %q", out.String())
 	}
 }
 
@@ -294,12 +295,12 @@ func TestWithoutVoicerNothingChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	if strings.Contains(out.String(), "—") {
-		t.Errorf("без озвучки появилась прямая речь: %q", out.String())
+		t.Errorf("direct speech appeared without a voicer: %q", out.String())
 	}
 }
 
-// Перевод и озвучка одной строки ввода — один ход: иначе потолок вызовов на
-// ход считается по разным ведрам и не ограничивает ничего.
+// Interpreting and voicing a single line of input is one turn: otherwise the
+// per-turn call limit is counted across different buckets and limits nothing.
 func TestInterpretAndVoiceShareOneTurn(t *testing.T) {
 	var seen []string
 	fi := &fakeInterp{intent: &core.Intent{Verb: "talk_to",
@@ -313,13 +314,13 @@ func TestInterpretAndVoiceShareOneTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(seen) != 2 {
-		t.Fatalf("озвучек %d, ожидалось 2", len(seen))
+		t.Fatalf("voice calls: %d, expected 2", len(seen))
 	}
 	if seen[0] == seen[1] {
-		t.Errorf("две строки ввода получили один номер хода: %v", seen)
+		t.Errorf("two input lines got the same turn number: %v", seen)
 	}
 	if seen[0] == "" {
-		t.Error("номер хода не проставлен — потолок на ход не применится")
+		t.Error("turn number not set — per-turn limit will not apply")
 	}
 }
 
@@ -333,8 +334,8 @@ func (v *turnRecordingVoicer) Voice(ctx context.Context, _ core.Intent, _ core.T
 	return v.line, nil
 }
 
-// Реплика в воздух — не реплика: персонаж должен понимать, что обращаются к
-// нему, иначе он не ответит.
+// A remark into the air is not a remark: the character must understand they are
+// being addressed, otherwise they will not reply.
 func TestSpeechGetsAddresseeByName(t *testing.T) {
 	g := renderGame(t)
 	var out bytes.Buffer
@@ -344,21 +345,22 @@ func TestSpeechGetsAddresseeByName(t *testing.T) {
 		t.Fatal(err)
 	}
 	if fv.last.Args.Target != "e_toke" {
-		t.Errorf("собеседник %q, ожидался e_toke", fv.last.Args.Target)
+		t.Errorf("addressee %q, expected e_toke", fv.last.Args.Target)
 	}
 	if fv.last.Args.Text != "Токе, что слышно?" {
-		t.Errorf("сказанное %q", fv.last.Args.Text)
+		t.Errorf("said %q", fv.last.Args.Text)
 	}
 }
 
-// Если в сцене один человек, обращение к нему очевидно и спрашивать нечего.
+// If there is one person in the scene, addressing them is obvious and there is
+// nothing to ask.
 func TestSpeechFallsBackToSoleNPC(t *testing.T) {
 	g := renderGame(t)
 	var out bytes.Buffer
 	fv := &intentRecordingVoicer{}
 	NewSession(g, strings.NewReader("«Что нового?»\nquit\n"), &out).WithVoicer(fv).Run()
 	if fv.last.Args.Target != "e_toke" {
-		t.Errorf("собеседник %q — в сцене один NPC, он и адресат", fv.last.Args.Target)
+		t.Errorf("addressee %q — there is one NPC in the scene, they are the recipient", fv.last.Args.Target)
 	}
 }
 
@@ -369,23 +371,23 @@ func (v *intentRecordingVoicer) Voice(_ context.Context, in core.Intent, _ core.
 	return "Ничего нового.", nil
 }
 
-// Ровно тот случай: в сцене двое, имени в реплике нет — раньше персонаж молчал
-// и игрок не понимал, сработало ли что-нибудь.
+// Exactly this case: two people in the scene, no name in the line — before,
+// the character was silent and the player did not know if anything had happened.
 func TestSpeechAsksWhenAddresseeAmbiguous(t *testing.T) {
 	g := twoNPCGame(t)
 	var out bytes.Buffer
 	fv := &intentRecordingVoicer{}
 	NewSession(g, strings.NewReader("«Что за труп?»\nquit\n"), &out).WithVoicer(fv).Run()
 	if !strings.Contains(out.String(), "к кому ты обращаешься") {
-		t.Errorf("вместо вопроса тишина: %q", out.String())
+		t.Errorf("silence instead of question: %q", out.String())
 	}
 	if fv.last.Verb != "" {
-		t.Error("ход дошёл до движка без адресата")
+		t.Error("turn reached the engine without an addressee")
 	}
 }
 
-// Разговор продолжается с тем же человеком: назвав его однажды, игрок не
-// обязан повторять имя в каждой реплике.
+// The conversation continues with the same person: once named, the player does
+// not have to repeat the name in every line.
 func TestConversationRemembersAddressee(t *testing.T) {
 	g := twoNPCGame(t)
 	var out bytes.Buffer
@@ -393,29 +395,29 @@ func TestConversationRemembersAddressee(t *testing.T) {
 	NewSession(g, strings.NewReader("«Берн, что слышно?»\n«А труп?»\nquit\n"), &out).
 		WithVoicer(fv).Run()
 	if strings.Contains(out.String(), "к кому ты обращаешься") {
-		t.Errorf("вторая реплика потеряла собеседника: %q", out.String())
+		t.Errorf("second line lost the addressee: %q", out.String())
 	}
 	if fv.last.Args.Target != "e_bern" {
-		t.Errorf("вторая реплика ушла к %q, ожидался e_bern", fv.last.Args.Target)
+		t.Errorf("second line went to %q, expected e_bern", fv.last.Args.Target)
 	}
 }
 
-// Знак вопроса не стоит вызова модели.
+// A question mark is not worth a model call.
 func TestMeaninglessInputCostsNoModelCall(t *testing.T) {
 	fi := &fakeInterp{intent: &core.Intent{Verb: "look"}}
 	g := renderGame(t)
 	var out bytes.Buffer
 	NewSession(g, strings.NewReader("?\n...\nquit\n"), &out).WithInterpreter(fi).Run()
 	if len(fi.seen) != 0 {
-		t.Errorf("модель вызвана на мусорном вводе: %v", fi.seen)
+		t.Errorf("model called on meaningless input: %v", fi.seen)
 	}
 	if !strings.Contains(out.String(), "не понял") {
-		t.Errorf("игроку не сказано, что ввод не понят: %q", out.String())
+		t.Errorf("player not told that input was not understood: %q", out.String())
 	}
 }
 
-// Свободный текст через модель обязан проходить тем же путём, что команда:
-// иначе адресат теряется в одном из режимов.
+// Free text through the model must follow the same path as a command: otherwise
+// the addressee is lost in one of the modes.
 func TestInterpretedSpeechAlsoGetsAddressee(t *testing.T) {
 	g := twoNPCGame(t)
 	fi := &fakeInterp{intent: &core.Intent{Verb: "say",
@@ -425,11 +427,11 @@ func TestInterpretedSpeechAlsoGetsAddressee(t *testing.T) {
 	NewSession(g, strings.NewReader("скажу Берну пару слов\nquit\n"), &out).
 		WithInterpreter(fi).WithVoicer(fv).Run()
 	if fv.last.Args.Target != "e_bern" {
-		t.Errorf("адресат %q — свободный текст не прошёл разрешение", fv.last.Args.Target)
+		t.Errorf("addressee %q — free text did not go through resolution", fv.last.Args.Target)
 	}
 }
 
-// twoNPCGame — сцена с двумя людьми: без неё двусмысленность не проверить.
+// twoNPCGame — a scene with two people: without it ambiguity cannot be tested.
 func twoNPCGame(t *testing.T) *core.Game {
 	t.Helper()
 	g := renderGame(t)
@@ -441,7 +443,7 @@ func twoNPCGame(t *testing.T) *core.Game {
 	return g
 }
 
-// Ровно тот ввод: адресат назван вне кавычек, вопрос внутри.
+// Exactly this input: the addressee is named outside the quotes, the question inside.
 func TestAddresseeFromTextOutsideQuotes(t *testing.T) {
 	g := twoNPCGame(t)
 	fv := &intentRecordingVoicer{}
@@ -449,52 +451,52 @@ func TestAddresseeFromTextOutsideQuotes(t *testing.T) {
 	NewSession(g, strings.NewReader(`Обращаясь к Нильсу - "А ты ничего не видел?"`+"\nquit\n"), &out).
 		WithVoicer(fv).Run()
 	if fv.last.Args.Target != "e_nils" {
-		t.Errorf("адресат %q, ожидался e_nils", fv.last.Args.Target)
+		t.Errorf("addressee %q, expected e_nils", fv.last.Args.Target)
 	}
 	if fv.last.Args.Text != "А ты ничего не видел?" {
-		t.Errorf("сказано %q", fv.last.Args.Text)
+		t.Errorf("said %q", fv.last.Args.Text)
 	}
 	if strings.Contains(out.String(), "о чём именно спросить") {
-		t.Errorf("речь ушла в question вместо say: %q", out.String())
+		t.Errorf("speech went to question instead of say: %q", out.String())
 	}
 }
 
 func TestSurveyIsAvailableAndFree(t *testing.T) {
 	out := transcript(t, 1, "survey\nclocks\nquit\n")
 	if !strings.Contains(out, "Ящики у стены") {
-		t.Errorf("survey не показал проп: %q", out)
+		t.Errorf("survey did not show prop: %q", out)
 	}
 	if !strings.Contains(out, "0/6") {
-		t.Errorf("свободная проба сдвинула часы: %q", out)
+		t.Errorf("free probe moved the clock: %q", out)
 	}
 }
 
-// Сцена по прибытии — тот же честный список, что и survey. Печатать здесь
-// одних холдеров значило бы выдавать граф каждым переходом.
+// The scene on arrival is the same honest list as survey. Printing only holders
+// here would reveal the graph with every transition.
 func TestSceneListsPropsAlongsideHolders(t *testing.T) {
 	out := transcript(t, 1, "look\nquit\n")
 	if !strings.Contains(out, "Ящики у стены") {
-		t.Errorf("сцена не показала проп: %q", out)
+		t.Errorf("scene did not show prop: %q", out)
 	}
 }
 
-// DoD M1a — «до прочитанной развязки». Верное обвинение обязано напечатать
-// речь игрока и последствия, а не строку статуса.
+// DoD M1a — "up to the read resolution". A correct accusation must print the
+// summation and the aftermath, not a status line.
 func TestCorrectAccusationPrintsSummationAndAftermath(t *testing.T) {
 	out := transcript(t, 1, "accuse\ntoke\ncord\nnight\naudit\nquit\n")
 	for _, want := range []string{"шнур", "Токе увели"} {
 		if !strings.Contains(out, want) {
-			t.Errorf("в развязке нет %q:\n%s", want, out)
+			t.Errorf("aftermath missing %q:\n%s", want, out)
 		}
 	}
 }
 
-// Ошибочное обвинение развязки не печатает: игра не объясняет решение тому,
-// кто его не нашёл.
+// A wrong accusation prints no aftermath: the game does not explain the
+// solution to someone who has not found it.
 func TestWrongAccusationPrintsNoAftermath(t *testing.T) {
 	out := transcript(t, 1, "accuse\ntoke\ncord\nnight\ncord\nquit\n")
 	if strings.Contains(out, "Токе увели") {
-		t.Errorf("развязка напечатана при ошибке:\n%s", out)
+		t.Errorf("aftermath printed on wrong accusation:\n%s", out)
 	}
 }
 
@@ -504,48 +506,48 @@ func TestStalledCaseEndsWithColdCaseText(t *testing.T) {
 	in := strings.NewReader("look\nfacts\n")
 	var out bytes.Buffer
 	if err := NewSession(g, in, &out).Run(); err != nil {
-		t.Fatalf("прогон: %v", err)
+		t.Fatalf("run: %v", err)
 	}
 	if !strings.Contains(out.String(), "Прилив пришёл и ушёл") {
-		t.Errorf("висяк закончился молчанием:\n%s", out.String())
+		t.Errorf("cold case ended silently:\n%s", out.String())
 	}
 	if strings.Contains(out.String(), "подтверждён тремя") {
-		t.Errorf("прогон продолжился после висяка:\n%s", out.String())
+		t.Errorf("run continued after cold case:\n%s", out.String())
 	}
 }
 
 func TestRunEndsOnCorrectAccusation(t *testing.T) {
 	out := transcript(t, 1, "accuse\ntoke\ncord\nnight\naudit\nfacts\n")
 	if strings.Contains(out, "подтверждён тремя") {
-		t.Errorf("прогон продолжился после развязки:\n%s", out)
+		t.Errorf("run continued after resolution:\n%s", out)
 	}
 }
 
-// --- контекст разговора для разбора ---
+// --- parse conversation context ---
 
-// Игра спросила — значит следующая фраза игрока это ответ, и разбор обязан
-// знать вопрос. Живой прогон зациклился ровно здесь: «чем именно?» → «рукой»
-// → снова «уточни, что именно ты делаешь».
+// The game asked — so the player's next phrase is an answer, and the parse
+// must know the question. A live run got stuck exactly here: "how exactly?" →
+// "with my hand" → "clarify what exactly you are doing" again.
 func TestPendingQuestionReachesTheNextParse(t *testing.T) {
 	fi := &fakeInterp{clarify: "чем именно?"}
 	out, _ := runWith(t, fi, "достаю предписание\nрукой\nquit\n")
 
 	if len(fi.pending) < 2 {
-		t.Fatalf("разбор вызван %d раз: %v", len(fi.pending), fi.seen)
+		t.Fatalf("parse called %d times: %v", len(fi.pending), fi.seen)
 	}
 	if fi.pending[0] != "" {
-		t.Errorf("первый ввод пришёл с вопросом из ниоткуда: %q", fi.pending[0])
+		t.Errorf("first input arrived with a question from nowhere: %q", fi.pending[0])
 	}
 	if fi.pending[1] != "чем именно?" {
-		t.Errorf("заданный вопрос не доехал до следующего разбора: %q", fi.pending[1])
+		t.Errorf("pending question did not reach the next parse: %q", fi.pending[1])
 	}
 	if !strings.Contains(out, "чем именно?") {
-		t.Errorf("вопрос не показан игроку:\n%s", out)
+		t.Errorf("question not shown to player:\n%s", out)
 	}
 }
 
-// Ответ пришёл — вопрос закрыт. Иначе старый контекст навязывается модели
-// сколько угодно ходов подряд.
+// The answer arrived — the question is closed. Otherwise the old context is
+// imposed on the model for any number of turns in a row.
 func TestAnsweredQuestionIsNotAskedAgain(t *testing.T) {
 	fi := &fakeInterp{intent: &core.Intent{Verb: "look"}}
 	fi.clarify = ""
@@ -553,31 +555,31 @@ func TestAnsweredQuestionIsNotAskedAgain(t *testing.T) {
 
 	for i, p := range fi.pending {
 		if p != "" {
-			t.Errorf("разбор %d получил вопрос, которого не задавали: %q", i, p)
+			t.Errorf("parse %d received a question that was never asked: %q", i, p)
 		}
 	}
 }
 
-// Собеседник доезжает до разбора: разговор идёт с ним, и «спрошу его же»
-// иначе не разобрать.
+// The interlocutor reaches the parse: the conversation is with them, and
+// "ask them again" cannot be parsed otherwise.
 func TestInterlocutorReachesTheParse(t *testing.T) {
 	fi := &fakeInterp{intent: &core.Intent{Verb: "talk_to",
 		Args: core.Args{Target: "e_toke"}}}
 	runWith(t, fi, "поздороваться с Токе\nа что нового\nquit\n")
 
 	if len(fi.with) < 2 {
-		t.Fatalf("разбор вызван %d раз", len(fi.with))
+		t.Fatalf("parse called %d times", len(fi.with))
 	}
 	if fi.with[1] != "e_toke" {
-		t.Errorf("собеседник не доехал: %q", fi.with[1])
+		t.Errorf("interlocutor did not arrive: %q", fi.with[1])
 	}
 }
 
-// Спросить об инвентаре словами так же законно, как командой: игрок не обязан
-// знать, что одно спрашивается фразой, а другое — командой. И вызов модели на
-// это тратить незачем — ответ у игры уже есть.
+// Asking about inventory in words is as valid as using the command: the player
+// is not required to know that one requires a phrase and the other a command.
+// And it is not worth a model call — the game already has the answer.
 func TestAskingAboutInventoryInWordsShowsIt(t *testing.T) {
-	fi := &fakeInterp{clarify: "не должно понадобиться"}
+	fi := &fakeInterp{clarify: "should not be needed"}
 	g := renderGame(t)
 	g.DB.Items["i_writ"] = store.Item{ID: "i_writ", Kind: "credential", Name: "Предписание магистрата"}
 	g.Acquire("i_writ")
@@ -588,15 +590,16 @@ func TestAskingAboutInventoryInWordsShowsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "Предписание магистрата") {
-		t.Errorf("инвентарь не показан:\n%s", out.String())
+		t.Errorf("inventory not shown:\n%s", out.String())
 	}
 	if len(fi.seen) != 0 {
-		t.Errorf("на вопрос об инвентаре потрачен переводчик: %v", fi.seen)
+		t.Errorf("interpreter spent on inventory query: %v", fi.seen)
 	}
 }
 
-// «Достаю из кармана» — это действие, а не вопрос о карманах: такую фразу
-// разбирает переводчик, иначе игра отвечает списком вместо действия.
+// "Reaching into a pocket" is an action, not a question about pockets: such a
+// phrase goes to the interpreter, otherwise the game replies with a list instead
+// of an action.
 func TestReachingIntoAPocketIsNotAnInventoryQuery(t *testing.T) {
 	fi := &fakeInterp{clarify: "что вы достаёте?"}
 	var out bytes.Buffer
@@ -606,28 +609,28 @@ func TestReachingIntoAPocketIsNotAnInventoryQuery(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(fi.seen) != 1 {
-		t.Errorf("фраза не дошла до переводчика: %v", fi.seen)
+		t.Errorf("phrase did not reach the interpreter: %v", fi.seen)
 	}
 }
 
-// Открытый вопрос тому, кому нечего сказать, отказом не кончается: ход
-// исполняется, игрок видит прозу, а не «нельзя». Сухой отказ на попытку
-// заговорить — то самое «свидетели молчат», из-за которого плейтесты решали,
-// что механика им недоступна.
+// An open question to someone who has nothing to say does not end in refusal:
+// the turn executes, the player sees prose, not "нельзя". A flat refusal on an
+// attempt to speak is exactly the "witnesses are silent" problem that caused
+// playtesters to decide the mechanic was unavailable to them.
 func TestUnanswerableOpenQuestionDoesNotRefuse(t *testing.T) {
 	g := renderGame(t)
 	var out bytes.Buffer
-	// e_toke в minimal.json фактов по гейту question не держит.
+	// e_toke in minimal.json holds no facts behind a question gate.
 	s := NewSession(g, strings.NewReader("question toke\nquit\n"), &out)
 	if err := s.Run(); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(out.String(), "нельзя") {
-		t.Errorf("открытый вопрос кончился отказом:\n%s", out.String())
+		t.Errorf("open question ended in refusal:\n%s", out.String())
 	}
 }
 
-// --- чат-режим: один вызов даёт разбор и реплику, ядро разрешает ---
+// --- chat mode: one call gives parse and reply, core resolves ---
 
 type fakeChat struct {
 	intent     *core.Intent
@@ -651,13 +654,13 @@ func runChat(t *testing.T, fc *fakeChat, script string) (string, *core.Game) {
 	var out bytes.Buffer
 	s := NewSession(g, strings.NewReader(script), &out).WithChat(fc)
 	if err := s.Run(); err != nil {
-		t.Fatalf("прогон: %v", err)
+		t.Fatalf("run: %v", err)
 	}
 	return out.String(), g
 }
 
-// Реплика Мастера идёт ПЕРЕД исходом: в этом весь смысл — игрок получает
-// ответ сразу, а чем оно кончилось, читает следующей строкой.
+// The Master's reply comes BEFORE the outcome: that is the whole point — the
+// player gets the answer immediately, then reads what it led to on the next line.
 func TestChatReplyComesBeforeTheOutcome(t *testing.T) {
 	fc := &fakeChat{
 		intent: &core.Intent{Verb: "question", Args: core.Args{Target: "e_toke"}},
@@ -667,20 +670,20 @@ func TestChatReplyComesBeforeTheOutcome(t *testing.T) {
 
 	said := strings.Index(out, "поворачиваетесь")
 	if said < 0 {
-		t.Fatalf("реплика Мастера не напечатана:\n%s", out)
+		t.Fatalf("Master reply not printed:\n%s", out)
 	}
-	// Ход дошёл до ядра: после реплики обязано быть напечатано хоть что-то,
-	// иначе реплика подменила собой исход, а не предварила его.
+	// The turn reached the core: something must be printed after the reply,
+	// otherwise the reply replaced the outcome rather than preceded it.
 	if strings.TrimSpace(out[said:]) == "Вы поворачиваетесь к Токе." {
-		t.Errorf("после реплики исход не напечатан:\n%s", out)
+		t.Errorf("outcome not printed after reply:\n%s", out)
 	}
 }
 
-// Отказ ядра съедает реплику. Показать подводку к действию, которого не
-// будет, — соврать игроку: ядро над Мастером, а не наоборот.
+// A core refusal eats the reply. Showing a lead-up to an action that will not
+// happen is lying to the player: the core is above the Master, not the other way.
 func TestChatRefusalEatsTheReply(t *testing.T) {
 	fc := &fakeChat{
-		// Тема, которой парти не знает: ядро откажет на валидации.
+		// A topic the party does not know: the core will refuse on validation.
 		intent: &core.Intent{Verb: "question",
 			Args: core.Args{Target: "e_toke", Topic: "f_нет"}},
 		reply: "Вы наклоняетесь к нему и спрашиваете вполголоса.",
@@ -688,25 +691,25 @@ func TestChatRefusalEatsTheReply(t *testing.T) {
 	out, _ := runChat(t, fc, "спрошу Токе про несуществующее\nquit\n")
 
 	if strings.Contains(out, "наклоняетесь") {
-		t.Errorf("реплика показана к ходу, который ядро не пропустило:\n%s", out)
+		t.Errorf("reply shown for a turn the core rejected:\n%s", out)
 	}
 	if !strings.Contains(out, "нельзя") {
-		t.Errorf("отказ не напечатан:\n%s", out)
+		t.Errorf("refusal not printed:\n%s", out)
 	}
 }
 
-// Отказ ядра обязан считаться холостым ходом: застрявший игрок производит
-// именно отказы, и без этого напарник молчит ровно тогда, когда нужен
-// (docs/status.md §3.3). Чат-режим не имеет права терять этот счёт.
+// A core refusal must still count as a dry turn: a stuck player produces
+// exactly refusals, and without this the companion is silent precisely when
+// needed (docs/status.md §3.3). Chat mode must not lose this count.
 func TestChatRefusalStillCountsAsADryTurn(t *testing.T) {
 	fc := &fakeChat{
 		intent: &core.Intent{Verb: "question",
 			Args: core.Args{Target: "e_toke", Topic: "f_нет"}},
 		reply: "Вы наклоняетесь к нему.",
 	}
-	// Дело «Гавань», а не минимальное: в минимальном единственная подсказка
-	// про факт, который парти знает с самого начала, и заговорить напарнику
-	// там нечем — проверять было бы нечего.
+	// The "Harbour" case, not the minimal one: in the minimal case the only hint
+	// is about a fact the party knows from the start, and there is nothing for
+	// the companion to say — there would be nothing to test.
 	g := harbourGame(t)
 	fc.intent = &core.Intent{Verb: "question",
 		Args: core.Args{Target: "e_bern", Topic: "f_нет"}}
@@ -722,59 +725,59 @@ func TestChatRefusalStillCountsAsADryTurn(t *testing.T) {
 			return
 		}
 	}
-	t.Errorf("чутьё не сработало после %d отказов подряд:\n%s", core.HintAfter, out.String())
+	t.Errorf("hunch did not trigger after %d consecutive refusals:\n%s", core.HintAfter, out.String())
 }
 
 func harbourGame(t *testing.T) *core.Game {
 	t.Helper()
 	cfg, err := cases.Load("../cases/harbour/case.json")
 	if err != nil {
-		t.Fatalf("загрузка дела: %v", err)
+		t.Fatalf("load case: %v", err)
 	}
 	cfg.Rules = threshold.New()
 	cfg.Dice = dice.NewSource(1).Stream("resolve")
 	return core.NewGame(*withActorCharacter(cfg))
 }
 
-// Служебные команды модель не трогают: запирать игрока в диалоге без справки
-// и без выхода нельзя.
+// System commands must not reach the model: the player must not be locked in a
+// dialogue without help or a way out.
 func TestChatLeavesCommandsAlone(t *testing.T) {
 	fc := &fakeChat{intent: &core.Intent{Verb: "look"}}
 	if _, _ = runChat(t, fc, "help\nfacts\nstate\nlook\nquit\n"); fc.calls != 0 {
-		t.Errorf("команды ушли в модель: %d вызовов", fc.calls)
+		t.Errorf("commands went to the model: %d calls", fc.calls)
 	}
 }
 
-// Непонятый ввод остаётся вопросом, а не отказом: чат-режим договаривается на
-// границе словаря так же, как обычный разбор.
+// Unrecognised input becomes a question, not a refusal: chat mode negotiates at
+// the vocabulary boundary the same way as ordinary parsing.
 func TestChatClarifiesInsteadOfRefusing(t *testing.T) {
 	fc := &fakeChat{clarify: "Что именно вы достаёте?"}
 	out, _ := runChat(t, fc, "достаю из кармана\nquit\n")
 	if !strings.Contains(out, "Что именно вы достаёте?") {
-		t.Errorf("уточняющий вопрос не задан:\n%s", out)
+		t.Errorf("clarifying question not asked:\n%s", out)
 	}
 }
 
-// Сбой канала не должен выглядеть как отказ мира: игрок обязан понимать, что
-// дело в инструменте, а не в его замысле.
+// A channel failure must not look like a world refusal: the player must
+// understand the tool is at fault, not their idea.
 func TestChatChannelFailureIsNotAWorldRefusal(t *testing.T) {
-	fc := &fakeChat{err: errors.New("шлюз закрыт")}
+	fc := &fakeChat{err: errors.New("gateway closed")}
 	out, _ := runChat(t, fc, "осмотреть бочки\nquit\n")
-	if !strings.Contains(out, "шлюз закрыт") {
-		t.Errorf("сбой канала не назван:\n%s", out)
+	if !strings.Contains(out, "gateway closed") {
+		t.Errorf("channel failure not named:\n%s", out)
 	}
 }
 
-// Эксперимент надо мерить, а не обсуждать: доля реплик, выброшенных отказом
-// ядра, и есть его цена. Высокая означает, что модель уверенно отвечает на
-// ходы, которых мир не допускает.
+// An experiment must be measured, not debated: the fraction of replies eaten by
+// core refusals is its price. A high fraction means the model confidently
+// replies to turns that the world does not permit.
 func TestChatCountsRepliesAndTheOnesEatenByTheCore(t *testing.T) {
 	g := renderGame(t)
 	fc := &fakeChat{reply: "Вы наклоняетесь к нему."}
 	var out bytes.Buffer
 	s := NewSession(g, strings.NewReader("прошёл\nотказ\nquit\n"), &out).WithChat(fc)
 
-	// Первый ход мир принимает, второй — нет.
+	// The first turn the world accepts, the second it does not.
 	fc.intent = &core.Intent{Verb: "question", Args: core.Args{Target: "e_toke"}}
 	s.Feed("прошёл")
 	fc.intent = &core.Intent{Verb: "question",
@@ -783,15 +786,15 @@ func TestChatCountsRepliesAndTheOnesEatenByTheCore(t *testing.T) {
 
 	shown, eaten := s.ChatStats()
 	if shown != 1 || eaten != 1 {
-		t.Errorf("показано %d, съедено %d; ждали 1 и 1", shown, eaten)
+		t.Errorf("shown %d, eaten %d; expected 1 and 1", shown, eaten)
 	}
 }
 
-// Игра спросила «к кому?» — значит ответ обязан ДОГОВОРИТЬ начатое, а не
-// начать новое. Живой прогон упирался ровно в это: «"А откуда ты знаешь про
-// деньги?"» → «к кому?» → «Нильс», и вопрос игрока исчезал. Одно слово-имя
-// перехватывается как обращение, и Мастер отвечал «вы заводите разговор о
-// погоде» вместо того, что было сказано.
+// The game asked "who?" — so the answer must FINISH the held intent, not start
+// a new one. A live run hit exactly this: «"Where did you hear about the money?"»
+// → "who?" → "Nils", and the player's question disappeared. A single name-word
+// was intercepted as an address, and the Master replied "you start a conversation
+// about the weather" instead of what was actually said.
 func TestAnswerToWhomFinishesTheHeldIntent(t *testing.T) {
 	g := twoNPCGame(t)
 	var out bytes.Buffer
@@ -800,18 +803,19 @@ func TestAnswerToWhomFinishesTheHeldIntent(t *testing.T) {
 		WithVoicer(fv).Run()
 
 	if fv.last.Verb != "say" {
-		t.Errorf("ход дошёл до движка как %q, ждали say: имя подменило реплику", fv.last.Verb)
+		t.Errorf("turn reached engine as %q, expected say: name replaced the line", fv.last.Verb)
 	}
 	if fv.last.Args.Target != "e_bern" {
-		t.Errorf("адресат %q, ждали e_bern", fv.last.Args.Target)
+		t.Errorf("addressee %q, expected e_bern", fv.last.Args.Target)
 	}
 	if !strings.Contains(fv.last.Args.Text, "труп") {
-		t.Errorf("слова игрока не доехали: %q", fv.last.Args.Text)
+		t.Errorf("player's words did not arrive: %q", fv.last.Args.Text)
 	}
 }
 
-// Ответ не по делу отпущенный интент не держит вечно: игрок передумал, и
-// запирать его в вопросе, на который он не хочет отвечать, нельзя.
+// An unanswered "whom?" does not hold the intent forever: the player changed
+// their mind, and locking them in a question they do not want to answer is not
+// allowed.
 func TestUnansweredWhomIsDroppedNotHeldForever(t *testing.T) {
 	g := twoNPCGame(t)
 	var out bytes.Buffer
@@ -820,12 +824,13 @@ func TestUnansweredWhomIsDroppedNotHeldForever(t *testing.T) {
 		WithVoicer(fv).Run()
 
 	if fv.last.Verb == "say" {
-		t.Error("отпущенная реплика уехала в движок вместе с другой командой")
+		t.Error("released line went to the engine together with another command")
 	}
 }
 
-// addressGame — «Гавань» на старте: на пристани ДВА человека. Один
-// подставляется автоматически, и на одном NPC баг адресата не виден.
+// addressGame — "Harbour" from the start: at the quay there are TWO people.
+// One is substituted automatically, and with one NPC the addressee bug is
+// invisible.
 func addressGame(t *testing.T) *core.Game {
 	t.Helper()
 	cfg, err := cases.Load("../cases/harbour/case.json")
@@ -837,51 +842,50 @@ func addressGame(t *testing.T) *core.Game {
 	return core.NewGame(*withActorCharacter(cfg))
 }
 
-// Осмотреться — не обращение. Живой прогон под -chat получал на «Осмотреться»
-// вопрос «к кому ты обращаешься?», и ход при этом придерживался: осмотр не
-// происходил вовсе.
+// Look is not an address. A live run under -chat got "к кому ты обращаешься?"
+// on "Осмотреться", and the turn was held: the look did not happen at all.
 //
-// Причина была в двух подменах разом. Признаком обращения считался класс
-// ClassNone, а в него входит look; вторым признаком — непустой Args.Text,
-// который переводчик заполняет у ЛЮБОГО глагола, потому что слова игрока нужны
-// актёру и при осмотре тоже.
+// The cause was two substitutions at once. ClassNone was used as the sign of an
+// address, and look is in that class; the second sign was a non-empty Args.Text,
+// which the interpreter fills for ANY verb because the player's words are needed
+// by the actor even during a look.
 func TestLookIsNotAnAddress(t *testing.T) {
 	g := addressGame(t)
 	fc := &fakeChat{intent: &core.Intent{Verb: "look", Args: core.Args{Text: "Осмотреться"}}}
 	out, _ := runChatOn(t, g, fc, "Осмотреться\nquit\n")
 	if strings.Contains(out, "к кому ты обращаешься") {
-		t.Errorf("осмотр спросил адресата:\n%s", out)
+		t.Errorf("look asked for an addressee:\n%s", out)
 	}
 	if !strings.Contains(out, "Пристань") {
-		t.Errorf("осмотр не состоялся — ход придержан вопросом:\n%s", out)
+		t.Errorf("look did not happen — turn held by question:\n%s", out)
 	}
 }
 
-// Осмотр не получает адресата и там, где присутствующий один: подставленная
-// цель у безадресного хода уезжает в актёра, и человек отвечает на осмотр.
+// Look gets no target even where only one NPC is present: a substituted target
+// on an addressless turn goes to the actor, and the person replies to a look.
 func TestLookGetsNoTargetEvenWithOneNPC(t *testing.T) {
 	g := renderGame(t)
 	fc := &fakeChat{intent: &core.Intent{Verb: "look", Args: core.Args{Text: "Осмотреться"}}}
 	var out bytes.Buffer
 	s := NewSession(g, strings.NewReader("Осмотреться\nquit\n"), &out).WithChat(fc)
 	if err := s.Run(); err != nil {
-		t.Fatalf("прогон: %v", err)
+		t.Fatalf("run: %v", err)
 	}
 	for _, e := range g.DB.CommandLog {
 		if strings.Contains(string(e.Intent), "target") {
-			t.Errorf("осмотру подставлен адресат: %s", e.Intent)
+			t.Errorf("look was given an addressee: %s", e.Intent)
 		}
 	}
 }
 
-// Сказанное по-прежнему требует адресата: правило сузилось до речи, а не
-// отменилось. Молчание игрок читает как поломку.
+// Speech still requires an addressee: the rule narrowed to speech, not
+// abolished. The player reads silence as a broken game.
 func TestSpeechStillAsksWhom(t *testing.T) {
 	g := addressGame(t)
 	fc := &fakeChat{intent: &core.Intent{Verb: "say", Args: core.Args{Text: "добрый день"}}}
 	out, _ := runChatOn(t, g, fc, "«добрый день»\nquit\n")
 	if !strings.Contains(out, "к кому ты обращаешься") {
-		t.Errorf("речь без адресата ушла в пустоту:\n%s", out)
+		t.Errorf("speech without an addressee went into the void:\n%s", out)
 	}
 }
 
@@ -891,7 +895,7 @@ func runChatOn(t *testing.T, g *core.Game, fc *fakeChat, script string) (string,
 	s := NewSession(g, strings.NewReader(script), &out).
 		WithChat(fc).WithJournal(NewJournal(g.DB, "s-addr", "snap", 1))
 	if err := s.Run(); err != nil {
-		t.Fatalf("прогон: %v", err)
+		t.Fatalf("run: %v", err)
 	}
 	return out.String(), g
 }

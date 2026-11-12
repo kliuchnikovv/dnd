@@ -141,7 +141,7 @@ func main() {
 		}
 	}
 	if err := in.Err(); err != nil {
-		fatal(fmt.Errorf("чтение ввода: %w", err))
+		fatal(fmt.Errorf("reading input: %w", err))
 	}
 }
 
@@ -188,15 +188,15 @@ func loadFixtureOrDie() (*vignette.Scene, string) {
 	path := filepath.Join(root, name, "scene.json")
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		fatal(fmt.Errorf("фикстура %s: %w (запусти из корня репо или задай CASES_ROOT)", path, err))
+		fatal(fmt.Errorf("fixture %s: %w (run from the repo root or set CASES_ROOT)", path, err))
 	}
 	var spec scenegen.SceneSpec
 	if err := json.Unmarshal(raw, &spec); err != nil {
-		fatal(fmt.Errorf("%s не разобралась: %w", path, err))
+		fatal(fmt.Errorf("%s could not be parsed: %w", path, err))
 	}
 	scenegen.Repair(&spec)
 	if errs := scenegen.Validate(&spec); len(errs) > 0 {
-		fatal(fmt.Errorf("%s невалидна: %s", path, strings.Join(errs, "; ")))
+		fatal(fmt.Errorf("%s is invalid: %s", path, strings.Join(errs, "; ")))
 	}
 	return vignette.FromSpec(&spec), fmt.Sprintf("fixture CASE=%s", name)
 }

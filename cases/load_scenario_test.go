@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/kliuchnikovv/dnd/core"
-	// импортируем sub-пакет, чтобы deduction зарегистрировался.
+	// import sub-package so deduction registers itself.
 	_ "github.com/kliuchnikovv/dnd/core/scenarios/deduction"
 )
 
@@ -14,17 +14,17 @@ func TestLoadDefaultsToDeductionScenario(t *testing.T) {
 		t.Fatal(err)
 	}
 	if cfg.Scenario == nil {
-		t.Fatal("после Load Scenario не должен быть nil")
+		t.Fatal("Scenario must not be nil after Load")
 	}
 	if cfg.Scenario.Kind() != core.ScenarioDeduction {
-		t.Fatalf("дефолт должен быть deduction, а не %q", cfg.Scenario.Kind())
+		t.Fatalf("default should be deduction, got %q", cfg.Scenario.Kind())
 	}
 }
 
 func TestLoadRespectsExplicitAdventure(t *testing.T) {
 	_, err := parseWithScenario(t, "adventure")
 	if err == nil {
-		t.Fatal("без регистрации adventure Load обязан ругнуться")
+		t.Fatal("Load must fail when adventure is not registered")
 	}
 }
 

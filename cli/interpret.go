@@ -10,59 +10,63 @@ import (
 	"github.com/kliuchnikovv/dnd/store"
 )
 
-// Interpreter — необязательный переводчик свободного текста в интент.
-// Структурированный ввод остаётся основным: он детерминирован, и на нём
-// держится воспроизводимость прогона по паре (seed, скрипт). Переводчик
-// подключается только там, где структурированный парсер отбил ввод, —
-// то есть договаривается на границе словаря вместо отказа.
+// Interpreter — optional translator of free text into an intent.
+// Structured input remains primary: it is deterministic, and the
+// reproducibility of a run from a (seed, script) pair rests on that.
+// The interpreter is attached only where the structured parser rejected
+// input — it negotiates at the vocabulary boundary instead of refusing.
 type Interpreter interface {
-	// Interpret возвращает интент, свободную пробу либо вопрос игроку. Ошибка
-	// означает сбой канала, а не непонятый ввод: непонятое — это вопрос, а
-	// невыразимое словарём — проба (ADR-0003, T1). Исхода-тупика нет.
+	// Interpret returns an intent, a free probe, or a question to the player.
+	// An error means a channel failure, not unrecognised input: the
+	// unrecognised case is a question, and the inexpressible case is a probe
+	// (ADR-0003, T1). There is no dead-end outcome.
 	//
-	// with — с кем игрок разговаривает, pending — вопрос, который игра задала
-	// ему на прошлом ходу. Без них разбор не понимает ответа на собственный
-	// вопрос: «рукой» после «чем именно?» читается как новое действие, и игра
-	// спрашивает то же самое по кругу.
+	// with — whom the player is talking to; pending — the question the game
+	// asked them on the previous turn. Without these, parsing cannot understand
+	// the answer to its own question: "by hand" after "with what exactly?" reads
+	// as a new action and the game keeps asking in a loop.
 	Interpret(ctx context.Context, text string, with store.EntityID,
 		pending string) (in *core.Intent, probe core.Probe, clarify string, err error)
 }
 
-// ChatInterpreter — переводчик чат-режима: тем же вызовом, которым разобрал
-// фразу, он отвечает игроку репликой Мастера. Реплика безоценочная — об исходе
-// она не знает, потому что бросок ещё не сделан, и решает его ядро.
+// ChatInterpreter — a chat-mode translator: the same call that parsed the
+// phrase also gives the player the Master's line. The line is non-committal —
+// it does not know the outcome because the roll has not been made yet, and
+// the core decides it.
 //
-// Метод возвращает пять значений, а не структуру, ровно затем, зачем
-// Interpreter возвращает четыре: чтобы intent реализовал интерфейс структурно,
-// не импортируя презентацию. Структура жила бы в intent — и тогда cli пришлось
-// бы его импортировать, развернув направление слоёв. Порядок слоёв важнее
-// краткости подписи, и это заявленная цена, а не недосмотр.
+// The method returns five values rather than a struct for the same reason
+// Interpreter returns four: so that intent implements the interface
+// structurally, without importing the presentation layer. The struct would
+// live in intent — and then cli would have to import it, reversing the layer
+// direction. Layer order matters more than a short signature, and this is the
+// declared cost, not an oversight.
 type ChatInterpreter interface {
-	// InterpretChat возвращает интент, безоценочную реплику Мастера, свободную
-	// пробу и вопрос игроку. Ошибка означает сбой канала, а не непонятый ввод.
+	// InterpretChat returns an intent, a non-committal Master's line, a free
+	// probe, and a question to the player. An error means a channel failure,
+	// not unrecognised input.
 	InterpretChat(ctx context.Context, text string, with store.EntityID,
 		pending string) (in *core.Intent, reply string, probe core.Probe, clarify string, err error)
 }
 
-// WithChat включает чат-режим. Он идёт ВМЕСТО перевода свободного текста, а не
-// вместе с ним: два переводчика на один ввод означали бы два разных разбора
-// одной фразы.
+// WithChat enables chat mode. It goes INSTEAD of free-text translation, not
+// alongside it: two translators for one input would mean two different parses
+// of the same phrase.
 func (s *Session) WithChat(c ChatInterpreter) *Session {
 	s.chat = c
 	return s
 }
 
-// WithInterpreter включает перевод свободного текста.
+// WithInterpreter enables free-text translation.
 func (s *Session) WithInterpreter(i Interpreter) *Session {
 	s.interp = i
 	return s
 }
 
-// interpret обрабатывает ввод, который не разобрал структурированный парсер.
-// Возвращает true, если ввод удалось во что-то превратить.
-// meaningless — ввод, на который не стоит тратить вызов модели: знаки
-// пунктуации, одна буква, пустота. Модель на такое отвечает «игрок не ввёл
-// действие», и это знание не стоит своей цены.
+// interpret handles input that the structured parser rejected.
+// Returns true if the input could be turned into something.
+// meaningless — input that is not worth a model call: punctuation,
+// a single letter, emptiness. The model responds to that with "the player
+// did not enter an action", and that knowledge is not worth its cost.
 func meaningless(text string) bool {
 	letters := 0
 	for _, r := range text {
@@ -73,13 +77,15 @@ func meaningless(text string) bool {
 	return letters < 2
 }
 
-// inventoryQuestions — как игрок спрашивает о том, что несёт. Список узкий
-// сознательно: «достаю из кармана» это действие, а не вопрос о карманах, и
-// широкий словарь отвечал бы на него списком вместо дела.
+// inventoryQuestions — how the player asks about what they are carrying.
+// The list is deliberately narrow: "I take from my pocket" is an action,
+// not a question about pockets, and a wide vocabulary would answer it with
+// a list instead of acting.
 //
-// Спрос об инвентаре перехватывается до переводчика: ответ у игры уже есть, и
-// платить за него вызовом модели незачем. Игрок при этом не обязан знать, что
-// одно спрашивается фразой, а другое — командой.
+// Inventory queries are intercepted before the translator: the game already
+// has the answer, and paying a model call for it is unnecessary. The player
+// does not need to know that one thing is asked as a phrase and another as
+// a command.
 var inventoryQuestions = []string{
 	"инвентар", "что у меня", "что при себе", "что несу", "что я несу",
 	"мои вещи", "в карманах", "в сумке",
@@ -112,13 +118,13 @@ func (s *Session) interpret(text string, parseErr error) bool {
 		return false
 	}
 	in, probe, clarify, err := s.interp.Interpret(s.turnContext(), text, s.spokenTo, s.pending)
-	// Вопрос задан один раз: ответ на него уже пришёл, и тащить его дальше
-	// значит навязывать модели старый контекст.
+	// The question was asked once: its answer has arrived, and carrying it
+	// further would impose stale context on the model.
 	s.pending = ""
 	switch {
 	case err != nil:
-		// Сбой канала не должен выглядеть как отказ мира: игрок обязан
-		// понимать, что дело в инструменте, а не в его замысле.
+		// A channel failure must not look like a world refusal: the player
+		// must understand it is the tool, not their intent.
 		s.emit(EventRefusal, "переводчик недоступен: %v\nнельзя: %v\n", err, parseErr)
 		return false
 	case in != nil:
@@ -130,36 +136,38 @@ func (s *Session) interpret(text string, parseErr error) bool {
 		return true
 	default:
 		question := fallbackClarify(clarify)
-		// Помним, о чём спросили: следующая фраза игрока — ответ на это.
+		// Remember what was asked: the player's next phrase is the answer.
 		s.pending = question
 		s.emit(EventPrompt, "%s\n", question)
-		// Ход не состоялся, но модель по недоверенному вводу уже
-		// высказалась — и инъекция живёт ровно здесь. Строка аудита пишется
-		// без команды и без вердикта: ядру этот ввод не дошёл.
+		// The turn did not happen, but the model already spoke on untrusted
+		// input — injection lives exactly here. The audit line is written
+		// without a command and without a verdict: the core never received
+		// this input.
 		s.noteProposal(llm.RoleIntentParser, llmProposal{Clarify: question})
 		s.journalAudit("")
 		return true
 	}
 }
 
-// interpretChat — чат-режим: один вызов даёт разбор и реплику, ядро решает,
-// состоится ли ход. Порядок именно такой: реплика показывается ПОСЛЕ того, как
-// ядро разрешило. Показать подводку к действию, которого не будет, значит
-// соврать игроку — а ядро над Мастером, а не наоборот.
+// interpretChat — chat mode: one call gives both a parse and a line; the
+// core decides whether the turn happens. The order is exactly this: the
+// line is shown AFTER the core approved it. Showing a lead-up to an action
+// that will not happen is lying to the player — the core outranks the Master,
+// not the other way around.
 func (s *Session) interpretChat(text string, parseErr error) bool {
 	in, reply, probe, clarify, err := s.chat.InterpretChat(s.turnContext(), text, s.spokenTo, s.pending)
-	// Вопрос задан один раз: ответ на него уже пришёл.
+	// The question was asked once: its answer has arrived.
 	s.pending = ""
 	switch {
 	case err != nil:
-		// Сбой канала не должен выглядеть как отказ мира: игрок обязан
-		// понимать, что дело в инструменте, а не в его замысле.
+		// A channel failure must not look like a world refusal: the player
+		// must understand it is the tool, not their intent.
 		s.emit(EventRefusal, "переводчик недоступен: %v\nнельзя: %v\n", err, parseErr)
 		return false
 	case probe.Text != "":
-		// Реплика чат-режима подводкой к пробе быть не может: подводка
-		// предваряет действие, а у пробы отклик и есть весь её текст. Показать
-		// оба значило бы описать одно событие дважды.
+		// A chat-mode line cannot be a lead-up to a probe: a lead-up precedes
+		// an action, but a probe's response is the whole of its text. Showing
+		// both would describe one event twice.
 		s.noteProposal(llm.RoleChatMaster, llmProposal{Probe: probe.Text})
 		s.resolveProbe(probe)
 		return true
@@ -175,13 +183,14 @@ func (s *Session) interpretChat(text string, parseErr error) bool {
 	s.noteProposal(llm.RoleChatMaster, llmProposal{Intent: in, Reply: reply})
 	ready, ok := s.prepare(*in, "")
 	if !ok {
-		// Игра спросила, к кому обращён ход: он не состоится, и реплике
-		// предварять нечего.
+		// The game asked who the turn is addressed to: it will not happen,
+		// and the line has nothing to lead up to.
 		return true
 	}
-	// Ядро — единственная власть над «можно», и спрашивается оно ДО показа.
-	// Отказ реплику съедает; сам отказ печатает execute, он же считает
-	// холостой ход, без которого чутьё молчит именно тогда, когда нужно.
+	// The core is the sole authority over "allowed", and it is asked BEFORE
+	// the line is shown. A refusal swallows the line; the refusal itself is
+	// printed by execute, which also counts the idle turn — without which the
+	// hunch stays silent exactly when it is needed.
 	if reply != "" {
 		if s.Game.Check(ready).Refused {
 			s.chatEaten++

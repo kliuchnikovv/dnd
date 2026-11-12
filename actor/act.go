@@ -7,25 +7,25 @@ import (
 	"github.com/kliuchnikovv/dnd/naming"
 )
 
-// Act — что игрок сделал репликой. Классифицируется КОДОМ, а не моделью:
-// «инструкция отвечать на сказанное» дважды дала перекос — сначала персонаж
-// вываливал известное без повода, потом перестал делиться там, где его прямо
-// приглашали. Связь «реплика игрока → уместный ход» должна быть проверяемой.
+// Act — what a player did with their line. Classified by CODE, not by model:
+// "instruction to respond to what was said" produced a bias twice — first the
+// character blurted out known facts unprompted, then stopped sharing when
+// directly invited. The mapping "player line → appropriate move" must be verifiable.
 type Act string
 
 const (
-	ActGreeting Act = "greeting" // поздоровался
-	ActProbe    Act = "probe"    // открытый вопрос: что слышно, что нового
-	ActPress    Act = "press"    // давит: почему, при чём тут, объясни
-	ActAsk      Act = "ask"      // спрашивает о чём-то конкретном
-	ActThanks   Act = "thanks"   // благодарит
-	ActThreat   Act = "threat"   // угрожает
-	ActFarewell Act = "farewell" // прощается
-	ActOther    Act = "other"    // прочее
+	ActGreeting Act = "greeting" // greeted
+	ActProbe    Act = "probe"    // open question: what's new, what's going on
+	ActPress    Act = "press"    // pressing: why, what does that have to do with it, explain
+	ActAsk      Act = "ask"      // asking about something specific
+	ActThanks   Act = "thanks"   // thanking
+	ActThreat   Act = "threat"   // threatening
+	ActFarewell Act = "farewell" // saying goodbye
+	ActOther    Act = "other"    // anything else
 )
 
-// Ключевые слова по актам. Список открыт и заведомо неполон — это эвристика,
-// а не разбор языка. Промах даёт ActOther, при котором доступны все ходы.
+// Keywords by act. The list is open and intentionally incomplete — this is a
+// heuristic, not a language parser. A miss gives ActOther, which allows all moves.
 var actWords = []struct {
 	act   Act
 	words []string
@@ -46,9 +46,9 @@ var actWords = []struct {
 		"goodbye", "farewell", "see you"}},
 }
 
-// Classify определяет акт по реплике игрока. Вопросительный знак без
-// ключевых слов считается конкретным вопросом: игрок о чём-то спросил, пусть
-// и непонятно о чём.
+// Classify determines the act from the player's line. A question mark without
+// keywords counts as a specific question: the player asked about something, even
+// if it's unclear what exactly.
 func Classify(text string) Act {
 	lower := strings.ToLower(strings.TrimSpace(text))
 	if lower == "" {
@@ -67,8 +67,8 @@ func Classify(text string) Act {
 	return ActOther
 }
 
-// containsWord ищет слово с поправкой на падеж, а не подстроку: «видел» не
-// должно находиться в «видельщик», зато «слухов» обязано найтись по «слухи».
+// containsWord looks for a word accounting for inflection, not as a substring:
+// "видел" must not match "видельщик", but "слухов" must match "слухи".
 func containsWord(lowerText, word string) bool {
 	if strings.Contains(word, " ") {
 		return strings.Contains(lowerText, word)
@@ -76,11 +76,11 @@ func containsWord(lowerText, word string) bool {
 	return naming.Mentions(lowerText, word)
 }
 
-// movesFor — ходы, доступные при этом акте и этом материале.
+// movesFor — moves available for this act and this material.
 //
-// Ограничение набора и есть механизм: когда игрок прямо приглашает рассказать,
-// светская болтовня о погоде просто отсутствует в грамматике, и «промолчать
-// про три известные вещи» становится невозможным вариантом, а не выбором.
+// Constraining the set is the mechanism: when the player directly invites
+// sharing, small talk about the weather simply doesn't exist in the grammar,
+// making "stay silent about three known things" impossible rather than a choice.
 func movesFor(act Act, sit Situation) []string {
 	hasNotes := len(sit.Talks) > 0
 	hasFacts := len(sit.Known) > 0
@@ -90,8 +90,8 @@ func movesFor(act Act, sit Situation) []string {
 	var allowed []Move
 	switch act {
 	case ActProbe:
-		// Открытый вопрос — это приглашение. Если есть чем поделиться,
-		// отмолчаться нельзя.
+		// Open question is an invitation. If there's something to share,
+		// staying silent is not an option.
 		if hasNotes {
 			allowed = []Move{MoveVolunteer, MoveHint}
 			if hasThreads {
@@ -126,9 +126,9 @@ func movesFor(act Act, sit Situation) []string {
 		}
 	}
 
-	// Просить о своём персонаж вправе там, где разговор не под давлением:
-	// на угрозе и на прямом требовании объяснений просьба звучала бы
-	// подхалимством, а не желанием.
+	// A character may ask for something in contexts where the conversation
+	// is not under pressure: asking during a threat or a direct demand for
+	// explanation would sound like flattery, not a genuine desire.
 	if hasWants {
 		switch act {
 		case ActGreeting, ActThanks, ActFarewell, ActProbe, ActOther:
@@ -149,8 +149,8 @@ func movesFor(act Act, sit Situation) []string {
 	return out
 }
 
-// actHint — как объяснить акт модели. Классификацию делает код, но модель
-// должна понимать, на что отвечает.
+// actHint — how to explain the act to the model. Classification is done by
+// code, but the model needs to understand what it is responding to.
 func actHint(act Act) string {
 	switch act {
 	case ActProbe:
@@ -172,12 +172,12 @@ func actHint(act Act) string {
 	}
 }
 
-// tierFor выбирает уровень модели по акту, а не по роли. Приветствие,
-// благодарность и прощание мир не меняют: платить за них как за ход, который
-// его меняет, — прямая утечка бюджета на репликах вне дела.
+// tierFor selects the model tier by act, not by role. Greetings, thanks,
+// and farewells don't change the world: paying for them as if they do is a
+// direct budget leak on lines that are off-topic.
 //
-// Уровень известен ДО вызова, потому что акт определяет код. Выбирать его по
-// уже полученной реплике было бы поздно.
+// The tier is known BEFORE the call because the act is determined by code.
+// Choosing it after receiving the line would be too late.
 func tierFor(act Act) llm.Tier {
 	switch act {
 	case ActGreeting, ActThanks, ActFarewell:
@@ -187,14 +187,15 @@ func tierFor(act Act) llm.Tier {
 	}
 }
 
-// maxTokensFor — потолок вывода. У светской реплики он короче: длинная
-// реплика на «здравствуйте» почти всегда означает, что персонаж начал
-// рассказывать то, о чём его не спрашивали.
+// maxTokensFor — output ceiling. Social lines have a shorter ceiling: a long
+// response to "hello" almost always means the character started telling things
+// nobody asked about.
 //
-// Считается НЕ по длине реплики. Модель с рассуждением тратит вывод раньше,
-// чем доходит до текста, и потолок «на одну-две фразы» обрезает ответ до
-// пустой строки: живой прогон отдал ровно 200 токенов и ничего не сказал.
-// Экономия здесь мнимая — обрезанный ответ оплачен полностью и выброшен.
+// NOT computed from line length. A model with reasoning spends output tokens
+// before it reaches the text, and a "one or two phrases" ceiling truncates the
+// answer to an empty string: a live run produced exactly 200 tokens and said
+// nothing. The savings here are illusory — a truncated answer is fully billed
+// and discarded.
 func maxTokensFor(act Act) int {
 	if tierFor(act) == llm.TierCheap {
 		return 300

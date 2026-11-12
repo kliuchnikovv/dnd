@@ -7,10 +7,11 @@ import (
 	"github.com/kliuchnikovv/dnd/view"
 )
 
-// TestTokenInputResolvesLikeNumber — токен опции и её номер это один путь
-// применения: сессия разворачивает токен в тот же интент, что и номер, и гонит
-// его тем же applyIntent. Расхождение вывода означало бы второй путь к одному
-// ходу — ровно то, чего единый apply избегает.
+// TestTokenInputResolvesLikeNumber — an option token and its number are one
+// application path: the session expands the token into the same intent as the
+// number and drives it through the same applyIntent. A divergence in output
+// would mean a second path to the same turn — exactly what a single apply
+// avoids.
 func TestTokenInputResolvesLikeNumber(t *testing.T) {
 	var outNum strings.Builder
 	sNum := NewSession(renderGame(t), strings.NewReader(""), &outNum).WithAffordances()
@@ -22,7 +23,7 @@ func TestTokenInputResolvesLikeNumber(t *testing.T) {
 
 	offered := sTok.Offered()
 	if len(offered) == 0 {
-		t.Fatal("на старте нет опций")
+		t.Fatal("no options at start")
 	}
 	token := view.OptionToken(offered[0])
 
@@ -30,6 +31,6 @@ func TestTokenInputResolvesLikeNumber(t *testing.T) {
 	sTok.Feed(token)
 
 	if outNum.String() != outTok.String() {
-		t.Errorf("токен и номер разошлись:\n num=%q\n tok=%q", outNum.String(), outTok.String())
+		t.Errorf("token and number diverged:\n num=%q\n tok=%q", outNum.String(), outTok.String())
 	}
 }

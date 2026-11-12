@@ -8,9 +8,9 @@ import (
 	"github.com/kliuchnikovv/dnd/store"
 )
 
-// accusation4 — набор четырёх слотов обвинения. Состояние, а не вложенный
-// цикл ввода: драйвер отдаёт по одной строке и ждать следующую внутри хода не
-// может, а обвинение — единственный способ закончить дело.
+// accusation4 — a set of four accusation slots. State, not a nested input
+// loop: the driver hands one line at a time and cannot wait for the next
+// inside a turn, while accusation is the only way to end the case.
 type accusation4 struct {
 	form accusation.Form
 	idx  int
@@ -28,15 +28,15 @@ var accusationSlots = []struct {
 
 func (s *Session) awaitingAccusation() bool { return s.accusing != nil }
 
-// startAccusation открывает набор и печатает приглашение первого слота.
+// startAccusation opens the form and prints the prompt for the first slot.
 func (s *Session) startAccusation() {
 	s.accusing = &accusation4{}
 	s.promptSlot()
 }
 
-// promptSlot печатает приглашение текущего слота либо закрывает набор, если
-// слот пуст: подсказывать нечего, а ждать ввод, которого игрок дать не может,
-// значит подвесить игру.
+// promptSlot prints the prompt for the current slot, or closes the form if
+// the slot is empty: there is nothing to suggest, and waiting for input the
+// player cannot provide would hang the game.
 func (s *Session) promptSlot() {
 	slot := accusationSlots[s.accusing.idx]
 	avail := s.Game.AvailableTokens(slot.name)
@@ -52,7 +52,7 @@ func (s *Session) promptSlot() {
 	s.emit(EventPrompt, "%s: %s\n> ", slot.name, strings.Join(parts, " | "))
 }
 
-// feedAccusation заполняет текущий слот и двигает набор дальше.
+// feedAccusation fills the current slot and advances the form.
 func (s *Session) feedAccusation(line string) {
 	slot := accusationSlots[s.accusing.idx]
 	*slot.dst(&s.accusing.form) = store.Token(strings.TrimSpace(line))
@@ -66,12 +66,13 @@ func (s *Session) feedAccusation(line string) {
 	s.resolveAccusation(form)
 }
 
-// resolveAccusation — исход обвинения. Ошибочная форма не сообщает, какой слот
-// неверен: иначе слоты брутфорсятся по одному.
+// resolveAccusation — accusation outcome. A wrong form does not reveal which
+// slot is incorrect: otherwise slots could be brute-forced one by one.
 func (s *Session) resolveAccusation(form accusation.Form) {
 	g := s.Game
-	// Обвинение заканчивает дело и в журнал идёт вместе с формой: одним
-	// глаголом его не выразить, а без формы реплей его не повторит.
+	// Accusation ends the case and goes to the journal together with the form:
+	// it cannot be expressed as a single verb, and without the form replay
+	// cannot reproduce it.
 	entry := s.journalBeginForm(core.Intent{Verb: "accuse"}, &form)
 	s.auditSeq = entry.Seq
 	res := g.Accuse(form)
@@ -83,9 +84,9 @@ func (s *Session) resolveAccusation(form accusation.Form) {
 	case res.Correct:
 		s.emit(EventSystem, "Обвинение верно. Попыток: %d.\n\n", res.Attempt)
 		for _, clause := range res.Summation {
-			// Клаузы саммации — речь игрока: он произносит обвинение вслух.
-			// У EventSpeech автор обязателен (спек §3), а TextSink печатает
-			// только Text — построчный вывод байт в байт не меняется.
+			// Summation clauses are the player's speech: they pronounce the
+			// accusation aloud. EventSpeech requires a speaker (spec §3), and
+			// TextSink only prints Text — line-by-line output is byte-identical.
 			s.emitSpeech(PlayerName, "  — %s\n", clause)
 		}
 		if after := g.Aftermath(); after != "" {
@@ -99,8 +100,8 @@ func (s *Session) resolveAccusation(form accusation.Form) {
 	}
 }
 
-// accusationVerdict — вердикт обвинения словами данных. Неверное обвинение и
-// отказ формы — разные вещи: первое стоит попытку, второе нет.
+// accusationVerdict — accusation verdict in data terms. A wrong accusation and
+// a refused form are different: the first costs an attempt, the second does not.
 func accusationVerdict(res core.AccusationResult) string {
 	switch {
 	case res.Refused:

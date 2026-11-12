@@ -6,16 +6,17 @@ import (
 	"testing"
 )
 
-// Справка — единственный учитель игрока: других инструкций у него нет. Строка
-// справки, чья форма не разбирается парсером, не просто бесполезна — она
-// уводит в тупик и выглядит как поломка игры.
+// The help text is the player's only teacher: they have no other instructions.
+// A help line whose form the parser does not accept is not merely useless — it
+// leads to a dead end and looks like a game malfunction.
 //
-// Плейтест это и показал: игрок трижды пробовал документированные формы
-// `search <локация>` и `stake_out <локация>`, получал «такой сущности в деле
-// нет» и решил, что механика ему недоступна.
+// A playtest confirmed this: the player tried the documented forms `search
+// <локация>` and `stake_out <локация>` three times, got "no such entity in the
+// case", and concluded the mechanic was unavailable.
 //
-// Тест держит справку контрактом: у каждого заполнителя есть образец значения,
-// и форма из справки обязана разобраться в интент с ЭТИМ значением в ЭТОМ поле.
+// This test holds the help text to a contract: every placeholder has a sample
+// value, and the form from the help must parse into an intent with THAT value in
+// THAT field.
 var placeholders = map[string]struct {
 	sample string
 	field  func(Command) string
@@ -34,11 +35,11 @@ var placeholders = map[string]struct {
 	"[кому]":        {"e_toke", func(c Command) string { return string(c.Intent.Args.Target) }},
 }
 
-// exempt — формы, которые проверять этим тестом нечем. Каждая с причиной:
-// push это приставка к другому действию, а не команда со своим аргументом.
+// exempt — forms this test cannot verify. Each has a reason:
+// push is a prefix for another action, not a command with its own argument.
 var exempt = map[string]bool{"push": true}
 
-// factPairs — глаголы, чьи «факты» ложатся не в тему, а в пару фактов.
+// factPairs — verbs whose "facts" land in a fact pair rather than in a topic.
 var factPairs = map[string]bool{"compare": true}
 
 var helpLine = regexp.MustCompile(`^([a-z_]+)((?:\s+[<\[][^>\]]+[>\]])*)`)
@@ -47,22 +48,22 @@ func TestHelpFormsActuallyParse(t *testing.T) {
 	for _, line := range strings.Split(Render{}.Help(), "\n") {
 		m := helpLine.FindStringSubmatch(strings.TrimSpace(line))
 		if m == nil {
-			continue // «реплика», rest short|long и прочие особые формы
+			continue // "реплика", rest short|long and other special forms
 		}
 		verb, args := m[1], strings.Fields(m[2])
 		if len(args) == 0 || exempt[verb] {
-			continue // команды без аргументов и приставки проверять нечем
+			continue // no way to verify argumentless commands or prefixes
 		}
 		if factPairs[verb] {
-			// Пара фактов ложится в Facts, а не в тему: проверяем состав пары.
+			// A fact pair lands in Facts, not in a topic: verify the pair's contents.
 			cmd, err := Parse(verb + " f_a f_b")
 			if err != nil {
-				t.Errorf("справка обещает «%s %s», а парсер это не берёт: %v",
+				t.Errorf("help promises %q %s, but the parser rejects it: %v",
 					verb, strings.Join(args, " "), err)
 				continue
 			}
 			if len(cmd.Facts) != 2 || cmd.Facts[0] != "f_a" || cmd.Facts[1] != "f_b" {
-				t.Errorf("справка обещает «%s %s», а факты разобрались как %v",
+				t.Errorf("help promises %q %s, but facts parsed as %v",
 					verb, strings.Join(args, " "), cmd.Facts)
 			}
 			continue
@@ -74,7 +75,7 @@ func TestHelpFormsActuallyParse(t *testing.T) {
 		for _, a := range args {
 			ph, ok := placeholders[a]
 			if !ok {
-				t.Errorf("%s: заполнитель %s не описан в тесте — добавь образец", verb, a)
+				t.Errorf("%s: placeholder %s not described in the test — add a sample", verb, a)
 				continue
 			}
 			parts = append(parts, ph.sample)
@@ -87,14 +88,14 @@ func TestHelpFormsActuallyParse(t *testing.T) {
 
 		cmd, err := Parse(verb + " " + strings.Join(parts, " "))
 		if err != nil {
-			t.Errorf("справка обещает «%s %s», а парсер это не берёт: %v",
+			t.Errorf("help promises %q %s, but the parser rejects it: %v",
 				verb, strings.Join(args, " "), err)
 			continue
 		}
 		for i, check := range checks {
 			if got := check(cmd); got != parts[i] {
-				t.Errorf("справка обещает «%s %s»: %s должно попасть в своё поле, "+
-					"а поле содержит %q", verb, strings.Join(args, " "), names[i], got)
+				t.Errorf("help promises %q %s: %s should land in its field, but the field contains %q",
+					verb, strings.Join(args, " "), names[i], got)
 			}
 		}
 	}

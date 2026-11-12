@@ -12,26 +12,27 @@ import (
 	"github.com/kliuchnikovv/dnd/view"
 )
 
-// resolveRuleset — тонкий шов над view.LookupRuleset для CLI: пустое имя
-// правила (нет rules у дела / низкоуровневый путь без character-owned ruleset)
-// молча падает в Порог; известное имя ищется в реестре; неизвестное — тоже
-// Порог, но с предупреждением (это уже сбой конфигурации, а не легаси). Так
-// презентация не ссылается на RefRuleset напрямую в turn-пути.
+// resolveRuleset — a thin shim over view.LookupRuleset for the CLI: an empty
+// ruleset name (no rules on the case / low-level path without a
+// character-owned ruleset) silently falls back to Threshold; a known name is
+// looked up in the registry; an unknown name also falls back to Threshold but
+// with a warning (that is a configuration failure, not legacy). This keeps the
+// presentation from referencing RefRuleset directly in the turn path.
 func resolveRuleset(k core.RulesetKind) view.Ruleset {
 	if k != "" {
 		if rs, ok := view.LookupRuleset(k); ok {
 			return rs
 		}
-		log.Printf("view: неизвестное правило %q — фолбэк на %q", k, core.RulesetThreshold)
+		log.Printf("view: unknown ruleset %q — falling back to %q", k, core.RulesetThreshold)
 	}
 	rs, _ := view.LookupRuleset(core.RulesetThreshold)
 	return rs
 }
 
-// surfacedMeters печатает ТОЛЬКО всплывшие меры, «Метка: значение[/потолок]».
-// Скрытая мера на экран не идёт: что показать сейчас, решил флаг Surface
-// правила, а не печать. Формат с потолком и без — по наличию Max: у раны он
-// есть, у grit нет.
+// surfacedMeters prints ONLY surfaced meters, "Label: value[/max]".
+// A hidden meter does not go to the screen: what to show now was decided by
+// the ruleset's Surface flag, not by the print. The format with and without a
+// ceiling depends on the presence of Max: a wound has one, grit does not.
 func surfacedMeters(ms []view.Meter) string {
 	var b strings.Builder
 	for _, m := range ms {
@@ -47,69 +48,74 @@ func surfacedMeters(ms []view.Meter) string {
 	return b.String()
 }
 
-// ProseKind — что описывает проза: обстановку или исход хода.
+// ProseKind — what the prose describes: the scene or a turn outcome.
 type ProseKind string
 
 const (
 	ProsePlace   ProseKind = "place"
 	ProseOutcome ProseKind = "outcome"
-	// ProseBriefing — с чем игрока прислали. Свой вид, а не место и не исход:
-	// это не то, что игрок видит вокруг, и не то, что он только что сделал, —
-	// это то, что ему рассказали до приезда.
+	// ProseBriefing — what the player was sent with. Its own kind, not place
+	// and not outcome: it is not what the player sees around them, and not what
+	// they just did — it is what they were told before they arrived.
 	ProseBriefing ProseKind = "briefing"
-	// ProseProbe — отклик на свободную пробу. Не исход: исхода не было, ядро
-	// хода не считало, и описывать «чем оно кончилось» нечего. Мастер
-	// показывает, что игрок при этом увидел и почувствовал, — и ничего больше.
+	// ProseProbe — the response to a free probe. Not an outcome: there was none,
+	// the core did not count a turn, and there is nothing to describe "how it
+	// ended". The Master shows what the player saw and felt — nothing more.
 	ProseProbe ProseKind = "probe"
-	// ProseReply — прямая речь NPC в ответ на обращение игрока. Идёт после
-	// обрамляющего исхода: исход показал обстановку, реплика — сами слова.
+	// ProseReply — an NPC's direct speech in response to the player's address.
+	// Comes after the framing outcome: the outcome showed the scene, the reply
+	// gives the actual words.
 	ProseReply ProseKind = "reply"
-	// ProseClarify — диегетический отклик на неясное обращение: мир не понял, к
-	// кому/о чём игрок, и ждёт, пока скажет яснее. Ход не состоялся.
+	// ProseClarify — a diegetic response to an unclear address: the world did
+	// not understand whom/what the player meant and waits for them to say more
+	// clearly. The turn did not happen.
 	ProseClarify ProseKind = "clarify"
 )
 
-// Prose — заказ на прозу Мастера.
+// Prose — a prose request to the Master.
 type Prose struct {
 	Kind  ProseKind
 	Frame string
 	Scene []string
-	// Outcome — что произошло, словами без механики.
+	// Outcome — what happened, in words without mechanics.
 	Outcome []string
-	// Probe — что игрок пробует, когда словарь такого не выражает. Только у
-	// ProseProbe: у остальных видов ход заявлен глаголом, и пробы нет.
+	// Probe — what the player tries when the vocabulary cannot express it. Only
+	// on ProseProbe: for other kinds the turn was declared as a verb, and there
+	// is no probe.
 	Probe string
-	// Speaking — тот, кто сейчас ответит своей репликой. Мастеру нельзя ни
-	// говорить за него, ни описывать, как он себя повёл: реплика идёт
-	// следующей строкой, и проза успевала ей противоречить — сперва «он
-	// отвечает охотнее, чем ждали», а потом сухое «Что вам надобно?».
+	// Speaking — who will reply with their own line. The Master must neither
+	// speak for them nor describe their behaviour: the line comes on the next
+	// row, and prose was able to contradict it — first "he answers more readily
+	// than expected", then a dry "What do you need?".
 	Speaking string
-	// Speaker — карточка отвечающего NPC для KindReply: голос, быт, отношение,
-	// незакрытое, желания, память разговора. Не путать со Speaking (это только
-	// имя, оно едет и в non-reply, чтобы Мастер за него не договаривал). У
-	// прозы, кроме реплики, поле nil: там персонаж не отвечает.
+	// Speaker — the responding NPC's card for KindReply: voice, background,
+	// disposition, open business, desires, conversation memory. Not to be
+	// confused with Speaking (that is only the name, it goes even in non-reply
+	// to keep the Master from speaking on the character's behalf). For prose
+	// other than reply the field is nil: no character is responding there.
 	Speaker *master.Speaker
-	// State — доверенный дайджест состояния (core.StateDigest). Пусто —
-	// проза не проверяется на противоречие состоянию. У брифинга пусто
-	// намеренно: это единственное место, где игроку легально сообщают факты
-	// дела, и гвардить его состоянием нельзя.
+	// State — a trusted state digest (core.StateDigest). Empty means prose is
+	// not checked for contradictions with state. Empty on a briefing by design:
+	// it is the one place where the player may legitimately be told case facts,
+	// and guarding it with state is wrong.
 	State []string
 }
 
 type Render struct {
-	// Narrate переписывает авторский текст прозой Мастера. Пустой — печатается
-	// авторский текст: игра без моделей обязана работать как раньше.
+	// Narrate rewrites authored text as the Master's prose. Nil means the
+	// authored text is printed: a game without models must work as before.
 	//
-	// Структура остаётся кодовой: заголовок, цели, выходы, бросок и «узнали»
-	// печатает презентация, а не модель.
+	// The structure remains in code: heading, targets, exits, roll and "learned"
+	// are printed by the presentation, not the model.
 	Narrate func(Prose) string
-	// Ruleset — имя правила текущей сессии (совпадает с core.RulesetKind дела).
-	// Пусто — низкоуровневый путь (тесты, легаси без character-owned ruleset):
-	// State падает в Порог через resolveRuleset без предупреждения.
+	// Ruleset — the ruleset name for this session (matches the case's
+	// core.RulesetKind). Empty means the low-level path (tests, legacy without
+	// a character-owned ruleset): State falls back to Threshold through
+	// resolveRuleset without a warning.
 	Ruleset core.RulesetKind
 }
 
-// prose — авторский текст либо его оживлённая версия.
+// prose — authored text or its animated version.
 func (r Render) prose(p Prose) string {
 	if r.Narrate == nil || strings.TrimSpace(p.Frame) == "" {
 		return p.Frame
@@ -117,9 +123,10 @@ func (r Render) prose(p Prose) string {
 	return r.Narrate(p)
 }
 
-// Briefing — авторское введение в дело, оживлённое Мастером. Механику сюда не
-// мешаем: список известного печатает Known, и по той же причине, по которой
-// бросок печатает код, — прозе нельзя доверять точность.
+// Briefing — the authored case introduction, animated by the Master.
+// Mechanics do not go here: the known-facts list is printed by Known, for the
+// same reason the roll is printed by code — prose cannot be trusted for
+// accuracy.
 func (r Render) Briefing(g *core.Game) string {
 	if strings.TrimSpace(g.Briefing) == "" {
 		return ""
@@ -127,9 +134,9 @@ func (r Render) Briefing(g *core.Game) string {
 	return r.prose(Prose{Kind: ProseBriefing, Frame: g.Briefing}) + "\n"
 }
 
-// Known — что игрок знает и что несёт, на старте. Факты называются СВОИМИ
-// СЛОВАМИ, а не идентификаторами: экран facts показывает f_-ключи, потому что
-// там они нужны для compare, а брифинг читают как текст.
+// Known — what the player knows and carries, at the start. Facts are named in
+// their own words, not as identifiers: the facts screen shows f_-keys because
+// they are needed there for compare, and the briefing is read as text.
 func (Render) Known(g *core.Game) string {
 	var b strings.Builder
 	if bank := g.K.TopicBank(); len(bank) > 0 {
@@ -147,8 +154,8 @@ func (Render) Known(g *core.Game) string {
 	return b.String()
 }
 
-// sceneOf — что видно вокруг. Мастеру это нужно, чтобы не противоречить
-// обстановке.
+// sceneOf — what can be seen around. The Master needs it to avoid
+// contradicting the setting.
 func sceneOf(g *core.Game) []string {
 	loc := g.DB.Locations[g.Node]
 	out := []string{"Место: " + loc.Name}
@@ -175,21 +182,22 @@ func (r Render) Scene(g *core.Game) string {
 	return b.String()
 }
 
-// Probe — отклик на свободную пробу.
+// Probe — a response to a free probe.
 //
-// Рамка кодовая, а не авторская, и это выбор. У Мастера пустая рамка означает
-// молчание — описывать нечего, — а молчание игрок читает как поломку. Завести
-// же под пробу ключ дела значило бы завести дыру: незаполненный ключ печатается
-// как [probe.n_quay] и живёт так до самого демо. Своеобразие отклика несут
-// сцена и слова самой пробы, а не авторская строка, которой ни в одном деле
-// пока нет.
+// The frame is code, not authored, and that is a choice. An empty frame on the
+// Master means silence — nothing to describe — and silence reads as a crash.
+// Creating a case key for a probe would create a hole: an unfilled key prints
+// as [probe.n_quay] and stays that way until the demo. The flavour of the
+// response is carried by the scene and the probe words themselves, not by an
+// authored line that no case has yet.
 func (r Render) Probe(g *core.Game, probe string) string {
 	return r.prose(Prose{Kind: ProseProbe, Frame: probeFallback, Probe: probe,
 		Scene: sceneOf(g), State: core.StateDigest(g, core.TurnResult{}).Lines()}) + "\n"
 }
 
-// Turn печатает исход хода. Отказ и провал оформлены по-разному намеренно:
-// отказ не потратил ход, и игрок должен видеть это без раздумий.
+// Turn prints the turn outcome. A refusal and a failure are formatted
+// differently on purpose: a refusal did not spend a turn, and the player must
+// see this without thinking.
 func (r Render) Turn(g *core.Game, in core.Intent, t core.TurnResult) string {
 	if t.Refused {
 		return "нельзя: " + t.Refusal + "\n"
@@ -201,8 +209,8 @@ func (r Render) Turn(g *core.Game, in core.Intent, t core.TurnResult) string {
 			Outcome: outcomeOf(g, t), Speaking: speakerName(g, in, t),
 			State: core.StateDigest(g, t).Lines()}))
 	}
-	// Бросок печатается, только если он был: у безопасного действия кость не
-	// трогается, и Log.Die остаётся нулём.
+	// The roll is printed only if there was one: a safe action does not touch
+	// the die, and Log.Die stays zero.
 	if t.Res != nil && t.Res.Log.Die != 0 {
 		b.WriteString(r.roll(*t.Res))
 	}
@@ -224,15 +232,15 @@ func (r Render) Turn(g *core.Game, in core.Intent, t core.TurnResult) string {
 	return b.String()
 }
 
-// speakerName — имя того, кто сейчас ответит своей репликой. Пусто, если
-// отвечать никто не будет: тогда Мастер остаётся единственным голосом, и
-// запрещать ему нечего.
+// speakerName — the name of whoever will reply with their own line. Empty if
+// nobody will reply: then the Master remains the only voice and there is
+// nothing to restrict.
 //
-// На ходу, выдавшем факт, решение принимает ядро (TurnResult.SpokenBy), а
-// презентация его читает. Своего правила здесь больше нет: прежнее «есть
-// Learned — значит никто не ответит» глушило и стражника, которому есть что
-// сказать, и труп, которому нечего, — а Мастер, оставшись без запрета,
-// договаривал за персонажа сам.
+// On a turn that produced a fact, the core decides (TurnResult.SpokenBy) and
+// the presentation reads it. No separate rule lives here anymore: the old
+// "if there's a Learned, nobody replies" silenced both the guard who had
+// something to say and the corpse who had nothing — and the Master, left
+// without a restriction, spoke on the character's behalf.
 func speakerName(g *core.Game, in core.Intent, t core.TurnResult) string {
 	if id := speakerID(g, in, t); id != "" {
 		return g.DB.Entities[id].Name
@@ -240,13 +248,13 @@ func speakerName(g *core.Game, in core.Intent, t core.TurnResult) string {
 	return ""
 }
 
-// speakerID — тот же выбор говорящего, но идентификатором. Нужен, чтобы
-// подтянуть его дневник в карточку реплики: имя — это только подпись, а
-// карточка требует ключа для join в Dossiers.
+// speakerID — the same speaker choice, as an identifier. Needed to pull their
+// dossier into the reply card: the name is just a label, and the card requires
+// a key for the join in Dossiers.
 func speakerID(g *core.Game, in core.Intent, t core.TurnResult) store.EntityID {
-	// Ход выдал факт: кто его произнесёт — решило ядро. SpokenBy пуст, если
-	// произносить некому (факт от вещи), и Мастер остаётся единственным
-	// голосом — говорящего для реплики тогда нет.
+	// The turn produced a fact: who pronounces it was decided by the core.
+	// SpokenBy is empty if nobody can speak it (fact from an object), and the
+	// Master remains the only voice — no speaker for the reply then.
 	if len(t.Learned) > 0 {
 		return t.SpokenBy
 	}
@@ -257,19 +265,20 @@ func speakerID(g *core.Game, in core.Intent, t core.TurnResult) store.EntityID {
 	return e.ID
 }
 
-// outcomeOf — что только что произошло, словами без механики. Мастер
-// описывает исход, поэтому исход обязан до него доехать; ключ факта тут
-// законен — парти его уже знает, а правды дела в нём нет.
+// outcomeOf — what just happened, in words without mechanics. The Master
+// describes the outcome, so the outcome must reach them; a fact key is
+// legitimate here — the party already knows it, and no case truth is in it.
 func outcomeOf(g *core.Game, t core.TurnResult) []string {
 	var out []string
 	if t.Res != nil {
 		out = append(out, "исход: "+t.Res.Class.String())
 	}
-	// Факт, который произнесёт персонаж, Мастеру не отдаётся. Запрета «не
-	// говори за него» мало: Мастер обязан показать, чем кончился ход, а
-	// кончился он фактом — и живой прогон получил факт в кавычках Нильса, а
-	// следом то же от самого Нильса. Тот же приём, что с отказом гейта:
-	// подсказать нечем структурно, потому что содержания в промпте нет.
+	// A fact that a character will pronounce is not handed to the Master.
+	// Forbidding "don't speak for them" is not enough: the Master must show
+	// how the turn ended, and it ended with a fact — a live run got the fact
+	// in Nils's quotes, then the same from Nils himself. Same approach as
+	// with the gate refusal: nothing to hint with structurally, because there
+	// is no content in the prompt.
 	if t.SpokenBy == "" {
 		for _, l := range t.Learned {
 			out = append(out, "узнали: "+g.DB.Facts[l.Fact].Key)
@@ -298,8 +307,9 @@ func (Render) roll(res core.Resolution) string {
 		res.Log.Die, strings.Join(terms, " "), res.Log.Threshold, res.Class, res.Margin)
 }
 
-// Items — что парти несёт. Игрок обязан это видеть: предъявлять придётся по
-// имени, а угадывать содержимое своих карманов — не игра.
+// Items — what the party is carrying. The player must see this: they will need
+// to present items by name, and guessing the contents of their own pockets is
+// not the game.
 func (Render) Items(g *core.Game) string {
 	carried := g.Carried()
 	if len(carried) == 0 {
@@ -315,8 +325,8 @@ func (Render) Items(g *core.Game) string {
 	return b.String()
 }
 
-// Facts — единственный интерфейс к корроборации. По нему видно, зачем нужен
-// третий независимый источник.
+// Facts — the single interface to corroboration. It makes clear why a third
+// independent source is needed.
 func (Render) Facts(g *core.Game) string {
 	bank := g.K.TopicBank()
 	if len(bank) == 0 {
@@ -337,10 +347,10 @@ func (Render) Facts(g *core.Game) string {
 		fmt.Fprintf(&b, "%s %-24s %.3f  ← %s\n",
 			mark, f, g.K.Confidence(f), strings.Join(names, ", "))
 	}
-	// Легенда обязана сказать не только что значит звёздочка, но и чего она НЕ
-	// значит. Плейтест прочитал её как условие обвинения и остановился, имея
-	// на руках всё нужное: слот обвинения открывает знание факта, а
-	// подтверждение делает дело крепким.
+	// The legend must say not only what the star means but also what it does
+	// NOT mean. Playtesting read it as the accusation condition and stopped
+	// with everything needed: the accusation slot is opened by knowing the
+	// fact, and corroboration makes the case strong.
 	b.WriteString("(* — подтверждён тремя независимыми источниками; " +
 		"обвинять можно и без звёздочки — она про крепость дела, не про право)\n")
 	return b.String()
@@ -349,13 +359,15 @@ func (Render) Facts(g *core.Game) string {
 func (r Render) State(g *core.Game) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "узел: %s\n", g.Node)
-	// Меры печатаются из дескрипторов правила и ТОЛЬКО всплывшие: здоровый
-	// персонаж не видит строки ран. Минимализм держит правило флагом Surface, а
-	// не презентация по своему усмотрению — тот же surfacing уйдёт и клиенту.
-	// Меры берём из view-реестра по правилу дела: у threshold-сессии это Порог,
-	// у dnd5e — свои меры (спека 2). Прямая ссылка на RefRuleset{} осталась бы
-	// хардкодом Порога и в CLI, поэтому идём через LookupRuleset и падаем в
-	// Порог только по фолбэку (с предупреждением).
+	// Meters are printed from the ruleset's descriptors and ONLY when surfaced:
+	// a healthy character does not see a wound line. Minimalism is held by the
+	// Surface flag in the rule, not by the presentation's discretion — the same
+	// surfacing will go to the client too.
+	// Meters come from the view registry by the case's ruleset: for a threshold
+	// session that is Threshold, for dnd5e — its own meters (spec 2). A direct
+	// reference to RefRuleset{} would hardcode Threshold in the CLI too, so we
+	// go through LookupRuleset and fall back to Threshold only as a fallback
+	// (with a warning).
 	b.WriteString(surfacedMeters(resolveRuleset(r.Ruleset).Meters(g)))
 	fmt.Fprintf(&b, "попыток обвинения: %d\n", g.Attempts)
 	if g.Incapacitated() {
@@ -405,12 +417,12 @@ quit                            выйти
 `
 }
 
-// Survey печатает интерактивные цели узла: холдеров и пропы в одном списке,
-// без разметки, в стабильном порядке по имени.
+// Survey prints the interactive targets at the current node: holders and props
+// in one list, without markup, in a stable order by name.
 //
-// Разметка здесь была бы карту решения: игрок, видящий, какие четыре цели
-// «настоящие», не расследует, а перебирает. Половина списка инертна, и узнать,
-// какая именно, можно только потрогав.
+// Markup here would be a solution map: a player who sees which four targets are
+// "real" is not investigating, they are iterating. Half the list is inert, and
+// the only way to find out which half is to touch it.
 func (Render) Survey(g *core.Game) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "== %s ==\n", g.DB.Locations[g.Node].Name)
@@ -418,9 +430,10 @@ func (Render) Survey(g *core.Game) string {
 	return b.String()
 }
 
-// targetList — холдеры и пропы одним перечнем, отсортированные по имени.
-// Единственное место, где строится список целей: сцена и survey обязаны
-// печатать одно и то же, иначе одна из двух команд начнёт выдавать граф.
+// targetList — holders and props in one sorted-by-name list.
+// The single place where the target list is built: Scene and Survey must print
+// the same thing; otherwise one of the two commands would start producing the
+// graph.
 func targetList(g *core.Game) string {
 	type target struct{ name, id string }
 	var all []target
@@ -444,10 +457,10 @@ func targetList(g *core.Game) string {
 	return b.String()
 }
 
-// costNames переводит таксономию ядра на язык игрока. Ложный след и половина
-// эффекта сюда не входят: у них своя, более заметная строка, и дублировать её
-// в перечне цен незачем. Цена, видимая только
-// когда часы заполнятся, — это не цена, а сюрприз через двадцать минут.
+// costWords translates core cost taxonomy into player language. False leads
+// and half-effect are not in here: they have their own, more visible line, and
+// duplicating them in the cost list is unnecessary. A cost visible only when
+// the clock fills is not a cost — it is a surprise twenty minutes later.
 var costWords = map[core.CostKind]string{
 	core.CostTickClock:       "часы сдвинулись",
 	core.CostDebt:            "за вами теперь должок",

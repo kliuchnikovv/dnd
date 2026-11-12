@@ -128,13 +128,13 @@ type Provider interface {
 }
 
 var (
-	ErrKillSwitch   = errors.New("llm: суточный потолок расхода превышен, шлюз закрыт")
-	ErrUserBudget   = errors.New("llm: суточный потолок пользователя превышен")
-	ErrPartyBudget  = errors.New("llm: суточный потолок парти превышен")
-	ErrTurnCalls    = errors.New("llm: превышено число вызовов на ход")
-	ErrNoProvider   = errors.New("llm: для роли не осталось доступных провайдеров")
-	ErrSchemaUnsafe = errors.New("llm: роль предлагает ядру изменение, а провайдер не гарантирует схему")
-	ErrUnknownModel = errors.New("llm: у модели нет цены в таблице")
+	ErrKillSwitch   = errors.New("llm: daily spend limit exceeded, gateway closed")
+	ErrUserBudget   = errors.New("llm: daily user budget exceeded")
+	ErrPartyBudget  = errors.New("llm: daily party budget exceeded")
+	ErrTurnCalls    = errors.New("llm: per-turn call limit exceeded")
+	ErrNoProvider   = errors.New("llm: no providers available for the role")
+	ErrSchemaUnsafe = errors.New("llm: role proposes a core change but the provider does not guarantee schema")
+	ErrUnknownModel = errors.New("llm: model has no price in the table")
 )
 
 // turnKey — ключ хода в контексте. Потолок вызовов на ход защищает от цикла
