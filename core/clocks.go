@@ -6,8 +6,8 @@ import (
 	"github.com/kliuchnikovv/dnd/store"
 )
 
-// Clocks — часы давления. Заполнение не проигрыш: оно меняет мир через
-// Consequence, а mandatory-путь к каждому факту сохраняется по построению дела.
+// Clocks — pressure clocks. Filling is not a loss: it changes the world through
+// Consequence, and a mandatory path to every fact is preserved by case construction.
 type Clocks struct {
 	db    *store.DB
 	fired map[store.ClockID]bool
@@ -17,8 +17,8 @@ func NewClocks(db *store.DB) *Clocks {
 	return &Clocks{db: db, fired: map[store.ClockID]bool{}}
 }
 
-// Tick продвигает часы на n сегментов и возвращает последствия, сработавшие
-// именно сейчас. Заполненные часы больше не срабатывают.
+// Tick advances the clock by n segments and returns the consequences that fired
+// right now. Filled clocks no longer fire.
 func (c *Clocks) Tick(id store.ClockID, n int) []store.Consequence {
 	cl, ok := c.db.Clocks[id]
 	if !ok {
@@ -38,8 +38,8 @@ func (c *Clocks) Tick(id store.ClockID, n int) []store.Consequence {
 	return []store.Consequence{cl.OnFill}
 }
 
-// TickAll продвигает все часы с политикой on_cost — цена провала бьёт по
-// каждому из них, если дело не указало иного.
+// TickAll advances all clocks with policy on_cost — the failure cost hits
+// each of them unless the case specified otherwise.
 func (c *Clocks) TickAll(n int) []store.Consequence {
 	var out []store.Consequence
 	for _, cl := range c.Snapshot() {
@@ -55,8 +55,8 @@ func (c *Clocks) Filled(id store.ClockID) bool {
 	return ok && cl.Filled >= cl.Segments
 }
 
-// Snapshot возвращает часы в стабильном порядке по ID — для вывода и для
-// детерминированного обхода.
+// Snapshot returns clocks in stable ID order — for display and deterministic
+// traversal.
 func (c *Clocks) Snapshot() []store.Clock {
 	out := make([]store.Clock, 0, len(c.db.Clocks))
 	for _, cl := range c.db.Clocks {
@@ -66,9 +66,9 @@ func (c *Clocks) Snapshot() []store.Clock {
 	return out
 }
 
-// Stalled — часы давления вышли, а верного обвинения нет. Это висяк: прогон
-// заканчивается, но текстом, а не молчанием. Раскрытое дело висяком не
-// становится, сколько бы ни натикало после.
+// Stalled — pressure clocks have run out and no correct accusation was made.
+// This is a cold case: the run ends, but with narrative, not silence. A solved
+// case never becomes a cold case no matter how many ticks follow.
 func (g *Game) Stalled() bool {
 	if g.solved {
 		return false

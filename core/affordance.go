@@ -6,50 +6,54 @@ import (
 	"github.com/kliuchnikovv/dnd/store"
 )
 
-// Аффордансы — 2–4 варианта хода, которые игра предлагает игроку каждый ход.
+// Affordances are 2–4 move options the game offers the player each turn.
 //
-// Смысл не в удобстве, а в том, чтобы показать, что здесь вообще уместно.
-// Свободный ввод остаётся равноправным: это ускорители, а не меню.
+// The purpose is not convenience but showing what is appropriate here at all.
+// Free input remains a first-class option: these are shortcuts, not a menu.
 //
-// Набор строит КОД, а не модель, и это решение о безопасности, а не о цене.
-// Утечка в подсказках живёт не в формулировке, а в самом наборе: список, где
-// одна опция ведёт к разгадке, спойлерит безупречными словами. Здесь генератор
-// не читает граф держателей вовсе — и «вариант, ведущий к разгадке» не может
-// попасть в набор по построению, а не по аккуратности (ADR-0003, T2).
+// The set is built by CODE, not by a model, and that is a security decision,
+// not a cost one. The leak in hints lives not in the wording but in the set
+// itself: a list where one option leads to the solution spoils with perfect
+// words. Here the generator never reads the holder graph at all — so a
+// "solution-leading option" cannot appear in the set by construction, not by
+// carefulness (ADR-0003, T2).
 //
-// Он же детерминирован: набор — часть той же правды, что (seed, script).
+// It is also deterministic: the set is part of the same truth as (seed, script).
 
-// Affordance — предложенный вариант хода.
+// Affordance — a proposed move option.
 //
-// Слов здесь нет: формулировку даёт презентация, и это не педантизм. Ядро
-// говорит, ЧТО можно сделать; как это назвать по-русски — вопрос того слоя,
-// который печатает. Оживить формулировку моделью можно будет, не тронув набор.
+// No words here: wording is provided by the presentation layer, and that is
+// not pedantry. The core says WHAT can be done; how to phrase it is a question
+// for the layer that prints. The wording can be enriched by a model later
+// without touching the set.
 type Affordance struct {
 	Intent Intent
-	// Check — класс проверки; пусто, если броска не будет.
+	// Check — check class; empty if no roll will occur.
 	//
-	// Класс, а не порог. Порог живёт в гейте держателя, то есть в данных дела:
-	// напечатать число значило бы разметить, у каких целей есть авторский
-	// контент. Класс выводится из реестра глаголов и о деле не знает ничего.
+	// A class, not a threshold. The threshold lives in the holder's gate, i.e.
+	// in the case data: printing a number would mark which targets have authored
+	// content. The class is derived from the verb registry and knows nothing about
+	// the case.
 	Check VerbClass
-	// Reply — это реплика, а не действие: то, что игрок СКАЖЕТ. Отдельным
-	// полем, а не по классу глагола: question — класс расследования, а
-	// осмотр детали на выходе из разговора социальным не станет никогда.
-	// Презентация по этому полю решает, брать ли строку в кавычки.
+	// Reply means this is a line of dialogue, not an action: what the player SAYS.
+	// A separate field, not derived from verb class: "question" is an investigation
+	// class, and examining a prop on exiting a conversation will never become social.
+	// The presentation uses this field to decide whether to put the string in quotes.
 	Reply bool
 }
 
-// affordanceLimit — сколько вариантов показывается. Четыре, потому что список
-// длиннее читается как меню и вытесняет то, ради чего он и нужен, — мысль о
-// том, что можно написать своими словами.
+// affordanceLimit — how many options are shown. Four, because a longer list
+// reads as a menu and displaces the very thing it is there for — the thought
+// that you can type in your own words.
 const affordanceLimit = 4
 
-// Affordances — набор вариантов из read scope.
+// Affordances — the set of options from read scope.
 //
-// with — собеседник, если разговор идёт. Параметром, а не выведенным изнутри:
-// память разговора пишет актёр, и без моделей она пуста — набор реплик не
-// появлялся бы в прогоне без моделей вовсе. Детерминизм цел: собеседник
-// восстанавливается реплеем, потому что реплей идёт тем же путём применения.
+// with — the conversation partner, if a conversation is ongoing. Passed as a
+// parameter, not derived internally: conversation memory is written by the actor,
+// and without models it is empty — the reply set would not appear in a modelless
+// run at all. Determinism is preserved: the partner is restored by replay because
+// replay follows the same application path.
 func (g *Game) Affordances(with store.EntityID) []Affordance {
 	if g.talkingTo(with) {
 		return g.replies(with)
@@ -57,8 +61,8 @@ func (g *Game) Affordances(with store.EntityID) []Affordance {
 	return g.actions()
 }
 
-// talkingTo — идёт ли разговор. Ушедший собеседник разговором не считается:
-// говорить с тем, кого здесь нет, не о чем.
+// talkingTo — whether a conversation is in progress. A partner who has left
+// does not count: there is nothing to say to someone who is not here.
 func (g *Game) talkingTo(with store.EntityID) bool {
 	if with == "" {
 		return false
@@ -67,19 +71,20 @@ func (g *Game) talkingTo(with store.EntityID) bool {
 	return ok && e.Kind == store.EntityNPC && e.Node == g.Node
 }
 
-// replyLimit — сколько реплик показывается. Три, потому что четвёртая строка
-// отдана выходу: из разговора должен быть выход одним нажатием, а не только
-// словами.
+// replyLimit — how many replies are shown. Three, because the fourth slot is
+// reserved for exit: there must be a one-action way out of a conversation,
+// not only through words.
 const replyLimit = 3
 
-// replies — что можно сказать этому человеку.
+// replies — what can be said to this person.
 //
-// Кандидаты в фиксированном приоритете; берутся первые три подходящих.
+// Candidates in fixed priority; the first three matching ones are taken.
 //
-// Реплик выходит ровно три, и это не совпадение: первый слот заполняется всегда
-// (тема есть — спрашиваем про неё, нет — спрашиваем открыто), а вопрос о мире и
-// нажим законны при любом собеседнике. Предъявление поэтому и стоит вторым —
-// иначе его вытесняло бы то, что доступно всегда.
+// Exactly three replies come out, and that is not a coincidence: the first
+// slot is always filled (there is a topic — ask about it, no topic — ask
+// openly), and asking about the world and pressing are valid with any partner.
+// Presenting is therefore second — otherwise it would be displaced by what is
+// always available.
 func (g *Game) replies(with store.EntityID) []Affordance {
 	var out []Affordance
 	add := func(in Intent, ok bool) {
@@ -90,23 +95,24 @@ func (g *Game) replies(with store.EntityID) []Affordance {
 		out = append(out, Affordance{Intent: in, Check: checkOf(in.Verb), Reply: true})
 	}
 
-	// Расспросить про тему. Какую — см. weakestTopic. Тем известно ноль —
-	// открытый вопрос: человек расскажет то, что готов рассказать.
+	// Ask about a topic. Which one — see weakestTopic. Zero topics known —
+	// open question: the person will tell what they are willing to tell.
 	topic, hasTopic := g.weakestTopic()
 	add(Intent{Verb: "question", Args: Args{Target: with, Topic: topic}}, hasTopic)
 	add(Intent{Verb: "question", Args: Args{Target: with}}, !hasTopic)
 
-	// Предъявить — один раз на человека. Показать ту же бумагу второй раз не
-	// ход, а повтор: сдвиг расположения ядро всё равно даёт однократно.
+	// Present — once per person. Showing the same paper a second time is not
+	// a move but a repeat: the disposition shift the core gives is one-time anyway.
 	item, hasItem := g.unshownItem(with)
 	add(Intent{Verb: "present", Args: Args{Item: item, Target: with}}, hasItem)
 
-	// Спросить о мире. Законен всегда, о деле не выдаёт ничего — это та
-	// реплика, которой держат разговор, когда по делу спросить нечего.
+	// Ask about the world. Always valid; reveals nothing about the case — this
+	// is the reply that keeps a conversation going when there is nothing case-related
+	// to ask.
 	add(Intent{Verb: "ask_about", Args: Args{Target: with}}, true)
 
-	// Надавить. Стоит последним из кандидатов: до трёх набирают предыдущие, и
-	// сюда доходит только разговор, где предъявлять нечего.
+	// Press. Last among candidates: the previous ones fill up to three, and
+	// this is only reached in a conversation where there is nothing to present.
 	add(Intent{Verb: "threaten_verbally", Args: Args{Target: with}}, true)
 
 	if exit, ok := g.exit(); ok {
@@ -115,10 +121,10 @@ func (g *Game) replies(with store.EntityID) []Affordance {
 	return out
 }
 
-// exit — вариант, которым выходят из разговора.
+// exit — the option used to leave a conversation.
 //
-// Осмотр вперёд перехода: он оставляет игрока на месте, а выход из разговора
-// не обязан быть уходом из сцены.
+// Examine before transition: it leaves the player in place, and exiting a
+// conversation need not mean leaving the scene.
 func (g *Game) exit() (Affordance, bool) {
 	if prop, ok := g.firstProp(); ok {
 		return Affordance{Intent: Intent{Verb: "examine", Actor: g.Actor,
@@ -131,12 +137,13 @@ func (g *Game) exit() (Affordance, bool) {
 	return Affordance{}, false
 }
 
-// weakestTopic — известный факт с наименьшей подтверждённостью.
+// weakestTopic — the known fact with the lowest corroboration.
 //
-// Правило не произвольное: детектив, обходящий свидетелей ради второго
-// источника шаткой улики, занят ровно этим. Считается целиком из
-// party_knowledge, без графа держателей, и вращается само — подтвердил,
-// слабейшим стал другой. Ничьи решает порядок банка, то есть идентификатор.
+// The rule is not arbitrary: a detective revisiting witnesses for a second
+// source on a shaky piece of evidence is doing exactly this. Computed entirely
+// from party_knowledge, without the holder graph, and self-rotating — once
+// corroborated, another becomes the weakest. Ties are broken by bank order,
+// i.e. by identifier.
 func (g *Game) weakestTopic() (store.FactID, bool) {
 	bank := g.K.TopicBank()
 	if len(bank) == 0 {
@@ -151,7 +158,7 @@ func (g *Game) weakestTopic() (store.FactID, bool) {
 	return weakest, true
 }
 
-// unshownItem — первое носимое, которого этому человеку ещё не показывали.
+// unshownItem — the first carried item that has not yet been shown to this person.
 func (g *Game) unshownItem(to store.EntityID) (string, bool) {
 	for _, item := range g.Carried() {
 		if !g.D.Presented(to, item.ID) {
@@ -161,7 +168,7 @@ func (g *Game) unshownItem(to store.EntityID) (string, bool) {
 	return "", false
 }
 
-// actions — что можно сделать, когда разговор не идёт.
+// actions — what can be done when no conversation is in progress.
 func (g *Game) actions() []Affordance {
 	var out []Affordance
 	add := func(a Affordance, ok bool) {
@@ -173,10 +180,10 @@ func (g *Game) actions() []Affordance {
 		out = append(out, a)
 	}
 
-	// По одному варианту на человека, а не два на первого. «Заговорить с
-	// Берном» и «расспросить Берна» рядом читаются как один ход, написанный
-	// дважды: живой прогон получил их первыми двумя строками и не увидел
-	// разницы, а второй присутствующий в набор не попал вовсе.
+	// One option per person, not two for the first one. "Talk to Bern" and
+	// "question Bern" side by side read as one move written twice: a live run
+	// got them as the first two lines and saw no difference, while a second
+	// person present did not appear in the set at all.
 	npcs := g.npcsHere()
 	for _, id := range npcs {
 		add(Affordance{Intent: Intent{Verb: g.socialVerb(id),
@@ -198,18 +205,19 @@ func (g *Game) actions() []Affordance {
 	return out
 }
 
-// socialVerb — с чего начать с этим человеком.
+// socialVerb — how to open with this person.
 //
-// Глагол идёт за разговором: предлагать «заговорить» тому, с кем беседа уже
-// идёт, значит начинать её заново, а «расспросить» до знакомства — допрос с
-// порога. Признак — собственная память разговора парти, то есть то, при чём
-// игрок присутствовал.
+// The verb follows the conversation: offering "talk to" to someone you are
+// already talking to would restart it, and "question" before an introduction
+// is an interrogation from the doorstep. The signal is the party's own
+// conversation memory, i.e. what the player was present for.
 //
-// Вопрос ОТКРЫТЫЙ, без темы, и это отступление от первой редакции дизайна.
-// Тема в вопросе принимается ядром только тогда, когда цель этот факт держит:
-// вариант «спросить Берна про шнур» появлялся бы ровно там, где Берн про шнур
-// знает, — и само его появление выдавало бы авторский контент. Альтернатива —
-// предлагать ход, который ядро отклонит, то есть врать меню.
+// The question is OPEN, without a topic, and that is a departure from the
+// first design revision. A topic in a question is accepted by the core only
+// when the target holds that fact: "ask Bern about the rope" would appear
+// exactly where Bern knows about the rope — and its very appearance would
+// reveal authored content. The alternative is offering a move the core will
+// reject, i.e. lying to the menu.
 func (g *Game) socialVerb(id store.EntityID) Verb {
 	if len(g.D.Recent(id)) > 0 {
 		return "question"
@@ -217,7 +225,7 @@ func (g *Game) socialVerb(id store.EntityID) Verb {
 	return "talk_to"
 }
 
-// npcsHere — люди этого узла в стабильном порядке.
+// npcsHere — NPCs at this node in stable order.
 func (g *Game) npcsHere() []store.EntityID {
 	var out []store.EntityID
 	for _, e := range g.DB.EntitiesAt(g.Node) {
@@ -235,19 +243,20 @@ func first(ids []store.EntityID) store.EntityID {
 	return ids[0]
 }
 
-// rollDecidedElsewhere — глаголы, у которых Rolls реестра последнего слова не
-// говорит. use_ability и use_item перекрываются данными дела; move_zone не
-// бросается вообще — система правил считает недошедший переход не ценой, а
-// сбоем. Тег на таком варианте обещал бы проверку, которой не будет, а обещание
-// в меню хуже отсутствия пометки.
+// rollDecidedElsewhere — verbs where the Rolls field in the registry does not
+// have the final say. use_ability and use_item are overridden by case data;
+// move_zone does not roll at all — the rule system treats an incomplete
+// transition not as a cost but as a fault. A tag on such an option would
+// promise a check that will not happen, and a false promise in the menu is
+// worse than no tag at all.
 //
-// Расхождение реестра с системой правил по move_zone — известное и своё; здесь
-// оно только не выносится игроку.
+// The registry/rule-system discrepancy for move_zone is known and intentional;
+// here it is simply not surfaced to the player.
 var rollDecidedElsewhere = map[Verb]bool{
 	"move_zone": true, "use_ability": true, "use_item": true,
 }
 
-// checkOf — класс проверки варианта; пусто, если броска не будет.
+// checkOf — the check class for an option; empty if no roll will occur.
 func checkOf(v Verb) VerbClass {
 	def, ok := Verbs[v]
 	if !ok || !def.Rolls || rollDecidedElsewhere[v] {
@@ -256,8 +265,8 @@ func checkOf(v Verb) VerbClass {
 	return def.Class
 }
 
-// firstProp — первая деталь узла. Держатели здесь НЕ смотрятся: отбор по ним
-// разметил бы, где лежит авторский контент.
+// firstProp — the first prop at the node. Holders are NOT consulted here:
+// filtering by them would mark where authored content lives.
 func (g *Game) firstProp() (store.EntityID, bool) {
 	props := g.DB.Props[g.Node]
 	if len(props) == 0 {
@@ -271,8 +280,9 @@ func (g *Game) firstProp() (store.EntityID, bool) {
 	return store.EntityID(ids[0]), true
 }
 
-// firstKnownPlace — первое известное место, кроме текущего. ReachableNodes уже
-// стоит на знании, а не на смежности, и второй раз этот гейт проверять негде.
+// firstKnownPlace — the first known place other than the current one.
+// ReachableNodes already gates on knowledge, not adjacency, so there is
+// nowhere to apply this gate a second time.
 func (g *Game) firstKnownPlace() (store.NodeID, bool) {
 	reach := g.ReachableNodes()
 	if len(reach) == 0 {
@@ -281,7 +291,7 @@ func (g *Game) firstKnownPlace() (store.NodeID, bool) {
 	return reach[0], true
 }
 
-// firstCarried — первый носимый предмет.
+// firstCarried — the first carried item.
 func (g *Game) firstCarried() (string, bool) {
 	carried := g.Carried()
 	if len(carried) == 0 {

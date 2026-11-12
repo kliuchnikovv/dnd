@@ -6,24 +6,23 @@ import (
 	"github.com/kliuchnikovv/dnd/store"
 )
 
-// Канон мира — ambient-детали, которых в авторской затравке не было. Их
-// решает Мастер по запросу, движок только запоминает.
+// World canon — ambient details not present in the authored case seed. The
+// master resolves them on demand; the engine only remembers.
 //
-// Ядро здесь ничего не решает и ни к кому не звонит: оно держит слово. Один
-// раз решённая деталь возвращается той же, и потому «расширение мира» не
-// становится генератором противоречий. Факты дела сюда не попадают никогда —
-// их гейтит fact_holders, и импровизацией они не канонизируются.
+// The core decides nothing here and calls nobody: it keeps its word. A detail
+// resolved once is always returned the same way, so "world expansion" does not
+// become a contradiction generator. Case facts never enter here — they are
+// gated by fact_holders and cannot be canonised through improvisation.
 
-// canonPut канонизирует деталь и возвращает действующий канон темы.
+// canonPut canonises a detail and returns the active canon for the topic.
 //
-// Неэкспортирован намеренно: снаружи домена канон пишется только через
-// ProposeMutation, где тема проверяется на пространство имён фактов дела, а
-// конфликт с решённым получает отказ. Экспортированный писатель был бы второй
-// дверью — без обеих проверок.
+// Unexported intentionally: outside the domain, canon is written only through
+// ProposeMutation, where the topic is checked against the case's fact namespace
+// and a conflict with an already-resolved detail is refused. An exported writer
+// would be a second door — without either check.
 //
-// Первый
-// ответ выигрывает: перезапись означала бы, что мир меняется под каждый
-// вопрос, а именно от этого канон и защищает.
+// First answer wins: overwriting would mean the world changes under every
+// question, which is exactly what canon protects against.
 func (g *Game) canonPut(topic, text string, turn int) string {
 	key := canonTopic(topic)
 	text = strings.TrimSpace(text)
@@ -39,18 +38,18 @@ func (g *Game) canonPut(topic, text string, turn int) string {
 	return text
 }
 
-// CanonGet читает канон темы. Чтение точное: совпадение по нормализованной
-// теме, а не поиск по смыслу.
+// CanonGet reads the canon for a topic. Exact match: normalised topic equality,
+// not semantic search.
 func (g *Game) CanonGet(topic string) (string, bool) {
 	f, ok := g.DB.Canon[store.CanonKey{CaseID: g.CaseID, Topic: canonTopic(topic)}]
 	return f.Text, ok
 }
 
-// Canon — весь канон этого дела в стабильном порядке.
+// Canon — the full canon of this case in stable order.
 func (g *Game) Canon() []store.CanonFact { return g.DB.CanonOf(g.CaseID) }
 
-// canonTopic нормализует тему: регистр и лишние пробелы — это один и тот же
-// вопрос, и второй ответ на него был бы вторым каноном.
+// canonTopic normalises a topic: case and extra whitespace are the same
+// question, and a second answer to it would be a second canon entry.
 func canonTopic(topic string) string {
 	return strings.Join(strings.Fields(strings.ToLower(topic)), " ")
 }
