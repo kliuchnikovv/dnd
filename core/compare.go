@@ -16,7 +16,7 @@ func (g *Game) Compare(a, b store.FactID) TurnResult {
 		if (c.A == a && c.B == b) || (c.A == b && c.B == a) {
 			out := TurnResult{FlavourKey: c.FlavourKey}
 			// A deduction is not testimony: the source is the fact pair itself,
-			// so the record is attributed to the reasoning service entity.
+			// so the record is credited to the reasoning service entity.
 			if g.learn(c.Reveals, ReasoningSource) {
 				out.Learned = append(out.Learned, Learned{c.Reveals, ReasoningSource})
 			}

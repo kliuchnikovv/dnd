@@ -1283,7 +1283,7 @@ func TestEmptyResponseNamesTheOutputCap(t *testing.T) {
 	if err == nil {
 		t.Fatal("пустой ответ прошёл как реплика")
 	}
-	if !strings.Contains(err.Error(), "потолок вывода") {
+	if !strings.Contains(err.Error(), "output token limit") {
 		t.Errorf("причина не названа: %v", err)
 	}
 }
