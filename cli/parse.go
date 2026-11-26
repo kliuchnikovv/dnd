@@ -40,7 +40,7 @@ var ErrUnknownVerb = errors.New("unknown action")
 
 // speechPairs — paired speech delimiters. The player marks themselves that
 // they are playing a character, and no model call is spent parsing such a line.
-var speechPairs = [][2]string{{`"`, `"`}, {"«", "»"}, {"'", "'"}, {""", """}}
+var speechPairs = [][2]string{{`"`, `"`}, {"«", "»"}, {"'", "'"}, {"“", "”"}}
 
 // speechDashes — speech via dash: the whole line is treated as direct speech
 // in this form.
