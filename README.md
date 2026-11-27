@@ -1,6 +1,6 @@
-# Дознание (`dnd`)
+# Дознание (`dnd`) — Deduction
 
-**A console detective role-playing game in which the rules engine is deterministic and
+**A detective role-playing game in which the rules engine is deterministic and
 the narrator is a language model.**
 
 [![CI](https://github.com/kliuchnikovv/dnd/actions/workflows/ci.yml/badge.svg)](https://github.com/kliuchnikovv/dnd/actions/workflows/ci.yml)
@@ -16,30 +16,59 @@ debuggable instead of a black box.
 
 ## Who is this for
 
-- **Players** who want a text detective game that needs no GPU, no game engine and no
-  network — it runs offline, for free, with a deterministic core.
+- **Players** who want a text detective game on their phone — the app decides nothing
+  itself: the rules engine is a Go server, the narrator is a model, and a turn costs
+  cents rather than a GPU-hour.
 - **Developers** interested in trust boundaries around model output: the model writes
   prose, the core decides what is true. The repository is a worked example of that
   split — 10 architecture decision records, 15 design specs, 17 implementation plans.
-- **People who want to read a project that treats a game as a system** — about 188k
+- **People who want to read a project that treats a game as a system** — about 53k
   lines of Go across 35 packages, 1211 test functions, and a design document that
   states plainly what is deliberately *not* built and why.
 
 ## Quick start
 
-No API key, no network, fully deterministic:
+The game is a mobile app on top of a Go server that owns the rules. Start the server,
+then start the app.
+
+Server — mechanics only, no API key, journal in memory:
 
 ```sh
 git clone https://github.com/kliuchnikovv/dnd.git
 cd dnd
+go run ./cmd/server
+```
+
+It listens on `:8080` (override with `PORT`), serves the case catalogue from `cases/`,
+and answers `GET /healthz` and `POST /sessions`. The protocol and the full environment
+table are in [`cmd/server/README.md`](cmd/server/README.md).
+
+App — Expo / React Native, iOS-first:
+
+```sh
+cd client
+npm install
+npm run ios        # native dev build in the simulator (needs Xcode + CocoaPods)
+```
+
+The app talks to the server over a WebSocket. Point it at a local server with
+`EXPO_PUBLIC_API_URL=http://localhost:8080` in `client/.env`; without that it runs
+against the mock fixtures of the Harbour case. Sign-in is Google — the client ids are
+described in [`client/README.md`](client/README.md).
+
+Requires **Go 1.26 or newer**, plus Node.js for the app.
+
+### In the terminal
+
+The same core runs headless, which is how the scenarios are scripted and debugged:
+
+```sh
 go run ./cmd/dnd --case cases/harbour/case.json
 ```
 
-The game prints a briefing, describes the pier, and offers what the player may do. Input
-is structured — pick an option by number — or free-form text once the model layer is
-enabled.
-
-Requires **Go 1.26 or newer**.
+The terminal client prints a briefing, describes the pier, and offers what the player
+may do. Input is structured — pick an option by number — or free-form text once the
+model layer is enabled.
 
 ### With a narrator
 
@@ -73,8 +102,8 @@ A turn costs roughly two cents. The daily cap (`-cap-day`) and the per-turn call
 | `go run ./cmd/eval` | Evaluates the AI Master against a golden playthrough, scoring every turn on a 13-point rubric. `-dry` runs without a model. |
 | `go run ./cmd/vignette` | Plays a single scenario in the terminal through the same turn path as the server, and records each run to `runs/*.jsonl` for offline leak analysis. |
 
-The mobile client is a separate Expo/React Native app under [`client/`](client/) — a
-thin, untrusted renderer of the server's `turn-view` (ADR-0001/0004/0006). It computes
+The mobile app is the primary client: an Expo/React Native app under [`client/`](client/) —
+a thin, untrusted renderer of the server's `turn-view` (ADR-0001/0004/0006). It computes
 nothing and owns no canon.
 
 ## Architecture

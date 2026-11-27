@@ -1,12 +1,13 @@
 # Project Status
 
-Date: 2026-08-23
-Branch: `main`; `props-in-scene-hint` is merged (68f6719, fe02c6a). The core mutation
-API was merged in five phases (cf3cf77..1170b50). The work on player–game
-interaction sits in the working tree and is uncommitted.
-Tests: 692 test functions (including the uncommitted work in the tree),
-`go test ./...` is green across the board, `go vet` and `gofmt` are clean,
-`go test -race ./tui` is clean
+Date: 2026-11-27
+Branch: `docs/readme-license`. The code is translated into English — the comments,
+the prompts, the player-facing strings and the documents — while the game content
+(case data, the golden transcripts, the vignette scenes) stays Russian, because
+that is the material the game is made of.
+Tests: 1211 test functions, `go test ./...` is green across the board, `go vet`
+and `gofmt` are clean, `go test -race ./tui ./core ./cli` is clean.
+The client's own suite: 94 tests in 21 suites, green.
 Predecessor: `docs/m1a-status.md` (reconciliation with the M1a brief)
 
 This document describes what the game has right now, how it is verified, and what
