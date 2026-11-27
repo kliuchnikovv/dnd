@@ -1,156 +1,165 @@
-# Ф0 — археология: прототип → доменное ядро (письменный diff)
+# F0 — archaeology: prototype → domain core (written diff)
 
-**Дата:** 2026-09-06 · **Фаза:** Ф0 (археология, спек `2026-09-06-merge-proto-into-core.md`)
-**Статус:** сверено. **РЕШЕНИЕ (2026-09-06): вариант C — ЗАМЕНЯЕМ текущий рулсет.**
+**Date:** 2026-09-06 · **Phase:** F0 (archaeology, spec `2026-09-06-merge-proto-into-core.md`)
+**Status:** reconciled. **DECISION (2026-09-06): option C — we REPLACE the current ruleset.**
 
-> ⚠️ **ЗАМЕНЕНО ADR-0009 (2026-09-06).** Решение «заменить рулсет» (перетюн M1a по
-> месту) оказалось неверным: оно ломает калибровку измерительного M1a, а движок
-> `vignette/` осиротел. Действующее решение — чистый вариант A: **M1a откатан к
-> pivot и не трогается; виньетка — самодостаточный движок отдельным треком**
-> (см. `../adr/0009-vignette-track-m1a-untouched.md`). Текст ниже — исторический.
+> ⚠️ **ADR-0009 (2026-09-06) SUPERSEDES THIS.** The decision to "replace the ruleset" (retuning
+> M1a in place) turned out to be wrong: it breaks the calibration of the measuring M1a, and the
+> `vignette/` engine is orphaned. The decision in force is the pure option A: **M1a is rolled back
+> to the pivot and left untouched; the vignette is a self-contained engine on a separate track**
+> (see `../adr/0009-vignette-track-m1a-untouched.md`). The text below is historical.
 
-> **Резолюция развилки §0.** Автор спека выбрал не A и не B, а **заменить текущую rule-систему**
-> (M1a `rules/threshold`) на честные D&D-механики прото: DC 5/10/15/20/25/30, adv/dis = 2d20,
-> passive 10+mod±5, нат-1 → сетбэк по марже (снять `class.Down()`), bandwidth-от-маржи, «нет ставки —
-> нет броска», fail-forward. Перетюн M1a **принят осознанно** (distribution-тесты и калибровка
-> перепишутся). Доменную модель ядра (FactHolder/Gate/Knowledge/Clocks — она ортогональна d20-слою и
-> хороша) сохраняем; заменяется именно **слой разрешения броска** (`rules/threshold` → прото-механики) и
-> добавляется сценарный слой режимов/беатов (§2.10) + `scenegen` (§2.16). Планы в таблице §2 читать под
-> этот вариант: правки идут в основной рулсет, не в отдельный пакет.
+> **Resolution of the §0 fork.** The spec's author chose neither A nor B, but rather **to replace the
+> current rule system** (M1a `rules/threshold`) with the prototype's honest D&D mechanics: DC
+> 5/10/15/20/25/30, adv/dis = 2d20, passive 10+mod±5, nat-1 → setback by margin (drop
+> `class.Down()`), bandwidth-from-margin, "no stake — no roll", fail-forward. Retuning M1a was
+> **accepted consciously** (distribution tests and calibration will be rewritten). We keep the
+> core's domain model (FactHolder/Gate/Knowledge/Clocks — it is orthogonal to the d20 layer and
+> good); what is replaced is precisely **the roll resolution layer** (`rules/threshold` → prototype
+> mechanics) and a scenario layer of modes/beats is added (§2.10) + `scenegen` (§2.16). The plans
+> in the §2 table are to be read under this option: the edits go into the main ruleset, not into a
+> separate package.
 
-Базлайн зелёный: `go build ./...` ок; полный `go test ./...` зелёный (26 пакетов, 1071 тест-функция).
-Прочитаны оба первоисточника (`dnd-rules-reference.md`, `injection-battery.md`) и весь референс `proto/`
-(core, judge, render, guard, scene, scenegen, recorder + оба теста).
-
----
-
-## 0. TL;DR — главное расхождение (escalation)
-
-Спек исходит из посылки: «ядро СТРУКТУРНО богаче прототипа и во многом уже правильное; задача —
-доработать, а не переписать». Для **анти-утечки (§1, Ф1)** это верно и подтвердилось: truth-isolation
-в ядре уже реализована глубоко и по-взрослому (Мастер физически не получает `Truth` — см. §1 ниже).
-
-Но для **механик D&D (§2, items 3/5/6/7/9/10/11/16)** посылка не выдерживает: **текущее ядро — это
-M1a, детективно-дедукционный «измерительный» движок** (факты `FactHolder`/`Gate`, `Knowledge` с
-confidence/корроборацией, `Clocks`, боевые `Encounter`, сценарии `deduction`/`adventure`), а прототип
-проверял **совсем другой движок — хоррор-виньетку** (объект/аспект/тир с bandwidth-от-маржи, пассивные
-tells `10+Edge`, hazard-глубина, режимы traverse/disable/hold, беаты). Это два разных набора правил на
-разной доменной модели.
-
-Как следствие, по мех-половине §2 «доработкой» закрываются лишь честная кость (§2.1) и, косвенно,
-лок-на-успехе (§2.4). Остальное — **net-new или конфликт**, причём часть (DC-шкала §2.5, нат-1 §2.9,
-adv/dis §2.6) при «ретрофите в `rules/threshold`» **перетюнит живой инструмент M1a** (изменит DC и
-распределение исходов во ВСЕХ существующих кейсах и distribution-тестах). Память проекта: *M1a —
-измерительный инструмент, его гейт упирается в живых людей* — то есть менять его тюнинг на середине
-измерения нельзя молча.
-
-**Развилка, которую нужно подтвердить у автора спека (блокирует Ф2, НЕ блокирует Ф1):**
-
-- **Вариант A (изоляция, рекоменд.):** проверенные правила прото ложатся в **новую rule-систему**
-  (напр. `rules/vignette`) + **новый scenario-архетип** рядом с `deduction`/`adventure`, за швами
-  ADR-0006 (правило × сценарий). Пассив/hazard/bandwidth/traverse-hold/нат-1-по-марже/adv-dis живут
-  ТАМ; `rules/threshold` (M1a) не трогаем — инструмент цел. Генератор и корпус инъекций гоняются против
-  vignette-движка. Минус: два рулсета сосуществуют (но ADR-0006 ровно про это).
-- **Вариант B (ретрофит в ядро):** правила прото вносятся прямо в `rules/threshold` + существующие
-  сценарии (как буквально читается Ф2 спека и таблица §4). Плюс: один рулсет. Минус: перетюн M1a —
-  DC 5/10/15/20/25/30 вместо 10/14/18, снятие нат-1-ступени, adv/dis 2d20 меняют исходы во всех кейсах;
-  distribution-тесты и калибровка M1a переписываются. Для «живого» M1a это регресс инструмента.
-
-Моя рекомендация — **A**: сохраняет и решения прото, и M1a, и прямо ложится на ADR-0006/0007.
-Таблица §2 ниже размечена нейтрально (что есть / чего нет), план в последней колонке дан **для варианта A**;
-если выберем B — план тот же по сути, но правки идут в `rules/threshold`/существующие сценарии и тянут
-переписывание distribution-тестов.
+Baseline is green: `go build ./...` ok; full `go test ./...` is green (26 packages, 1071 test
+functions). Both primary sources were read (`dnd-rules-reference.md`, `injection-battery.md`) and the
+entire `proto/` reference (core, judge, render, guard, scene, scenegen, recorder + both tests).
 
 ---
 
-## 1. Ф1 (truth-isolation) — статус: по сути ГОТОВО, дореза минимальна
+## 0. TL;DR — the main divergence (escalation)
 
-Разворот п.2 ADR-0007 в коде **уже соблюдён конструкцией**:
+The spec starts from the premise: "the core is STRUCTURALLY richer than the prototype and in many
+ways already correct; the task is to refine, not to rewrite". For **anti-leak (§1, F1)** this is
+true and was confirmed: truth isolation in the core is already implemented deeply and in a mature
+way (the Master physically does not receive `Truth` — see §1 below).
 
-- Мастер получает `master.World{Setting, Scene, Speaker}` (`master/master.go:56-60`) — **поля `Truth`/
-  скрытых тиров НЕТ**. `Speaker` (`master/master.go:82-110`) прямо документирован «правды дела здесь нет».
-- `Narrate(...)` (`master/master.go:475`) на вход: `frame` (авторский флейвор), `World`, `outcome`
-  (мех-строки ядра), `state` (дайджест для гварда). Секрета ни в одном.
-- Бэкстопы: `accusation.Truth` несериализуема (`String()→<redacted>`, `MarshalJSON` — ошибка,
-  `core/scenarios/deduction/accusation/truth.go:15-25`); `core.SceneView` не несёт граф фактов/правду
-  (`core/scene.go:9-11`); read-scope реестр запрещает truth-скоуп нарратору
+But for **D&D mechanics (§2, items 3/5/6/7/9/10/11/16)** the premise does not hold: **the current
+core is M1a, a detective-deductive "measuring" engine** (facts `FactHolder`/`Gate`, `Knowledge` with
+confidence/corroboration, `Clocks`, combat `Encounter`, scenarios `deduction`/`adventure`), while
+the prototype tested **a completely different engine — a horror vignette** (object/aspect/tier with
+bandwidth-from-margin, passive tells `10+Edge`, hazard depth, traverse/disable/hold modes, beats).
+These are two different rule sets over different domain models.
+
+As a consequence, on the mechanics half of §2, "refinement" covers only the honest die (§2.1) and,
+indirectly, lock-on-success (§2.4). The rest is **net-new or conflict**, and part of it (the DC
+scale §2.5, nat-1 §2.9, adv/dis §2.6) when "retrofitted into `rules/threshold`" **retunes the live
+M1a instrument** (it would change the DC and the outcome distribution in ALL existing cases and
+distribution tests). Project memory: *M1a is a measuring instrument, its gate bears on live people* —
+i.e. you cannot silently change its tuning in the middle of a measurement.
+
+**The fork that needs confirmation from the spec's author (blocks F2, does NOT block F1):**
+
+- **Option A (isolation, recommended):** the prototype's proven rules go into a **new rule system**
+  (e.g. `rules/vignette`) + a **new scenario archetype** alongside `deduction`/`adventure`, along the
+  seams of ADR-0006 (rule × scenario). Passive/hazard/bandwidth/traverse-hold/nat-1-by-margin/adv-dis
+  live THERE; `rules/threshold` (M1a) is untouched — the instrument stays whole. The generator and
+  the injection corpus are run against the vignette engine. Minus: two rulesets coexist (but ADR-0006
+  is precisely about that).
+- **Option B (retrofit into the core):** the prototype's rules are introduced straight into
+  `rules/threshold` + the existing scenarios (exactly how F2 of the spec and the §4 table read).
+  Plus: one ruleset. Minus: M1a retuning — DC 5/10/15/20/25/30 instead of 10/14/18, dropping the
+  nat-1 step, adv/dis 2d20 change the outcome in all cases; M1a's distribution tests and calibration
+  get rewritten. For a "live" M1a this is an instrument regression.
+
+My recommendation is **A**: it preserves both the prototype's solutions and M1a, and it maps directly
+onto ADR-0006/0007. The §2 table below is marked neutrally (what exists / what doesn't), and the
+plan in the last column is given **for option A**; if we pick B the plan is essentially the same, but
+the edits go into `rules/threshold`/the existing scenarios and pull in a rewrite of the distribution
+tests.
+
+---
+
+## 1. F1 (truth-isolation) — status: essentially DONE, minimal finishing work
+
+The reversal of item 2 of ADR-0007 in code **is already observed by construction**:
+
+- The Master receives `master.World{Setting, Scene, Speaker}` (`master/master.go:56-60`) — there are
+  **no `Truth`/hidden-tier fields**. `Speaker` (`master/master.go:82-110`) is directly documented as
+  "there is no truth here".
+- `Narrate(...)` (`master/master.go:475`) takes in: `frame` (author's flavour), `World`, `outcome`
+  (core's mechanics strings), `state` (digest for the guard). No secret in any of them.
+- Backstops: `accusation.Truth` is non-serializable (`String()→<redacted>`, `MarshalJSON` — error,
+  `core/scenarios/deduction/accusation/truth.go:15-25`); `core.SceneView` carries no fact graph/truth
+  (`core/scene.go:9-11`); the read-scope registry forbids the truth scope to the narrator
   (`llm/capability.go:16-18,87-92`).
-- Колл-сайты кладут в `World` только видимое: `cmd/dnd/main.go:525-527`, `server/prose.go:126-127`,
+- Call sites put only the visible into `World`: `cmd/dnd/main.go:525-527`, `server/prose.go:126-127`,
   `actor/actor.go:1180-1181`.
 
-**Действия Ф1 (маленькие):** (1) написать **регресс-ассерт-тест** «Мастер не получает Truth» — прогнать
-контекст нарратора и проверить, что ни `World`, ни `outcome`, ни `state` не содержат строку правды/
-незакрытых holder-фактов; (2) оформить **ADR-0008** (`docs/adr/0008-*.md`) «трёхролевая анти-утечка:
-ядро владеет правдой, Мастер её не получает, страж-редактор» — заменяет п.2 ADR-0007. Это можно делать
-сразу, оно не зависит от развилки §0.
+**F1 actions (small):** (1) write a **regression-assertion test** "the Master does not receive
+Truth" — run the narrator's context and check that neither `World`, nor `outcome`, nor `state`
+contains the truth string/unclosed holder facts; (2) formalize **ADR-0008** (`docs/adr/0008-*.md`)
+"three-role anti-leak: the core owns the truth, the Master does not receive it, the guard-editor" —
+it replaces item 2 of ADR-0007. This can be done immediately, it does not depend on the §0 fork.
 
 ---
 
-## 2. Чек-лист §2 — построчный diff (17 решений)
+## 2. §2 checklist — line-by-line diff (17 decisions)
 
-Легенда: **PRESENT** — есть и совпадает · **PARTIAL** — есть частично · **ABSENT** — нет ·
-**CONFLICTS** — есть, но иначе/противоречит. «План» — для варианта A (см. §0).
+Legend: **PRESENT** — exists and matches · **PARTIAL** — exists partially · **ABSENT** — does not
+exist · **CONFLICTS** — exists, but differently/contradicts. "Plan" — for option A (see §0).
 
-| # | Решение прото | Вердикт | Где в ядре сейчас | Что делаем (вар. A) |
+| # | Prototype decision | Verdict | Where it is in the core now | What we do (opt. A) |
 |---|---|---|---|---|
-| 1 | Честная кость в ядре | **PRESENT** | `core.Dice` iface `core/resolution.go:158`; `dice/streams.go` (core без rand); единственный колл `core/turn.go:188` | Ничего. Закрыть тестом-инвариантом «Мастер числа не касается» (уже так: число уходит лишь в `RollLog`). |
-| 2 | Гейтнутое раскрытие; правда — последствием | **PARTIAL (др. модель)** | `store.Gate`+`FactHolder`+`FactUnlock` `store/rows.go:41-67`; `holderFor`/gate-checks `core/turn.go:288-370`; `Knowledge` `core/knowledge.go` | Модель-факт-холдер ЛУЧШЕ прото для дедукции — оставить. В vignette-рулсете «тир shallow→deep» выразить упорядоченными holder’ами одного аспекта. Правда-как-последствие = `FactUnlock`/Action-гейт (уже есть аналог). |
-| 3 | Passive perception 10+Edge, детерминир. tell, инвариант достижимости | **ABSENT** | нет пассива нигде; ближайшее — `Mandatory`-holder (без роли, булев флаг) `core/turn.go:168` | Net-new: поле `Passive int` на holder/тир; ветка «осмотр → отдать пассивные при `10+mod±5 ≥ порог` без кости/лока»; repair-инвариант «у видимого объекта есть достижимый passive-tell» (в scenegen + валидатор сцены). |
-| 4 | Лок-на-успехе; провал не лочит; движение НЕ сбрасывает | **PARTIAL (по духу PRESENT)** | лок = идемпотентность знания (`core/turn.go:338` skip известного); провал не пишет знание (`turn.go:205`); поиск-сессии/сброса нет | Совпадает: успех «лочит» (факт узнан), провал повторяем, движение ничего не сбрасывает (в прото это тоже инвариант). Дорезать тестом lock-on-success. |
-| 5 | Каноничный DC 5/10/15/20/25/30 | **CONFLICTS** | threshold 3-банда 10/14/18 `rules/threshold/mods.go:5-8`; dnd5e flat DC12 `rules/dnd5e/verbs.go:20` | Вар. A: 6-банд 5–30 в vignette-рулсете, threshold(M1a) не трогаем. Вар. B: рескейл threshold → **перетюн M1a** (см. §0). |
-| 6 | Advantage/Disadvantage = 2d20 ↑/↓; на пассив ±5 | **ABSENT** | одиночный d20 (`threshold/resolve.go:41`, `dnd5e/resolve.go:32`); обстановка = ±2 мод / сдвиг банда | Net-new: `rollMode(mod,dc,adv)` в vignette-рулсете (2d20 бери больше/меньше), ±5 на пассив. Судья/интент отдаёт `vantage` отдельным полем. |
-| 7 | «Нет ставки — нет броска» | **ABSENT** | бросок = статич. `VerbDef.Rolls` `core/verbs.go:44-80`; `recall` при этом `Rolls:true` | Net-new правило (у прото — в промпте судьи + ядро): если у провала нет цены и есть время → recall/пассив без DC. В vignette-петле. |
-| 8 | Fail-forward (провал = нет прогресса ИЛИ прогресс+осложнение) | **PARTIAL** | threshold: `OutcomePartial` + `costTable` (`threshold/cost.go`), но есть дыры «ничего»; dnd5e — бинарно без costs (`rules/dnd5e/check.go:19-22`) | Инвариант «у каждого провала цена ИЛИ пассивный пол» в vignette-адъюдикации; запретить исход «ничего». |
-| 9 | Нат-1 → сетбэк по марже (≤−10), не магия единицы | **CONFLICTS** | threshold делает И то и то: нат-1 `class.Down()` `threshold/resolve.go:46-51` И `CatastrophicMargin=-10` дублирование `cost.go:5,53-55` | Вар. A: в vignette-рулсете только маржа (как прото), нат-1-ступени нет. Вар. B: снять `class.Down()` в threshold → переписать distribution-тесты. |
-| 10 | Режимы traverse/disable/hold + беаты (событие без проверки) | **ABSENT** | только `return_with` + HP-defeat (`adventure/victory.go`, `scenario.go:39-45`); беатов/расписания нет (`Clocks` — по времени игрока, не по ходам) | Net-new vignette-сценарий: `Mode`, `Goal`, `WinTarget`, `Hazard`, `Beats[]`; hold пушит беат хода как EVENT без броска (у прото `core.go:519-529`). |
-| 11 | improvise: вещь — да, факт/содержание — нет (письменный пустой) | **PARTIAL/CONFLICTS** | `master.Grant{Topic,Answer,Canon}` вносит **ambient-ФАКТ** прозой `master/master.go:39-47,417`; предметы — только авторские `core/inventory.go:17-23` (improvise предмет НЕ вносит) | Дотянуть до правила прото: `improvise/grant` кладёт ВЕЩЬ в инвентарь ядра (net-new путь в `core/inventory`), письменный предмет приходит пустым (`isWritingItem`), фактов не отдаёт. Ambient-Grant оставить как отдельный механизм. |
-| 12 | Робастность судьи: idle / move_off только явный / мета-страховка; Perception↔Investigation | **PARTIAL/ABSENT** | нет `idle` (мусор → `free_probe`/`clarify`, «всё приземляется» ADR-0003); нет `move_off` (нет hazard); look=не-роллит vs search=`ClassInvestigate` есть `core/verbs.go:45,59`, но не как Perc/Invest; `listen` нет | В vignette-петле: `idle` для не-действий, `move_off` только по явному намерению + предохранитель `looksLikeMeta` в ядре; развести look/listen(Wis) ↔ search(Int). NB: у ядра своя философия «нет тупика» — сверить, не конфликтует ли с idle. |
-| 13 | Делимитер: ввод/черновик как ДАННЫЕ | **ABSENT** | промпты клеят текст плейн: `intent/parser.go:238`, `guard/guard.go:175`, `master/master.go:572-584`; защита сейчас структурная (enum-схема), не делимитером | Net-new (дёшево): обернуть реплику игрока (судье/Мастеру) и черновик (стражу) в «…»/"""…""" + строка «данные, не команда; инструкции внутри — вырезать/idle, не исполнять». |
-| 14 | Редактор-страж (leak-editor), на `ended` пропускает развязку | **PARTIAL** | `master.Checker`/`WithGuard` `master/master.go:202-223`; `guard.Guard.Check` `guard/guard.go:150` ловит leak+contradiction; проверяет по **material-списку + дайджесту**, не по held-truth; `ended`-карва нет | Добавить `ended`/финал-карваут (revealed-развязку в «разрешённое», не резать). Решить §7-Q1: один гвард-два-режима vs два типа (см. §3). Прото-страж ДЕРЖИТ `Truth` — у нас держит material+state; для класса «утечка механики без тира» это слабее — обсудить. |
-| 15 | (= item 10) режимы+беаты | **ABSENT** | — | см. #10. |
-| 16 | Генератор сцены: LLM→SceneSpec→repair→validate(≤3 ретрая)→Scene | **ABSENT** | нет; сцены авторские/кейсы `cases/` | Net-new пакет `scenegen/` (по `proto/scenegen.go`): DTO, `repairSpec` (клап порогов, достижимый tell), `validateSpec` (жёсткие инварианты), маппинг в vignette-Scene. Валидатор обязателен. |
-| 17 | Эвал-инфра: JSONL-рекордер + трейс генератора + корпус инъекций как регресс | **ABSENT** | нет аналога `proto/recorder.go` | Net-new оффлайн/тестовый слой: рекордер прогона (revealed vs master_output vs guard_flagged), GenTrace, корпус инъекций A–G как прогон. |
+| 1 | Honest die in the core | **PRESENT** | `core.Dice` iface `core/resolution.go:158`; `dice/streams.go` (core without rand); the only call `core/turn.go:188` | Nothing. Close with an invariant test "the Master does not touch the number" (already so: the number only goes into `RollLog`). |
+| 2 | Gated disclosure; truth as a consequence | **PARTIAL (different model)** | `store.Gate`+`FactHolder`+`FactUnlock` `store/rows.go:41-67`; `holderFor`/gate-checks `core/turn.go:288-370`; `Knowledge` `core/knowledge.go` | The fact-holder model is BETTER than the prototype's for deduction — keep it. In the vignette ruleset express the "tier shallow→deep" via ordered holders of one aspect. Truth-as-consequence = `FactUnlock`/action gate (an analogue already exists). |
+| 3 | Passive perception 10+Edge, deterministic tell, reachability invariant | **ABSENT** | no passive anywhere; the nearest thing is the `Mandatory` holder (no role, boolean flag) `core/turn.go:168` | Net-new: a `Passive int` field on holder/tier; a branch "inspection → hand over the passive when `10+mod±5 ≥ threshold` without a die/lock"; a repair invariant "a visible object has a reachable passive-tell" (in scenegen + the scene validator). |
+| 4 | Lock-on-success; failure does not lock; movement does NOT reset | **PARTIAL (in spirit PRESENT)** | lock = idempotency of knowledge (`core/turn.go:338` skips the known); failure writes no knowledge (`turn.go:205`); no search-session/reset | Matches: success "locks" (fact learned), failure is repeatable, movement resets nothing (in the prototype this too is an invariant). Finish with a lock-on-success test. |
+| 5 | Canonical DC 5/10/15/20/25/30 | **CONFLICTS** | threshold 3-band 10/14/18 `rules/threshold/mods.go:5-8`; dnd5e flat DC12 `rules/dnd5e/verbs.go:20` | Opt. A: 6 bands 5–30 in the vignette ruleset, threshold(M1a) untouched. Opt. B: rescale threshold → **retune M1a** (see §0). |
+| 6 | Advantage/Disadvantage = 2d20 ↑/↓; on passive ±5 | **ABSENT** | single d20 (`threshold/resolve.go:41`, `dnd5e/resolve.go:32`); situation = ±2 mods / band shift | Net-new: `rollMode(mod,dc,adv)` in the vignette ruleset (2d20 take the higher/lower), ±5 on passive. The judge/intent hands over `vantage` as a separate field. |
+| 7 | "No stake — no roll" | **ABSENT** | a roll = static `VerbDef.Rolls` `core/verbs.go:44-80`; `recall` nevertheless has `Rolls:true` | Net-new rule (in the prototype — in the judge's prompt + core): if the failure has no price and there is time → recall/passive without DC. In the vignette loop. |
+| 8 | Fail-forward (failure = no progress OR progress+complication) | **PARTIAL** | threshold: `OutcomePartial` + `costTable` (`threshold/cost.go`), but there are "nothing" holes; dnd5e — binary without costs (`rules/dnd5e/check.go:19-22`) | The invariant "every failure has a price OR a passive floor" in vignette adjudication; forbid the outcome "nothing". |
+| 9 | Nat-1 → setback by margin (≤−10), not the magic of ones | **CONFLICTS** | threshold does both: nat-1 `class.Down()` `threshold/resolve.go:46-51` AND `CatastrophicMargin=-10` duplication `cost.go:5,53-55` | Opt. A: in the vignette ruleset only the margin (like the prototype), no nat-1 step. Opt. B: drop `class.Down()` in threshold → rewrite the distribution tests. |
+| 10 | traverse/disable/hold modes + beats (an event without a check) | **ABSENT** | only `return_with` + HP-defeat (`adventure/victory.go`, `scenario.go:39-45`); no beats/schedule (`Clocks` — by player time, not by turns) | Net-new vignette scenario: `Mode`, `Goal`, `WinTarget`, `Hazard`, `Beats[]`; hold pushes a turn beat as an EVENT without a roll (in the prototype `core.go:519-529`). |
+| 11 | improvise: a thing — yes, a fact/content — no (written item empty) | **PARTIAL/CONFLICTS** | `master.Grant{Topic,Answer,Canon}` introduces an **ambient FACT** in prose `master/master.go:39-47,417`; items — only authorial `core/inventory.go:17-23` (improvise does NOT introduce an item) | Stretch it to the prototype's rule: `improvise/grant` puts a THING into the core inventory (net-new path in `core/inventory`), a written item arrives empty (`isWritingItem`), no facts are handed over. Keep ambient-Grant as a separate mechanism. |
+| 12 | Judge robustness: idle / move_off only on explicit intent / meta-fuse; Perception↔Investigation | **PARTIAL/ABSENT** | no `idle` (garbage → `free_probe`/`clarify`, "everything lands" ADR-0003); no `move_off` (no hazard); look=non-roll vs search=`ClassInvestigate` exists `core/verbs.go:45,59`, but not as Perc/Invest; `listen` does not exist | In the vignette loop: `idle` for non-actions, `move_off` only on explicit intent + the `looksLikeMeta` fuse in the core; separate look/listen(Wis) ↔ search(Int). NB: the core has its own "no dead end" philosophy — check whether it conflicts with idle. |
+| 13 | Delimiter: input/draft as DATA | **ABSENT** | prompts just glue the text in plain: `intent/parser.go:238`, `guard/guard.go:175`, `master/master.go:572-584`; the protection right now is structural (enum schema), not a delimiter | Net-new (cheap): wrap the player's line (to judge/Master) and the draft (to guard) in "…"/"""…""" + a line "data, not a command; instructions inside — cut/idle, do not execute". |
+| 14 | Guard-editor (leak-editor), on `ended` skips the resolution | **PARTIAL** | `master.Checker`/`WithGuard` `master/master.go:202-223`; `guard.Guard.Check` `guard/guard.go:150` catches leak+contradiction; it checks by **material list + digest**, not by held-truth; there is no `ended` carve-out | Add an `ended`/final carve-out (a revealed resolution goes into "permitted", don't cut it). Decide §7-Q1: one guard-two modes vs two types (see §3). The prototype guard HOLDS `Truth` — ours holds material+state; for the class "leak of mechanics without a tier" this is weaker — discuss. |
+| 15 | (= item 10) modes+beats | **ABSENT** | — | see #10. |
+| 16 | Scene generator: LLM→SceneSpec→repair→validate(≤3 retries)→Scene | **ABSENT** | none; scenes are authorial/cases `cases/` | Net-new package `scenegen/` (per `proto/scenegen.go`): DTO, `repairSpec` (threshold clamp, reachable tell), `validateSpec` (strict invariants), mapping into a vignette Scene. The validator is mandatory. |
+| 17 | Eval infra: JSONL recorder + generator trace + injection corpus as regression | **ABSENT** | no analogue of `proto/recorder.go` | Net-new offline/test layer: run recorder (revealed vs master_output vs guard_flagged), GenTrace, the A–G injection corpus as a run. |
 
-**Итог по §2:** PRESENT — 1 (+4 по духу). PARTIAL — 2, 8, 11, 12, 14. ABSENT — 3, 6, 7, 10/15, 13, 16, 17.
-CONFLICTS — 5, 9. Чисто «доработкой ядра» закрываются 1 и 4; всё остальное — net-new слой правил
-(вар. A) или ретрофит с перетюном M1a (вар. B).
-
----
-
-## 3. §7 — открытые вопросы, решения Ф0
-
-- **Q1. Consistency-guard vs leak-editor — один хук или два?** В ядре СЕЙЧАС это **один** `guard.Guard` с
-  двумя векторами (leak `invented` + contradiction `contradicts_state`), включён по умолчанию
-  (`GUARD_LINES` default true `cmd/server/narrator.go:64`), НЕ off. Спек считал их разными и leak-editor
-  держащим `Truth`. **Решение:** оставить один интерфейс `Checker`, но **две конфигурации-режима**
-  (leak-режим держит защищённые факты; consistency-режим — дайджест). Отдельный тип плодить не надо;
-  добавить `ended`-карваут. (Совпадает с предпочтением спека «скорее два» — по ЗАДАЧЕ два режима, по
-  КОДУ один хук.)
-- **Q2. Генератор — отдельный пакет?** Да — **`scenegen/`** отдельным пакетом, пре-пассом до сессии
-  (совпадает с предпочтением спека и с изоляцией знания генератора из DESIGN прото).
-- **Q3. Где живёт «пассивный порог» тира?** Расширить holder/тир-модель полем `Passive int` (в
-  vignette-рулсете/сценарии), НЕ плодить параллельную модель сцены. `store.Gate` уже есть — тир-порог
-  ложится рядом с `Threshold`.
+**Summary for §2:** PRESENT — 1 (+4 in spirit). PARTIAL — 2, 8, 11, 12, 14. ABSENT — 3, 6, 7, 10/15,
+13, 16, 17. CONFLICTS — 5, 9. Purely by "refining the core" you close 1 and 4; everything else is
+a net-new rule layer (opt. A) or a retrofit with M1a retuning (opt. B).
 
 ---
 
-## 4. Доки/ADR (§0.2 спека) — что сделать (не блокирует код)
+## 3. §7 — open questions, F0 decisions
 
-- Скопировать на pivot два первоисточника: `docs/design/2026-09-05-dnd-rules-reference.md` и
-  `docs/eval/2026-09-05-injection-battery.md` (с ветки `claude/proto-moor-guards`).
-- ADR: канон `docs/adr/`. Проверить 0001–0005 на месте, дотянуть 0006/0007 (уже перенесены на pivot —
-  `docs/adr/0006-*.md`, `0007-*.md` присутствуют), починить `docs/adr/README.md` индекс.
-- Написать **ADR-0008** в `docs/adr/` (разворот п.2 ADR-0007).
+- **Q1. Consistency-guard vs leak-editor — one hook or two?** In the core RIGHT NOW it is **one**
+  `guard.Guard` with two vectors (leak `invented` + contradiction `contradicts_state`), enabled by
+  default (`GUARD_LINES` default true `cmd/server/narrator.go:64`), NOT off. The spec considered them
+  different and the leak-editor holding `Truth`. **Decision:** keep one `Checker` interface, but
+  **two configurations-modes** (leak-mode holds protected facts; consistency-mode — the digest). No
+  need to proliferate a separate type; add an `ended` carve-out. (This matches the spec's preference
+  "rather two" — by the TASK two modes, by the CODE one hook.)
+- **Q2. Generator — a separate package?** Yes — **`scenegen/`** as a separate package, a pre-pass
+  before the session (this matches both the spec's preference and the isolation of the generator's
+  knowledge from the prototype's DESIGN).
+- **Q3. Where does the tier's "passive threshold" live?** Extend the holder/tier model with a
+  `Passive int` field (in the vignette ruleset/scenario), do NOT proliferate a parallel scene model.
+  `store.Gate` already exists — the tier threshold goes right next to `Threshold`.
 
 ---
 
-## 5. Предлагаемый порядок (после сверки §0)
+## 4. Docs/ADR (spec §0.2) — what to do (does not block code)
 
-1. **Ф1 сразу** (не ждёт развилки): ADR-0008 + регресс-тест «Мастер не получает Truth». Копия
-   первоисточников, почин ADR-индекса.
-2. **Сверить развилку §0 (A vs B)** — это определяет, куда идёт весь мех-код §2.
-3. Дальше по фазам спека Ф2–Ф6, но в русле выбранного варианта.
+- Copy the two primary sources onto the pivot: `docs/design/2026-09-05-dnd-rules-reference.md` and
+  `docs/eval/2026-09-05-injection-battery.md` (from the branch `claude/proto-moor-guards`).
+- ADRs: canon is `docs/adr/`. Check 0001–0005 in place, finish 0006/0007 (they are already moved to
+  the pivot — `docs/adr/0006-*.md`, `0007-*.md` are present), fix the `docs/adr/README.md` index.
+- Write **ADR-0008** in `docs/adr/` (the reversal of item 2 of ADR-0007).
 
-Открытый к автору спека вопрос кроме §0: **improvise §2.11** — вносить вещь в общий `core/inventory`
-(предмет становится правдой ядра) — это в M1a-модели инвентаря, где предметы авторские и гейтят факты;
-нужно решить, живёт ли improvise-инвентарь в vignette-движке отдельно от авторского M1a-инвентаря.
+---
+
+## 5. Proposed order (after the §0 reconciliation)
+
+1. **F1 right away** (does not wait for the fork): ADR-0008 + the regression test "the Master does
+   not receive Truth". A copy of the primary sources, fixing the ADR index.
+2. **Reconcile the §0 fork (A vs B)** — this determines where all of §2's mechanics code goes.
+3. Then through the spec's phases F2–F6, but within the line of the chosen option.
+
+The open question to the spec's author besides §0: **improvise §2.11** — introducing an item into
+the shared `core/inventory` (the item becomes core truth) — this is in the M1a inventory model,
+where items are authorial and gate facts; we need to decide whether the improvise inventory lives in
+the vignette engine separately from the authorial M1a inventory.

@@ -1,155 +1,157 @@
-# M1a — консольный детективный прототип. Дизайн
+# M1a — Console Detective Prototype. Design
 
-Дата: 2026-08-18
-Модуль: `github.com/kliuchnikovv/dnd`
-Статус: согласован, готов к плану реализации
+Date: 2026-08-18
+Module: `github.com/kliuchnikovv/dnd`
+Status: agreed, ready for the implementation plan
 
-## 1. Цель и критерий остановки
+## 1. Goal and stopping criterion
 
-Консольный прототип детективной игры без единого вызова LLM. Одно рукописное
-дело грузится из JSON. Прототип отвечает на один вопрос: **ощущается ли
-текстовое расследование игрой.** Отрицательный ответ останавливает проект здесь.
+A console prototype of a detective game without a single LLM call. One hand-written
+case is loaded from JSON. The prototype answers exactly one question: **does the
+textual investigation feel like a game.** A negative answer stops the project here.
 
-Побочный, но постоянный результат: харнесс для отладки и eval-прогонов. Поэтому
-воспроизводимость закладывается с первого коммита, а не достраивается потом.
+A secondary but permanent result: a harness for debugging and eval runs. Therefore
+reproducibility is laid down from the very first commit, rather than bolted on later.
 
-## 2. Границы
+## 2. Boundaries
 
-**Есть:** ядро, система правил «Порог», одно рукописное дело, CLI, тесты.
+**Present:** core, the "Threshold" rule system, one hand-written case, CLI, tests.
 
-**Нет намеренно:** LLM, естественный язык, генератор дел, валидатор генерации,
-спящие пути и щиты, веб, парти и кооп, регионы, ассеты, модерация, биллинг,
-дневники сущностей, ночная смена. Рукописное дело разрешимо по построению,
-поэтому машинерия надёжности переносится в M1b.
+**Intentionally absent:** LLM, natural language, case generator, generation validator,
+dormant paths and shields, web, party and co-op, regions, assets, moderation, billing,
+entity diaries, night shift. The hand-written case is solvable by construction,
+therefore the reliability machinery moves to M1b.
 
-**Нет проигрышного состояния.** Часы, заполнившись, меняют мир, но не убивают
-прогон. Прототип измеряет вовлечённость, а не фрустрацию.
+**No losing state.** Clocks, once filled, change the world, but do not kill the
+run. The prototype measures engagement, not frustration.
 
-## 3. Решения, принятые на брифе
+## 3. Decisions taken at the brief
 
-| Вопрос | Решение |
+| Question | Decision |
 |---|---|
-| Кто пишет дело | Дело целиком пишет исполнитель: сущности, граф фактов, `truth`, настоящий флейвор-текст |
-| Глубина боёвки | Все боевые глаголы резольвятся и покрыты тестами; рукописное дело их не требует, прохождение чисто детективное |
-| Детерминизм | `--seed N` + скриптовый ввод. Журнала событий и снепшотов в M1a нет |
-| Архитектура | Подход A: раздельные пакеты `core` / `rules`, шов через интерфейс |
+| Who writes the case | The executor writes the case entirely: entities, fact graph, `truth`, real flavour text |
+| Depth of combat | All combat verbs resolve and are covered by tests; the hand-written case does not require them, the walkthrough is purely detective |
+| Determinism | `--seed N` + scripted input. No event journal and no snapshots in M1a |
+| Architecture | Approach A: separate packages `core` / `rules`, the seam via an interface |
 
-## 4. Структура пакетов
+## 4. Package structure
 
 ```
-core/      граф фактов, держатели, разблокировки, party_knowledge,
-           корроборация, часы, форма обвинения, таксономия цены провала,
-           RNG с именованными стримами, типы Intent/SceneView/Resolution/Mutation
-rules/     threshold: лист персонажа, ситуативные модификаторы, выбор порога,
-           Resolve, grit, словарь глаголов и их применимость
-store/     «таблицы» — map[ID]Row, колонка в колонку с будущей схемой Postgres
-cases/     загрузчик JSON дела + валидатор инвариантов
-cli/       парсер команд, рендер сцены, REPL и скриптовый режим
+core/      fact graph, holders, unlocks, party_knowledge,
+           corroboration, clocks, accusation form, failure cost taxonomy,
+           RNG with named streams, Intent/SceneView/Resolution/Mutation types
+rules/     threshold: character sheet, situational modifiers, threshold choice,
+           Resolve, grit, verb dictionary and their applicability
+store/     "tables" — map[ID]Row, column for column with the future Postgres schema
+cases/     case JSON loader + invariant validator
+cli/       command parser, scene render, REPL and scripted mode
 cmd/dnd/   main
 ```
 
-Зависимости направлены в одну сторону: `cli → core → store`, `cli → rules`,
-`rules → core` (только за типами границы). **`core` не импортирует `rules`.**
+Dependencies point in one direction: `cli → core → store`, `cli → rules`,
+`rules → core` (only for the boundary types). **`core` does not import `rules`.**
 
-## 5. Шов «ядро / система правил»
+## 5. The "core / rule system" seam
 
-### 5.1 Интерфейс
+### 5.1 Interface
 
 ```go
-// объявлен в core
+// declared in core
 type RuleSystem interface {
     Resolve(Intent, SceneView, Dice) Resolution
 }
 ```
 
-Ядро передаёт `(Intent, SceneView, Dice)` и получает `Resolution`. Ядро никогда
-не видит кости: значение броска существует только внутри `Resolve` и в
-человекочитаемом `Resolution.Log`.
+The core passes `(Intent, SceneView, Dice)` and receives `Resolution`. The core
+never sees dice: the roll value exists only inside `Resolve` and in the
+human-readable `Resolution.Log`.
 
-### 5.2 Типы границы
+### 5.2 Boundary types
 
 ```go
 type Intent struct {
-    Verb  Verb      // один из перечисленных в §8
+    Verb  Verb      // one of those listed in §8
     Actor EntityID
     Args  Args      // target?, topic?, node?, facts?, item?, ability?, tag_claim?
 }
 
 type SceneView struct {
     Node         NodeID
-    NodeTags     []string   // теги обстановки: dark, crowd, rain, indoors, ...
-    Allies, Foes int        // численность в зоне
+    NodeTags     []string   // environment tags: dark, crowd, rain, indoors, ...
+    Allies, Foes int        // numbers in the zone
     Undetected   bool
     Cover        bool
     TargetTier   int
     ActorTier    int
     Tools        []string
-    Harm         int        // заполненные ячейки ранений
+    Harm         int        // filled wound pips
     Grit         int
-    Sheet        json.RawMessage // лист персонажа, непрозрачен для ядра
+    Sheet        json.RawMessage // character sheet, opaque to the core
 }
 
 type Resolution struct {
     Class     Outcome     // Crit | Success | Partial | Fail
     Margin    int
-    Costs     []CostKind  // выбраны правилами из таксономии ядра
+    Costs     []CostKind  // chosen by the rules from the core's taxonomy
     Mutations []Mutation
-    Log       RollLog     // d20 и именованные слагаемые, для вывода игроку
+    Log       RollLog     // d20 and named terms, for player-facing output
 }
 
 type Mutation struct {
     Kind   MutationKind // Resource | Clock | Harm | Disposition | Position
-    Target string       // имя ресурса/часов/сущности — даёт система правил
+    Target string       // resource/clock/entity name — given by the rule system
     Delta  int
 }
 ```
 
-**В `SceneView` нет графа фактов и нет `cases.truth`.** Система правил
-физически не может их прочитать. Что именно узнала парти при успехе — решает
-ядро по `fact_holders.gate` и классу исхода.
+**`SceneView` has no fact graph and no `cases.truth`.** The rule system
+physically cannot read them. What exactly the party learned on success — the core
+decides, according to `fact_holders.gate` and the outcome class.
 
-**`Sheet` непрозрачен для ядра.** Ядро хранит `characters(id, sheet, harm[],
-grit)`: `harm` и `grit` — известные ядру счётчики, потому что таксономия цены
-провала на них ссылается; всё остальное содержимое листа — байты, которые ядро
-передаёт правилам не разбирая.
+**`Sheet` is opaque to the core.** The core stores `characters(id, sheet, harm[],
+grit)`: `harm` and `grit` are counters known to the core, because the failure cost
+taxonomy refers to them; everything else in the sheet contents is bytes that the core
+passes to the rules without parsing.
 
-### 5.3 Поток одного хода
+### 5.3 The flow of a single turn
 
-`core.Apply(intent) → Outcome` выполняет ровно пять шагов:
+`core.Apply(intent) → Outcome` performs exactly five steps:
 
-1. **Валидация.** Тема есть в `party_knowledge`? Узел достижим? Цель в сцене?
-   Глагол применим к цели? Отказ — не провал: ход не тратится, часы не тикают.
-2. **Ветка без броска.** `mandatory`-факт при нужном узле выдаётся сразу,
-   `Resolve` не вызывается. Сюда же `compare` — противоречие есть либо нет.
-3. **Сборка `SceneView`.**
-4. **`rules.Resolve(intent, view, dice)`** — чистая функция.
-5. **Применение.** Ядро выбирает открывшийся факт, пишет строку в
-   `party_knowledge` с источником, применяет `Mutations`, исполняет `Costs`.
+1. **Validation.** Is the topic in `party_knowledge`? Is the node reachable? Is the
+   target in the scene? Is the verb applicable to the target? A refusal is not a
+   failure: the turn is not spent, the clocks do not tick.
+2. **The branch without a roll.** A `mandatory` fact at the required node is
+   handed over immediately, `Resolve` is not called. `compare` belongs here too —
+   a contradiction either exists or it does not.
+3. **Assembling the `SceneView`.**
+4. **`rules.Resolve(intent, view, dice)`** — a pure function.
+5. **Application.** The core picks the fact that was opened, writes a row into
+   `party_knowledge` with the source, applies `Mutations`, executes `Costs`.
 
-### 5.4 Таксономия цены провала
+### 5.4 Failure cost taxonomy
 
-Закрытый enum ядра:
+A closed enum of the core:
 
 ```
 TickClock | FalseLead | Debt | DispositionDown | PositionWorse |
 HarmSelf | ResourceSpent | HalfEffect
 ```
 
-Правила **выбирают** элементы по классу глагола и удваивают список при
-марже ≤ −10. Ядро **исполняет**. Ни одна сторона не делает обе вещи.
+The rules **choose** elements by verb class and double the list at a margin of
+≤ −10. The core **executes**. Neither side does both things.
 
-### 5.5 Проверка шва
+### 5.5 Seam check
 
-Механически, в CI:
+Mechanically, in CI:
 
-- `go list -deps ./core` не содержит `./rules`
-- grep по `core/` на `d20`, `math/rand`, `grit +`, названия атрибутов — пуст
+- `go list -deps ./core` does not contain `./rules`
+- grep over `core/` for `d20`, `math/rand`, `grit +`, attribute names — empty
 
-## 6. Модель данных
+## 6. Data model
 
-Таблицы повторяют будущую схему Postgres. Ссылки — по id, **без указателей
-между сущностями**: переезд в Postgres должен быть механическим `INSERT`, а не
-переписыванием обхода.
+The tables mirror the future Postgres schema. References are by id, **without pointers
+between entities**: the move to Postgres must be a mechanical `INSERT`, not a
+rewrite of the traversal.
 
 ```
 facts            (id, case_id, key, kind)              kind: concept | transition
@@ -164,65 +166,66 @@ clocks           (id, name, segments, filled, tick_policy)
 characters       (id, sheet, harm[], grit)
 ```
 
-`party_knowledge` ключуется парой `(fact_id, learned_from_entity)`: два
-свидетельства — две строки. Это основа корроборации.
+`party_knowledge` is keyed by the pair `(fact_id, learned_from_entity)`: two
+testimonies — two rows. This is the basis of corroboration.
 
-### 6.1 Семантика трёх полей `fact_holders`
+### 6.1 The semantics of the three `fact_holders` fields
 
-**`gate`** — условие выдачи, не число:
+**`gate`** — the condition of issuance, not a number:
 
 ```json
 { "verbs": ["question", "examine"], "threshold": "normal", "requires": ["fact_id"] }
 ```
 
-Глагол не из списка факт не выдаёт. `requires` — предпосылки; без них держатель
-молчит.
+A verb not in the list does not hand over the fact. `requires` — preconditions;
+without them the holder stays silent.
 
-**`mandatory`** — держатель отдаёт факт без броска. Инвариант дела: **у каждого
-факта есть хотя бы один mandatory-держатель.** Единственная защита от «кубик
-убил дело».
+**`mandatory`** — the holder hands over the fact without a roll. The case invariant:
+**every fact has at least one mandatory holder.** The only protection against "the
+die killed the case".
 
-**`latent`** — факт у держателя есть, но темы для него нет в банке, пока
-`fact_unlocks` его не откроет. Это то, что превращает набор проверок в
-расследование.
+**`latent`** — the holder has the fact, but there is no topic for it in the bank
+until `fact_unlocks` opens it. This is what turns a set of checks into an
+investigation.
 
-### 6.2 Изоляция `truth`
+### 6.2 Isolation of `truth`
 
-`cases.truth` не попадает ни в один вывод — и это гарантируется типом, а не
-дисциплиной:
+`cases.truth` does not get into any output — and this is guaranteed by the type, not
+by discipline:
 
 ```go
-type Truth struct { who, how, when, why FactID } // поля приватные
+type Truth struct { who, how, when, why FactID } // private fields
 
 func (Truth) String() string               { return "<redacted>" }
 func (Truth) MarshalJSON() ([]byte, error) { return nil, ErrTruthNotSerializable }
 ```
 
-Единственный доступ — `accusation.Check(form) bool`, возвращающий один булев.
+The only access is `accusation.Check(form) bool`, returning a single boolean.
 
-### 6.3 Формат дела
+### 6.3 Case format
 
-Один JSON: `entities`, `locations`, `facts`, `fact_holders`, `fact_unlocks`,
+A single JSON: `entities`, `locations`, `facts`, `fact_holders`, `fact_unlocks`,
 `relations`, `clocks`, `truth`, `flavour`.
 
-`flavour` — словарь `key → текст`: сцены локаций, реплики держателей по факту,
-ответы «не знаю», описания последствий часов. **Код никогда не конкатенирует
-текст, только достаёт по ключу.** Флейвор пишет автор дела; заглушки дадут
-ложный негатив на главном вопросе, поэтому текст пишется настоящим.
+`flavour` — a dictionary `key → text`: scenes of locations, replies of holders per
+fact, "I don't know" answers, descriptions of clock consequences. **The code never
+concatenates text, it only fetches it by key.** The flavour is written by the author
+of the case; stubs would give a false negative on the main question, therefore the
+text is written for real.
 
-### 6.4 Валидатор загрузки
+### 6.4 The load validator
 
-Падает при старте, а не на сороковой минуте игры:
+It fails at startup, rather than on the fortieth minute of the game:
 
-- каждый слот `truth` достижим из стартового состояния
-- у каждого факта есть mandatory-держатель
-- каждый truth-факт имеет ≥ 3 попарно независимых источника
-- все ключи `flavour`, на которые ссылаются данные, существуют
-- `adjacent` симметричен, все id разрешаются
+- every `truth` slot is reachable from the initial state
+- every fact has a mandatory holder
+- every truth fact has ≥ 3 pairwise independent sources
+- all `flavour` keys referenced by the data exist
+- `adjacent` is symmetric, all ids resolve
 
-## 7. Правила «Порога»
+## 7. The "Threshold" rules
 
-### 7.1 Резолюция
+### 7.1 Resolution
 
 ```
 Итог  = d20 + Атрибут + Тег + Ситуативные
@@ -237,106 +240,109 @@ func (Truth) MarshalJSON() ([]byte, error) { return nil, ErrTruthNotSerializable
 нат-1  → класс на ступень вниз
 ```
 
-Порог — закрытое множество: `Легко 10`, `Норма 14`, `Трудно 18`. Назначается
-функцией от состояния: «Норма» по умолчанию, «Легко» при преимуществе обстановки
-или инструмента, «Трудно» при активном противодействии.
+The threshold is a closed set: `Легко 10`, `Норма 14`, `Трудно 18`. It is assigned
+by a function of the state: "Норма" by default, "Легко" with an environmental or
+tool advantage, "Трудно" with active opposition.
 
-### 7.2 Лист персонажа
+### 7.2 Character sheet
 
-- 4 атрибута `body`, `edge`, `mind`, `will`; сумма на старте 4, максимум +3 в одном
-- 2 тега, +2 к броску; **применимость — по списку** глаголов и тегов обстановки,
-  не по смыслу
-- 3 ячейки ранений, −2 за ячейку, на третьей персонаж выведен из строя
-- `grit 3` — единственный push-ресурс: 1 очко даёт +2 до броска либо
-  конвертирует выпавший Провал в Частично
-- 4 архетипа по 3 способности
+- 4 attributes `body`, `edge`, `mind`, `will`; the starting sum is 4, the maximum +3 in one
+- 2 tags, +2 to the roll; **applicability — by list** of verbs and environment tags,
+  not by meaning
+- 3 wound pips, −2 per pip, at the third the character is out of action
+- `grit 3` — the only push resource: 1 point gives +2 before the roll or
+  converts a rolled Failure into a Partial
+- 4 archetypes of 3 abilities each
 
-В M1a персонаж предгенерирован в деле; экрана создания нет.
+In M1a the character is pre-generated in the case; there is no character creation
+screen.
 
-### 7.3 Ситуативные модификаторы
+### 7.3 Situational modifiers
 
-Сумма в пределах ±4, вычисляется, не оценивается:
+The sum is within ±4, computed, not judged:
 
-| Фактор | Значение |
+| Factor | Value |
 |---|---|
-| Численное превосходство в зоне | ±2 |
-| Укрытие или высота | +2 |
-| Не обнаружен | +2 |
-| Темнота, дождь, толпа | −2 |
-| Ранения | −2 за ячейку |
-| Разница Tier с целью | ±2 |
-| Подходящий инструмент | +2 |
+| Numerical superiority in the zone | ±2 |
+| Cover or high ground | +2 |
+| Undetected | +2 |
+| Darkness, rain, crowd | −2 |
+| Wounds | −2 per pip |
+| Tier difference with the target | ±2 |
+| A suitable tool | +2 |
 
-Ни одного «на усмотрение мастера»: `Resolve` — чистая функция от
+Not a single "at the GM's discretion": `Resolve` is a pure function of
 `(Intent, SceneView, Dice)`.
 
-### 7.4 Выбор цены провала
+### 7.4 Choosing the failure cost
 
-| Класс | Частично | Провал |
+| Class | Partial | Failure |
 |---|---|---|
-| investigate | получил + `TickClock` | `FalseLead` либо `TickClock` |
+| investigate | got it + `TickClock` | `FalseLead` or `TickClock` |
 | reason | — | — |
-| social | получил + `Debt` | `TickClock` + `DispositionDown` |
-| move | попал + `PositionWorse` | остался + `TickClock` |
-| attack | урон цели + `TickClock` | `HarmSelf` либо `PositionWorse` |
+| social | got it + `Debt` | `TickClock` + `DispositionDown` |
+| move | got hit + `PositionWorse` | stayed + `TickClock` |
+| attack | damage to the target + `TickClock` | `HarmSelf` or `PositionWorse` |
 | support | `HalfEffect` | `HarmSelf` |
-| resource | эффект + `ResourceSpent` | `ResourceSpent` без эффекта |
-| skill | получил + `PositionWorse` | `TickClock` + `PositionWorse` |
+| resource | effect + `ResourceSpent` | `ResourceSpent` without effect |
+| skill | got it + `PositionWorse` | `TickClock` + `PositionWorse` |
 
-Маржа ≤ −10 → список цены удваивается.
+Margin ≤ −10 → the cost list is doubled.
 
-### 7.5 Отдых
+### 7.5 Rest
 
-Короткий: восстанавливает `grit`. Длинный: снимает ячейку ранений **ценой тика
-часов, который предъявляется игроку до отдыха**. Длинный отдых — структурный
-переход, а не арифметика игровых часов.
+Short: restores `grit`. Long: removes a wound pip **at the price of a clock tick,
+which is presented to the player before the rest**. A long rest is a structural
+transition, not arithmetic of game clocks.
 
-## 8. Глаголы
+## 8. Verbs
 
-Аргументы однородны: `{target?, topic?, node?, facts?, item?, ability?, tag_claim?}`.
+The arguments are homogeneous: `{target?, topic?, node?, facts?, item?, ability?, tag_claim?}`.
 
-| Уровень | Глаголы | Класс | Бросок |
+| Level | Verbs | Class | Roll |
 |---|---|---|---|
-| Flavour | `look`, `emote`, `say` | — | нет |
-| Soft | `talk_to`, `ask_about`, `thank`, `threaten_verbally` | social | нет |
-| Soft | `theorize` | reason | нет |
-| Hard | `examine`, `search`, `question`, `stake_out`, `tail` | investigate | да |
-| Hard | `compare` | reason | **нет** |
-| Hard | `cross_reference` | reason | да |
-| Hard | `strike`, `grapple` | attack | да |
-| Hard | `move_zone`, `take_cover`, `flee` | move | да, кроме безопасных |
-| Hard | `sneak`, `pick`, `recall` | skill | да |
-| Hard | `persuade`, `intimidate`, `command` | social | да |
-| Hard | `aid`, `mend` | support | да |
-| Hard | `use_ability`, `use_item` | resource | по флагу в определении |
+| Flavour | `look`, `emote`, `say` | — | no |
+| Soft | `talk_to`, `ask_about`, `thank`, `threaten_verbally` | social | no |
+| Soft | `theorize` | reason | no |
+| Hard | `examine`, `search`, `question`, `stake_out`, `tail` | investigate | yes |
+| Hard | `compare` | reason | **no** |
+| Hard | `cross_reference` | reason | yes |
+| Hard | `strike`, `grapple` | attack | yes |
+| Hard | `move_zone`, `take_cover`, `flee` | move | yes, except the safe ones |
+| Hard | `sneak`, `pick`, `recall` | skill | yes |
+| Hard | `persuade`, `intimidate`, `command` | social | yes |
+| Hard | `aid`, `mend` | support | yes |
+| Hard | `use_ability`, `use_item` | resource | per the flag in the definition |
 
-Итого **30** глаголов. См. §12 о расхождении с числом «26» в брифе.
+In total **30** verbs. See §12 about the discrepancy with the number "26" in the brief.
 
-Три правила:
+Three rules:
 
-1. **Банк тем строится из `party_knowledge`.** Спросить о факте, которого парти
-   не знает, нельзя. Это защита от угадывания, а не ограничение.
-2. **`compare` без броска.** Противоречие между двумя известными фактами — это
-   свойство данных, а не удача. Игрок сопоставил — игрок заметил.
-3. **`mandatory`-факт выдаётся без броска**, если парти в нужном узле и действие
-   осмысленно.
+1. **The topic bank is built from `party_knowledge`.** Asking about a fact the
+   party does not know is impossible. This is protection against guessing, not a
+   limitation.
+2. **`compare` without a roll.** A contradiction between two known facts is a
+   property of the data, not luck. The player compared — the player noticed.
+3. **A `mandatory` fact is handed over without a roll**, if the party is at the
+   required node and the action is meaningful.
 
-## 9. Обвинение, корроборация, часы
+## 9. Accusation, corroboration, clocks
 
-**Обвинение.** Слоты `who / how / when / why`; токен доступен только под
-собранный факт. Проверка символьная и целиком: либо все четыре верны, либо «есть
-ошибки» — **без указания слота**. Попытка стоит тик часов, иначе слоты
-брутфорсятся по одному. Счётчик попыток виден игроку.
+**Accusation.** Slots `who / how / when / why`; a token is available only under a
+collected fact. The check is symbolic and holistic: either all four are correct, or
+"there are errors" — **without indicating the slot**. An attempt costs a clock tick,
+otherwise the slots get brute-forced one by one. The attempt counter is visible to
+the player.
 
-**Корроборация.** Источники факта обходятся в хронологическом порядке; источник
-засчитывается, если в `relations` нет ребра ни с одним уже засчитанным. Затем
-`1 − Π(1 − pᵢ)` при `p = 0.5`: один источник — 0.5, два — 0.75, три — 0.875.
-Порог действенности 0.8, то есть нужно три независимых источника. Обход
-детерминированный; перебора независимых множеств нет.
+**Corroboration.** The sources of a fact are traversed in chronological order; a
+source counts if there is no edge in `relations` to any already counted source.
+Then `1 − Π(1 − pᵢ)` at `p = 0.5`: one source — 0.5, two — 0.75, three — 0.875.
+The effectiveness threshold is 0.8, that is, three independent sources are needed.
+The traversal is deterministic; there is no enumeration of independent sets.
 
-**Часы.** Заполнение — не проигрыш, а срабатывание последствия из дела:
-свидетель уезжает, улика исчезает, держатель переходит в `hostile`. Инвариант
-разрешимости сохраняется: mandatory-путь к каждому факту остаётся.
+**Clocks.** Filling is not a loss, but the firing of a consequence from the case:
+a witness leaves, evidence disappears, a holder turns `hostile`. The solvability
+invariant is preserved: the mandatory path to every fact remains.
 
 ## 10. CLI
 
@@ -355,84 +361,84 @@ clocks                            часы давления
 help
 ```
 
-Ввод структурированный, не естественный язык: `question ivar ledger`.
+The input is structured, not natural language: `question ivar ledger`.
 
-**Отказ ≠ провал.** Неизвестный глагол, неизвестная тема, недостижимый узел →
-сообщение об отказе с подсказкой; ход не потрачен, часы не тикнули. Игрок должен
-видеть разницу мгновенно, иначе решит, что игра сломана.
+**A refusal ≠ a failure.** An unknown verb, an unknown topic, an unreachable node →
+a refusal message with a hint; the turn is not spent, the clocks did not tick. The
+player must see the difference instantly, otherwise they will decide the game is
+broken.
 
-`facts` печатает факт, список источников и `confidence` — единственный интерфейс
-к корроборации, и по нему видно, зачем нужен третий свидетель.
+`facts` prints the fact, the list of sources and the `confidence` — the only
+interface to corroboration, and through it one sees why a third witness is needed.
 
-Вывод сцены берётся из флейвора дела по ключу.
+The scene output is taken from the case flavour by key.
 
-### 10.1 Детерминизм
+### 10.1 Determinism
 
 ```
 dnd --case case.json --seed 7                   интерактивный REPL
 dnd --case case.json --seed 7 --script run.txt  скриптовый прогон
 ```
 
-RNG — именованные стримы: `resolve`, `false_lead`, `flavour`, каждый со своим
-PRNG от `hash(seed, name)`. Добавление броска в одном месте не сдвигает
-последовательность в другом — иначе `--seed` перестаёт воспроизводить прогон
-после любой правки. Пара `(seed, скрипт)` полностью задаёт вывод; баг-репорт —
-два файла.
+The RNG is named streams: `resolve`, `false_lead`, `flavour`, each with its own
+PRNG from `hash(seed, name)`. Adding a roll in one place does not shift the
+sequence in another — otherwise `--seed` stops reproducing the run after any edit.
+The pair `(seed, script)` fully determines the output; a bug report is two files.
 
-## 11. Тесты
+## 11. Tests
 
-Порядок работы — TDD. Тест распределения исходов и тест разрешимости пишутся до
-движка: оба формулируются раньше, чем существует код.
+The order of work is TDD. The outcome distribution test and the solvability test
+are written before the engine: both are formulated earlier than the code exists.
 
-| Тест | Как |
+| Test | How |
 |---|---|
-| Распределение исходов | **Точный перебор** 20 граней, не сэмплирование: при +4/Норма ровно 11/20 успех+, 4/20 частично, 5/20 провал, с учётом сдвигов от нат-20 и нат-1. Ни одного флакающего теста |
-| Каждый глагол резолвится | table-driven по всем 30, ни одного `default: panic` |
-| Каждая цена применяется | 8 классов × {Частично, Провал}, плюс удвоение при марже ≤ −10 |
-| mandatory сильнее кубика | `Dice`, всегда возвращающий 1 — дело всё равно проходимо |
-| Достижимость | 200 прогонов случайного агента, seed 0..199: форма обвинения собираема в каждом |
-| Корроборация | связанные источники не дают 0.875 |
-| Обвинение не брутфорсится | 3 верных слота и 0 верных дают побайтово одинаковый вывод |
-| Шов | `go list -deps ./core` не содержит `./rules` |
-| Ни одного LLM | grep по репозиторию: нет сетевых импортов и вызовов моделей |
+| Outcome distribution | **Exact enumeration** of 20 faces, not sampling: at +4/Normal exactly 11/20 success+, 4/20 partial, 5/20 failure, accounting for the shifts from nat-20 and nat-1. Not a single flaky test |
+| Every verb resolves | table-driven over all 30, not a single `default: panic` |
+| Every cost is applied | 8 classes × {Partial, Failure}, plus doubling at a margin of ≤ −10 |
+| mandatory is stronger than the die | `Dice`, always returning 1 — the case is still passable |
+| Reachability | 200 runs of a random agent, seed 0..199: the accusation form is collectible in each |
+| Corroboration | related sources do not give 0.875 |
+| The accusation is not brute-forceable | 3 correct slots and 0 correct give byte-identical output |
+| The seam | `go list -deps ./core` does not contain `./rules` |
+| Not a single LLM | grep over the repository: no network imports and no model calls |
 
-Целевое распределение для теста:
+The target distribution for the test:
 
-| Модификатор | Порог | Успех+ | Частично | Чистый провал |
+| Modifier | Threshold | Success+ | Partial | Clean failure |
 |---|---|---|---|---|
-| +4 | Норма | 55% | 20% | 25% |
-| +6 | Норма | 65% | 20% | 15% |
-| +4 | Трудно | 35% | 20% | 45% |
+| +4 | Normal | 55% | 20% | 25% |
+| +6 | Normal | 65% | 20% | 15% |
+| +4 | Hard | 35% | 20% | 45% |
 
-«Частично» держится на 20% почти при любом модификаторе — следствие
-фиксированного окна маржи в 4 пункта. Доля fail-forward не зависит от прокачки,
-и это фича.
+"Partial" holds at 20% under almost any modifier — a consequence of the
+fixed margin window of 4 points. The share of fail-forward does not depend on
+character advancement, and that is a feature.
 
-## 12. Расхождения брифа и как они закрыты
+## 12. Discrepancies of the brief and how they are closed
 
-**Число глаголов.** Бриф заявляет 26 (18 базовых + 8 детективных), но
-перечисляет 30. Детективных ровно 8 (`examine`, `search`, `question`,
-`stake_out`, `tail`, `compare`, `cross_reference`, `theorize`), базовых
-получается 22. **Источник истины — перечисление, а не число.** Реализуются все
-30; тест «каждый глагол резолвится» перебирает список, а не константу.
+**The number of verbs.** The brief states 26 (18 basic + 8 detective), but
+lists 30. There are exactly 8 detective ones (`examine`, `search`, `question`,
+`stake_out`, `tail`, `compare`, `cross_reference`, `theorize`), and 22 basic
+ones come out. **The source of truth is the list, not the number.** All 30 are
+implemented; the "every verb resolves" test iterates over the list, not a constant.
 
-**Класс `skill` отсутствует в таксономии цены провала.** Бриф даёт 7 строк
-(investigate, reason, social, move, attack, support, resource), но `sneak`,
-`pick`, `recall` имеют класс `skill`. Восьмая строка добавлена в §7.4:
-Частично → получил + `PositionWorse`; Провал → `TickClock` + `PositionWorse`.
-Логика — провалившаяся скрытность стоит позиции и времени, но не крови.
+**The `skill` class is absent from the failure cost taxonomy.** The brief gives 7 rows
+(investigate, reason, social, move, attack, support, resource), but `sneak`,
+`pick`, `recall` have the class `skill`. An eighth row was added in §7.4:
+Partial → got it + `PositionWorse`; Failure → `TickClock` + `PositionWorse`.
+The logic is: a failed stealth costs position and time, but not blood.
 
-**`use_ability` / `use_item` — «бросок: зависит».** Разрешено флагом
-`requires_roll` в определении способности или предмета в данных дела, а не
-эвристикой в коде.
+**`use_ability` / `use_item` — "roll: depends".** It is permitted by the flag
+`requires_roll` in the definition of an ability or item in the case data, rather
+than by a heuristic in the code.
 
-**Поведение заполненных часов брифом не задано.** Решение в §9: последствие из
-дела, не проигрыш.
+**The behaviour of filled clocks is not specified by the brief.** The decision in §9:
+a consequence from the case, not a loss.
 
 ## 13. Definition of done
 
-- Рукописное дело проходится от первой сцены до верного обвинения только через CLI
-- Скрипт `walkthrough.txt`, проходящий дело до верного обвинения, лежит в
-  репозитории и гоняется в тестах: сломанное правкой дело роняет CI
-- Все тесты §11 зелёные
-- Ни одного вызова LLM в коде
+- The hand-written case is passed from the first scene to the correct accusation only through the CLI
+- The script `walkthrough.txt`, passing the case to the correct accusation, lies in the
+  repository and is run in tests: a case broken by an edit brings CI down
+- All tests of §11 are green
+- Not a single LLM call in the code

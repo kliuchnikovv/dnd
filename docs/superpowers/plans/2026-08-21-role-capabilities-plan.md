@@ -1,107 +1,114 @@
-# Капабилити-таблица ролей. План реализации для Claude Code
+# Role Capability Table. Implementation Plan for Claude Code
 
-Дата: 2026-08-21
-Дизайн: `docs/superpowers/specs/2026-08-21-role-capabilities-design.md`
+Date: 2026-08-21
+Design: `docs/superpowers/specs/2026-08-21-role-capabilities-design.md`
 ADR: `docs/adr/0001-layered-world-trusted-core.md`
-Исполнитель: локальный Claude Code (Go 1.26, `go test ./...`)
+Executor: local Claude Code (Go 1.26, `go test ./...`)
 
-## Как запускать
+## How to run
 
-> Прочитай `docs/adr/0001-layered-world-trusted-core.md`,
-> `docs/superpowers/specs/2026-08-21-role-capabilities-design.md` и этот план.
-> Выполни **Фазу 1**, TDD. После фазы — `go test ./...`, коммить на зелёном.
-> К следующей фазе — с моего слова.
+> Read `docs/adr/0001-layered-world-trusted-core.md`,
+> `docs/superpowers/specs/2026-08-21-role-capabilities-design.md` and this plan.
+> Execute **Phase 1**, TDD. After the phase — `go test ./...`, commit on green.
+> Next phase — on my word.
 
-## Инварианты (во всех фазах)
+## Invariants (in all phases)
 
-1. Реестр — единственная правда; `MutatesState`/`RequiresStrictOutput` выводятся
-   из него.
-2. Поведение существующих ролей не меняется: `intent_parser` по-прежнему требует
-   строгого провайдера, `actor`/`canon_guard` — нет.
-3. Граница домена: реестр в `llm/`, `core`/`rules`/`store`/`cases`/`dice` его не
-   импортируют. `e2e/architecture_test.go` зелёный.
-4. `go test ./...` зелёный после каждой фазы.
+1. The registry is the single truth; `MutatesState`/`RequiresStrictOutput` are
+   derived from it.
+2. The behaviour of the existing roles does not change: `intent_parser` still
+   requires a strict provider, `actor`/`canon_guard` — no.
+3. Domain boundary: the registry is in `llm/`, `core`/`rules`/`store`/`cases`/`dice`
+   do not import it. `e2e/architecture_test.go` is green.
+4. `go test ./...` is green after each phase.
 
 ---
 
-## Фаза 1 — Типы и реестр
+## Phase 1 — Types and the registry
 
-Тронуть `llm/` (новый `capability.go`):
-- `type ReadScope string` + константы: `ReadScenePublic`, `ReadPartyKnowledge`,
+Touch `llm/` (a new `capability.go`):
+- `type ReadScope string` + constants: `ReadScenePublic`, `ReadPartyKnowledge`,
   `ReadCarriedItems`, `ReadOwnDossier`, `ReadWorldCanon`, `ReadAuthoredFlavour`,
   `ReadMechanicalOutcome`, `ReadCandidateLine`, `ReadPlayerInput`.
-  **Намеренно нет** `Truth`/`AllHolders`.
+  **Intentionally there is no** `Truth`/`AllHolders`.
 - `type ProposalKind string` + `ProposeNothing`, `ProposeCommand`,
   `ProposeCanonAmbient`, `ProposeWorldMutation`.
 - `type Capability struct { Reads []ReadScope; Proposes []ProposalKind }`
-  (поля прямой мутации нет — конструктивно).
-- `var Capabilities = map[Role]Capability{...}` по таблице §3 дизайна.
+  (there is no field of a direct mutation — by construction).
+- `var Capabilities = map[Role]Capability{...}` per the table in §3 of the design.
 
-Тесты:
-- полнота: у каждой `Role` (список фиксировать явно) есть запись; лишних нет;
-- ни одна запись не содержит запрещённого scope (проверять по отсутствию
-  соответствующих констант — их просто нет, тест стережёт, что не добавили).
+Tests:
+- completeness: every `Role` (the list is fixed explicitly) has an entry; there
+  are no extra ones;
+- not a single entry contains a forbidden scope (check by the absence of the
+  corresponding constants — they simply do not exist, the test guards that
+  they were not added).
 
 ---
 
-## Фаза 2 — Вывод строгости и роутинг по реестру
+## Phase 2 — Derivation of strictness and routing by the registry
 
-Тронуть `llm/role.go`, `llm/router.go`:
+Touch `llm/role.go`, `llm/router.go`:
 - `func RequiresStrictOutput(r Role) bool` = `len(Capabilities[r].Proposes) > 0`
-  и все они — предложения, применяемые к состоянию (пока все ненулевые таковы).
-- `Role.MutatesState()` сделать тонкой обёрткой над `RequiresStrictOutput` (либо
-  пометить deprecated и заменить вызовы). Единственный текущий вызывающий —
+  and all of them are proposals applied to the state (for now all non-zero ones
+  are such).
+- Make `Role.MutatesState()` a thin wrapper over `RequiresStrictOutput` (or
+  mark it deprecated and replace the calls). The only current caller is
   `Router.filter`.
-- `Router.filter`: фильтровать по `RequiresStrictOutput(role)` вместо
-  `role.MutatesState()`. Поведение для `intent_parser` не меняется.
+- `Router.filter`: filter by `RequiresStrictOutput(role)` instead of
+  `role.MutatesState()`. The behaviour for `intent_parser` does not change.
 
-Тесты:
-- `intent_parser` требует строгого провайдера (как сейчас); нестрогая цель
-  отфильтрована → `ErrSchemaUnsafe` из `Gateway.Do`;
-- `actor`/`canon_guard` строгого не требуют — нестрогая цель проходит;
-- `narrator`/`environment_curator` требуют строгого (новое, из таблицы);
-- вывод `RequiresStrictOutput` совпадает с поведением фильтра для всех ролей.
-
----
-
-## Фаза 3 — Инварианты границы в architecture_test
-
-Тронуть `e2e/architecture_test.go` (или соседний файл в пакете):
-- тест «никто из LLM не мутирует напрямую»: пока API мутаций нет — зафиксировать
-  как проверку, что `Capability` не имеет поля прямой мутации и что состояние
-  меняет только `core` (заготовка: проверить, что пакеты ролей — `actor`,
-  будущий `narrator`/`master` — не импортируют `store` на запись; минимально —
-  что домен единственный мутатор, как сегодня).
-- тест «реестр покрывает все роли» продублировать на уровне границы, чтобы
-  добавленная без капабилити роль роняла CI.
+Tests:
+- `intent_parser` requires a strict provider (as today); a non-strict target is
+  filtered → `ErrSchemaUnsafe` from `Gateway.Do`;
+- `actor`/`canon_guard` do not require strict — a non-strict target passes;
+- `narrator`/`environment_curator` require strict (new, from the table);
+- the derivation of `RequiresStrictOutput` matches the filter's behaviour for
+  all roles.
 
 ---
 
-## Фаза 4 — Привести существующих вызывающих к чтению по scope
+## Phase 3 — Boundary invariants in architecture_test
 
-Цель: код actor/narrator/parser читает ровно то, что объявлено в его scope, —
-чтобы контракт §5 был не только на бумаге.
+Touch `e2e/architecture_test.go` (or a neighbouring file in the package):
+- the test "nobody of the LLM mutates directly": while there is no mutation API
+  — fix it as a check that `Capability` has no field of a direct mutation and
+  that only `core` changes the state (a stub: check that the role packages —
+  `actor`, the future `narrator`/`master` — do not import `store` for writing;
+  minimally — that the domain is the only mutator, as today).
+- the test "the registry covers all roles" duplicated at the boundary level, so
+  that a role added without capabilities breaks CI.
 
-Тронуть `actor/`, `intent/` (и `master/`, если уже есть):
-- у каждого места сборки промпта свериться с scope роли: актёр — только
-  `party_knowledge` + своё досье + гранты + сцена (уже так, зафиксировать
-  комментарием со ссылкой на scope); парсер — сцена + `party_knowledge` +
-  инвентарь; убрать любое чтение вне scope, если найдётся.
-- где дёшево — прогонять чтение через один аксессор на scope, чтобы будущий
-  runtime-enforcement имел точку.
+---
 
-Тесты: промпт роли не содержит данных вне её scope (проверять по входу, как уже
-делает тест парсера/актёра на присутствие нужного).
+## Phase 4 — Bring the existing callers to reading by scope
 
-## Фаза 5 — Проверка
+Goal: the actor/narrator/parser code reads exactly what is declared in its
+scope, — so that the contract of §5 is not only on paper.
 
-`go test ./...` зелёный; live-прогон `--nl` ведёт себя как раньше (формализация
-не меняет геймплей). Диф читаемый: реестр + вывод строгости + тесты, без правок
-поведения существующих ролей.
+Touch `actor/`, `intent/` (and `master/`, if it already exists):
+- at each place where a prompt is assembled, check against the scope of the
+  role: the actor — only `party_knowledge` + own dossier + grants + scene
+  (already so, fix it with a comment referencing the scope); the parser — scene
+  + `party_knowledge` + inventory; remove any reading outside the scope, if
+  found.
+- where it is cheap — route the reading through a single scope accessor, so
+  that the future runtime-enforcement has a point.
 
-## Дальше (не в этой работе)
+Tests: a role's prompt contains no data outside its scope (check by the input,
+as the parser/actor test already does for the presence of what is needed).
 
-С этой таблицей на руках следующий естественный пункт ADR-0001 — **API мутаций
-ядра**: закрытый набор типов мутаций + валидатор, единственный путь, которым
-`ProposeCanonAmbient`/`ProposeWorldMutation` доходят до состояния. Тогда включится
-и runtime-enforcement read-scope, и рабочие пути нарратора/куратора.
+## Phase 5 — Verification
+
+`go test ./...` is green; a live `--nl` run behaves as before (the formalization
+does not change the gameplay). A readable diff: the registry + the derivation
+of strictness + the tests, without changes to the behaviour of the existing
+roles.
+
+## Further (not in this work)
+
+With this table in hand the next natural item of ADR-0001 — the **core's
+mutation API**: a closed set of mutation types + a validator, the single path
+by which `ProposeCanonAmbient`/`ProposeWorldMutation` reach the state. Then
+the runtime-enforcement of the read scope and the working paths of the
+narrator/curator are switched on as well.

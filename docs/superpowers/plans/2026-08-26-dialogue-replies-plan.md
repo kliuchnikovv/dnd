@@ -1,56 +1,61 @@
-# Варианты реплик в разговоре. План реализации
+# Reply Options in a Conversation. Implementation Plan
 
-> **Для агентов:** ОБЯЗАТЕЛЬНЫЙ СУБ-СКИЛЛ — `superpowers:subagent-driven-development`
-> либо `superpowers:executing-plans`. Шаги помечены чекбоксами для отслеживания.
+> **For agents:** MANDATORY SUB-SKILL — `superpowers:subagent-driven-development`
+> or `superpowers:executing-plans`. Steps are marked with checkboxes for tracking.
 
-**Цель:** в разговоре набор вариантов показывает, что можно сказать, а не только
-что можно сделать — и для этого ядро перестаёт отказывать в вопросе человеку,
-который темы не держит.
+**Goal:** in a conversation the set of options shows what can be said, not only
+what can be done — and for this the core stops refusing a question to a person
+who does not hold the topic.
 
-**Подход:** интенты выбирает код (детерминированно, из read-scope), слова им даёт
-Мастер дешёвым тиром по правилу «всё или ничего», выбор по-прежнему уезжает
-номером через тот же `Feed`.
+**Approach:** the code chooses the intents (deterministically, from the
+read-scope), the Master gives them words on the cheap tier by the "all or
+nothing" rule, and the choice still travels by number through the same `Feed`.
 
-**Стек:** Go 1.26, `go test ./...`, без новых зависимостей.
+**Stack:** Go 1.26, `go test ./...`, no new dependencies.
 
-**Спека:** `docs/superpowers/specs/2026-08-26-dialogue-replies-design.md`
+**Spec:** `docs/superpowers/specs/2026-08-26-dialogue-replies-design.md`
 
-## Глобальные ограничения
+## Global constraints
 
-- `go test ./...` зелёный после каждой задачи; коммит только на зелёном.
-- `gofmt -l .` пуст.
-- Граница домена цела: `e2e/architecture_test.go`, `e2e/border_test.go`,
-  `e2e/capabilities_test.go` зелёные. `core/mutate.go` экспортирует только
-  `ProposeMutation` и `Refusal.Refused` — новые экспорты класть в другие файлы.
-- В `core/` нельзя упоминать словарь кости: подстроки `d20`, `attribute`,
-  `grit +` запрещены даже в комментариях (`TestCoreMentionsNoDiceVocabulary`).
-- Набор вариантов не читает `DB.Holders` и `truth` — ни прямо, ни через хелперы.
-- Комментарии на русском, объясняют ПОЧЕМУ, а не ЧТО. Сообщения коммитов —
-  в стиле репозитория, с `Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>`.
+- `go test ./...` green after every task; commit only on green.
+- `gofmt -l .` empty.
+- The domain boundary is intact: `e2e/architecture_test.go`, `e2e/border_test.go`,
+  `e2e/capabilities_test.go` are green. `core/mutate.go` exports only
+  `ProposeMutation` and `Refusal.Refused` — put new exports in other files.
+- In `core/` you may not mention the dice vocabulary: the substrings `d20`,
+  `attribute`, `grit +` are forbidden even in comments
+  (`TestCoreMentionsNoDiceVocabulary`).
+- The set of options does not read `DB.Holders` and `truth` — neither directly
+  nor through helpers.
+- Comments in Russian, explaining WHY, not WHAT. Commit messages — in the
+  style of the repository, with `Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>`.
 
-**Уточнение к спеке, принятое при планировании.** «Разговор идёт» живёт в
-`cli.Session.spokenTo`, а не в домене: `Dossiers.Recent` пишет только актёр, и
-без моделей он пуст — вывод «с кем говорим» внутри ядра означал бы, что набор
-реплик не появляется в прогоне без моделей вовсе. Поэтому собеседник передаётся
-параметром: `Affordances(with store.EntityID)`. Детерминизм цел — `spokenTo`
-восстанавливается реплеем, потому что реплей идёт тем же `execute`.
+**A clarification to the spec, adopted while planning.** "A conversation is
+going" lives in `cli.Session.spokenTo`, not in the domain: `Dossiers.Recent` is
+written only by the actor, and without models it is empty — deriving "who we
+are talking to" inside the core would mean that the set of replies does not
+appear at all in a run without models. Therefore the interlocutor is passed as
+a parameter: `Affordances(with store.EntityID)`. Determinism is intact —
+`spokenTo` is restored by the replay, because the replay goes through the same
+`execute`.
 
 ---
 
-### Задача 1: Ядро перестаёт отказывать в вопросе
+### Task 1: The core stops refusing a question
 
-**Файлы:**
-- Правка: `core/turn.go:191-202` (блок темы в `validate`)
-- Тест: `core/turn_test.go` (новый тест), `core/hunch_test.go:89-118` (две фикстуры)
+**Files:**
+- Edit: `core/turn.go:191-202` (the topic block in `validate`)
+- Test: `core/turn_test.go` (a new test), `core/hunch_test.go:89-118` (two
+  fixtures)
 
-**Интерфейсы:**
-- Производит: поведение — `Apply(Intent{Verb:"question", Target:X, Topic:T})`
-  при отсутствии держателя у `X` возвращает `TurnResult{Refused:false}` с
-  броском и без `Learned`.
+**Interfaces:**
+- Produces: behaviour — `Apply(Intent{Verb:"question", Target:X, Topic:T})`
+  with no holder at `X` returns `TurnResult{Refused:false}` with a roll and
+  without `Learned`.
 
-- [ ] **Шаг 1: Написать падающий тест**
+- [ ] **Step 1: Write the failing test**
 
-В `core/turn_test.go`:
+In `core/turn_test.go`:
 
 ```go
 // Спросить человека о том, чего он не знает, — нормальный ход разговора, а не
@@ -105,15 +110,15 @@ func TestQuestionAboutUnknownFactIsStillRefused(t *testing.T) {
 }
 ```
 
-- [ ] **Шаг 2: Убедиться, что тест падает**
+- [ ] **Step 2: Make sure the test fails**
 
-Запустить: `go test ./core/ -run 'QuestionToSomeone|QuestionAboutUnknown' -v`
-Ожидается: два первых теста FAIL с «вопрос незнающему отклонён: здесь об этом
-не расскажут»; третий уже проходит.
+Run: `go test ./core/ -run 'QuestionToSomeone|QuestionAboutUnknown' -v`
+Expected: the first two tests FAIL with «вопрос незнающему отклонён: здесь об этом
+не расскажут»; the third already passes.
 
-- [ ] **Шаг 3: Правка `validate`**
+- [ ] **Step 3: Edit `validate`**
 
-`core/turn.go`, заменить блок 191–202 на:
+In `core/turn.go`, replace lines 191–202 with:
 
 ```go
 	if in.Args.Topic != "" {
@@ -135,18 +140,19 @@ func TestQuestionAboutUnknownFactIsStillRefused(t *testing.T) {
 	}
 ```
 
-- [ ] **Шаг 4: Убедиться, что тесты проходят**
+- [ ] **Step 4: Make sure the tests pass**
 
-Запустить: `go test ./core/ -run 'QuestionToSomeone|QuestionAboutUnknown' -v`
-Ожидается: PASS все три.
+Run: `go test ./core/ -run 'QuestionToSomeone|QuestionAboutUnknown' -v`
+Expected: all three PASS.
 
-- [ ] **Шаг 5: Починить две фикстуры чутья**
+- [ ] **Step 5: Fix the two hunch fixtures**
 
-`core/hunch_test.go` — `TestRefusedProbesCountAsBeingStuck` (строка 89) и
-`TestRefusalStillCostsNoTurn` (строка 107) брали фикстурой именно этот отказ.
-Заменить его на отказ по отсутствующей цели, смысл тестов сохраняется.
+In `core/hunch_test.go` — `TestRefusedProbesCountAsBeingStuck` (line 89) and
+`TestRefusalStillCostsNoTurn` (line 107) used exactly this refusal as their
+fixture. Replace it with a refusal over a missing target; the meaning of the
+tests is preserved.
 
-В `TestRefusedProbesCountAsBeingStuck` заменить тело `stuck`:
+In `TestRefusedProbesCountAsBeingStuck` replace the body of `stuck`:
 
 ```go
 	// Цель не в этой локации: мир отказывает, ход не тратится. Раньше здесь
@@ -156,19 +162,20 @@ func TestQuestionAboutUnknownFactIsStillRefused(t *testing.T) {
 		Args: Args{Target: "e_ivar", Topic: "f_open"}}
 ```
 
-Перед циклом добавить выдачу темы, иначе отказ придёт по незнанию, а не по цели:
+Before the loop, add the granting of the topic, otherwise the refusal will
+come from non-knowledge rather than from the target:
 
 ```go
 	g.K.Learn("f_open", "e_briefing")
 ```
 
-В `TestRefusalStillCostsNoTurn` тем же образом заменить `e_nils` на `e_ivar`
-и добавить `g.K.Learn("f_open", "e_briefing")` перед снятием `before`.
+In `TestRefusalStillCostsNoTurn` replace `e_nils` with `e_ivar` in the same
+way and add `g.K.Learn("f_open", "e_briefing")` before taking `before`.
 
-- [ ] **Шаг 6: Прогон и коммит**
+- [ ] **Step 6: Run and commit**
 
-Запустить: `go test ./...`
-Ожидается: всё зелёное.
+Run: `go test ./...`
+Expected: everything green.
 
 ```bash
 gofmt -l . && go test ./... && git add -A && git commit -m "$(cat <<'EOF'
@@ -199,23 +206,24 @@ EOF
 
 ---
 
-### Задача 2: Набор реплик в разговоре
+### Task 2: The set of replies in a conversation
 
-**Файлы:**
-- Правка: `core/affordance.go` (сигнатура `Affordances`, ветка разговора)
-- Правка: `cli/repl.go` (единственный вызывающий — в `offerAffordances`)
-- Тест: `core/affordance_test.go`
+**Files:**
+- Edit: `core/affordance.go` (the `Affordances` signature, the conversation
+  branch)
+- Edit: `cli/repl.go` (the only caller — in `offerAffordances`)
+- Test: `core/affordance_test.go`
 
-**Интерфейсы:**
-- Потребляет: `Knowledge.Confidence(store.FactID) float64`,
+**Interfaces:**
+- Consumes: `Knowledge.Confidence(store.FactID) float64`,
   `Knowledge.TopicBank() []store.FactID`, `Dossiers.Presented(store.EntityID, store.ItemID) bool`,
-  `Game.Carried() []store.Item` — всё уже есть.
-- Производит: `func (g *Game) Affordances(with store.EntityID) []Affordance`;
-  поле `Affordance.Reply bool` — «это реплика, а не действие».
+  `Game.Carried() []store.Item` — all already there.
+- Produces: `func (g *Game) Affordances(with store.EntityID) []Affordance`;
+  the field `Affordance.Reply bool` — "this is a reply, not an action".
 
-- [ ] **Шаг 1: Написать падающий тест**
+- [ ] **Step 1: Write the failing test**
 
-В `core/affordance_test.go`:
+In `core/affordance_test.go`:
 
 ```go
 // В разговоре набор — реплики: три того, что можно сказать, и один выход.
@@ -355,14 +363,14 @@ func offers(list []Affordance, v Verb) bool {
 }
 ```
 
-- [ ] **Шаг 2: Убедиться, что тест падает**
+- [ ] **Step 2: Make sure the test fails**
 
-Запустить: `go test ./core/ -run 'Conversation|Reply|TopicReply|PresentIsOffered|OutsideConversation|AbsentInterlocutor'`
-Ожидается: FAIL со `too many arguments in call to g.Affordances`.
+Run: `go test ./core/ -run 'Conversation|Reply|TopicReply|PresentIsOffered|OutsideConversation|AbsentInterlocutor'`
+Expected: FAIL with `too many arguments in call to g.Affordances`.
 
-- [ ] **Шаг 3: Реализация**
+- [ ] **Step 3: Implementation**
 
-`core/affordance.go` — добавить поле в `Affordance`:
+In `core/affordance.go` — add a field to `Affordance`:
 
 ```go
 	// Reply — это реплика, а не действие: то, что игрок СКАЖЕТ. Отдельным
@@ -372,7 +380,7 @@ func offers(list []Affordance, v Verb) bool {
 	Reply bool
 ```
 
-Заменить `func (g *Game) Affordances() []Affordance` на:
+Replace `func (g *Game) Affordances() []Affordance` with:
 
 ```go
 // Affordances — набор вариантов из read scope.
@@ -489,7 +497,7 @@ func (g *Game) unshownItem(to store.EntityID) (string, bool) {
 }
 ```
 
-Прежнее тело `Affordances` целиком переименовать в `actions()`:
+Rename the entire old body of `Affordances` to `actions()`:
 
 ```go
 // actions — что можно сделать, когда разговор не идёт.
@@ -499,32 +507,32 @@ func (g *Game) actions() []Affordance {
 }
 ```
 
-- [ ] **Шаг 4: Починить всех вызывающих**
+- [ ] **Step 4: Fix all callers**
 
-Смена сигнатуры ломает существующие вызовы. Найти их все:
+The signature change breaks existing calls. Find them all:
 
-Запустить: `grep -rn "Affordances()" --include='*.go' .`
+Run: `grep -rn "Affordances()" --include='*.go' .`
 
-Ожидается четыре места: `cli/repl.go`, `cli/affordance_test.go`,
-`core/affordance_test.go`, `tui/options_test.go` (через `Offered`).
+Expected: four places: `cli/repl.go`, `cli/affordance_test.go`,
+`core/affordance_test.go`, `tui/options_test.go` (through `Offered`).
 
-`cli/repl.go`, в `offerAffordances`:
+In `cli/repl.go`, in `offerAffordances`:
 
 ```go
 	s.offered = s.Game.Affordances(s.spokenTo)
 ```
 
-В тестах `core/affordance_test.go` и `cli/affordance_test.go` заменить
-`g.Affordances()` на `g.Affordances("")` — они проверяют набор ВНЕ разговора,
-и пустой собеседник это ровно он. `tui/options_test.go` правки не требует:
-он ходит через сессию.
+In the tests `core/affordance_test.go` and `cli/affordance_test.go` replace
+`g.Affordances()` with `g.Affordances("")` — they check the set OUTSIDE a
+conversation, and an empty interlocutor is exactly that. `tui/options_test.go`
+needs no edit: it goes through the session.
 
-- [ ] **Шаг 5: Убедиться, что тесты проходят**
+- [ ] **Step 5: Make sure the tests pass**
 
-Запустить: `go test ./core/ ./cli/`
-Ожидается: PASS.
+Run: `go test ./core/ ./cli/`
+Expected: PASS.
 
-- [ ] **Шаг 6: Прогон и коммит**
+- [ ] **Step 6: Run and commit**
 
 ```bash
 gofmt -l . && go test ./... && git add -A && git commit -m "$(cat <<'EOF'
@@ -556,22 +564,22 @@ EOF
 
 ---
 
-### Задача 3: Роль озвучки в реестре и проводке
+### Task 3: The voicing role in the registry and the wiring
 
-**Файлы:**
-- Правка: `llm/role.go` (константа и `AllRoles`)
-- Правка: `llm/capability.go` (запись в `Capabilities`)
-- Правка: `cmd/dnd/main.go` (`appRoles`, `buildRouter`)
-- Тест: `llm/capability_test.go`
+**Files:**
+- Edit: `llm/role.go` (the constant and `AllRoles`)
+- Edit: `llm/capability.go` (the entry in `Capabilities`)
+- Edit: `cmd/dnd/main.go` (`appRoles`, `buildRouter`)
+- Test: `llm/capability_test.go`
 
-**Интерфейсы:**
-- Производит: `llm.RoleOptions Role = "options"` с
+**Interfaces:**
+- Produces: `llm.RoleOptions Role = "options"` with
   `Capability{Reads: {ReadScenePublic, ReadPartyKnowledge, ReadCarriedItems}}`
-  и пустым `Proposes`.
+  and an empty `Proposes`.
 
-- [ ] **Шаг 1: Написать падающий тест**
+- [ ] **Step 1: Write the failing test**
 
-В `llm/capability_test.go`:
+In `llm/capability_test.go`:
 
 ```go
 // Роль озвучки вариантов ничего не предлагает ядру, и из этого выводится, что
@@ -608,14 +616,14 @@ func TestOptionsRoleReadsOnlyWhatTheSetIsBuiltFrom(t *testing.T) {
 }
 ```
 
-- [ ] **Шаг 2: Убедиться, что тест падает**
+- [ ] **Step 2: Make sure the test fails**
 
-Запустить: `go test ./llm/ -run OptionsRole`
-Ожидается: FAIL с `undefined: RoleOptions`.
+Run: `go test ./llm/ -run OptionsRole`
+Expected: FAIL with `undefined: RoleOptions`.
 
-- [ ] **Шаг 3: Реализация**
+- [ ] **Step 3: Implementation**
 
-`llm/role.go` — константа рядом с остальными:
+In `llm/role.go` — the constant next to the others:
 
 ```go
 	// RoleOptions — слова для набора вариантов. Роль своя, потому что роутинг
@@ -624,13 +632,13 @@ func TestOptionsRoleReadsOnlyWhatTheSetIsBuiltFrom(t *testing.T) {
 	RoleOptions Role = "options"
 ```
 
-и в `AllRoles()` — после `RoleNarrator`:
+and in `AllRoles()` — after `RoleNarrator`:
 
 ```go
 		RoleOptions,
 ```
 
-`llm/capability.go` — перед `RoleWorldsmith`:
+In `llm/capability.go` — before `RoleWorldsmith`:
 
 ```go
 	// RoleOptions даёт словам набора вариантов форму реплики. Предлагает
@@ -644,7 +652,7 @@ func TestOptionsRoleReadsOnlyWhatTheSetIsBuiltFrom(t *testing.T) {
 	},
 ```
 
-`cmd/dnd/main.go` — в `appRoles`, после строки нарратора:
+In `cmd/dnd/main.go` — in `appRoles`, after the narrator's line:
 
 ```go
 	// Дешёвый тир и только он: формулировка четырёх строк — не та работа, за
@@ -652,13 +660,13 @@ func TestOptionsRoleReadsOnlyWhatTheSetIsBuiltFrom(t *testing.T) {
 	{llm.RoleOptions, llm.TierCheap},
 ```
 
-в `buildRouter` — в цепочку `Route`:
+in `buildRouter` — into the `Route` chain:
 
 ```go
 		Route(llm.RoleOptions, target).
 ```
 
-и в блок дешёвого тира:
+and into the cheap-tier block:
 
 ```go
 		router.RouteCheap(llm.RoleActor, cheap).
@@ -666,13 +674,13 @@ func TestOptionsRoleReadsOnlyWhatTheSetIsBuiltFrom(t *testing.T) {
 			RouteCheap(llm.RoleOptions, cheap)
 ```
 
-- [ ] **Шаг 4: Убедиться, что тесты проходят**
+- [ ] **Step 4: Make sure the tests pass**
 
-Запустить: `go test ./llm/ ./cmd/dnd/ ./e2e/ -run 'OptionsRole|Role|Capabilit|Report'`
-Ожидается: PASS. `TestEveryRoleHasCapability` и `TestReportCoversEveryRoutedRole`
-подхватывают новую роль сами.
+Run: `go test ./llm/ ./cmd/dnd/ ./e2e/ -run 'OptionsRole|Role|Capabilit|Report'`
+Expected: PASS. `TestEveryRoleHasCapability` and `TestReportCoversEveryRoutedRole`
+pick up the new role by themselves.
 
-- [ ] **Шаг 5: Прогон и коммит**
+- [ ] **Step 5: Run and commit**
 
 ```bash
 gofmt -l . && go test ./... && git add -A && git commit -m "$(cat <<'EOF'
@@ -696,15 +704,15 @@ EOF
 
 ---
 
-### Задача 4: Мастер озвучивает набор
+### Task 4: The Master voices the set
 
-**Файлы:**
-- Создать: `master/options.go`
-- Тест: `master/options_test.go`
+**Files:**
+- Create: `master/options.go`
+- Test: `master/options_test.go`
 
-**Интерфейсы:**
-- Производит:
-  ```go
+**Interfaces:**
+- Produces:
+```go
   type Option struct {
       Text  string // кодовые слова варианта
       Reply bool   // это реплика, а не действие
@@ -712,11 +720,11 @@ EOF
   func (m *Master) Options(ctx context.Context, w World, opts []Option,
       req llm.Request) ([]string, error)
   ```
-  Возвращает ровно `len(opts)` строк либо ошибку. Частичного результата нет.
+  Returns exactly `len(opts)` lines or an error. There is no partial result.
 
-- [ ] **Шаг 1: Написать падающий тест**
+- [ ] **Step 1: Write the failing test**
 
-`master/options_test.go`:
+  In `master/options_test.go`:
 
 ```go
 package master
@@ -795,12 +803,12 @@ func TestPromptSeparatesRepliesFromActions(t *testing.T) {
 }
 ```
 
-- [ ] **Шаг 2: Убедиться, что тест падает**
+- [ ] **Step 2: Make sure the test fails**
 
-Запустить: `go test ./master/ -run 'Options|PartialVoicing|EmptySet|PromptSeparates'`
-Ожидается: FAIL с `m.Options undefined`.
+Run: `go test ./master/ -run 'Options|PartialVoicing|EmptySet|PromptSeparates'`
+Expected: FAIL with `m.Options undefined`.
 
-- [ ] **Шаг 3: Реализация**
+- [ ] **Step 3: Implementation**
 
 `master/options.go`:
 
@@ -899,12 +907,12 @@ func (m *Master) Options(ctx context.Context, w World, opts []Option,
 }
 ```
 
-- [ ] **Шаг 4: Убедиться, что тесты проходят**
+- [ ] **Step 4: Make sure the tests pass**
 
-Запустить: `go test ./master/ -run 'Options|PartialVoicing|EmptySet|PromptSeparates' -v`
-Ожидается: PASS все четыре.
+Run: `go test ./master/ -run 'Options|PartialVoicing|EmptySet|PromptSeparates' -v`
+Expected: all four PASS.
 
-- [ ] **Шаг 5: Прогон и коммит**
+- [ ] **Step 5: Run and commit**
 
 ```bash
 gofmt -l . && go test ./... && git add -A && git commit -m "$(cat <<'EOF'
@@ -925,20 +933,20 @@ EOF
 
 ---
 
-### Задача 5: Озвучка в сессии — подключение, кэш, откат
+### Task 5: Voicing in the session — hookup, cache, fallback
 
-**Файлы:**
-- Правка: `cli/affordance.go` (интерфейс, кэш, сборка вариантов)
-- Правка: `cli/repl.go` (`offerAffordances`, поле воизера, `OfferedWords`)
-- Правка: `cli/render.go` (`Affordances` принимает слова)
-- Правка: `cmd/dnd/main.go` (адаптер и проводка)
-- Правка: `tui/options.go` (панель берёт слова)
-- Тест: `cli/affordance_test.go`
+**Files:**
+- Edit: `cli/affordance.go` (interface, cache, assembling the options)
+- Edit: `cli/repl.go` (`offerAffordances`, the voicer field, `OfferedWords`)
+- Edit: `cli/render.go` (`Affordances` accepts the words)
+- Edit: `cmd/dnd/main.go` (the adapter and the wiring)
+- Edit: `tui/options.go` (the panel takes the words)
+- Test: `cli/affordance_test.go`
 
-**Интерфейсы:**
-- Потребляет: `master.Options` из задачи 4.
-- Производит:
-  ```go
+**Interfaces:**
+- Consumes: `master.Options` from task 4.
+- Produces:
+```go
   type Option struct { Text string; Reply bool }
   type OptionVoicer interface {
       VoiceOptions(ctx context.Context, opts []Option) ([]string, error)
@@ -948,9 +956,9 @@ EOF
   func (r Render) Affordances(g *core.Game, list []core.Affordance, words []string) string
   ```
 
-- [ ] **Шаг 1: Написать падающий тест**
+- [ ] **Step 1: Write the failing test**
 
-В `cli/affordance_test.go`:
+In `cli/affordance_test.go`:
 
 ```go
 type fakeVoicer struct {
@@ -1044,12 +1052,12 @@ func TestVoicerIsToldWhichOptionsAreReplies(t *testing.T) {
 }
 ```
 
-- [ ] **Шаг 2: Убедиться, что тест падает**
+- [ ] **Step 2: Make sure the test fails**
 
-Запустить: `go test ./cli/ -run 'Voiced|Mismatched|VoicingFailure|UnchangedSet|VoicerIsTold'`
-Ожидается: FAIL с `WithOptionVoicer undefined`.
+Run: `go test ./cli/ -run 'Voiced|Mismatched|VoicingFailure|UnchangedSet|VoicerIsTold'`
+Expected: FAIL with `WithOptionVoicer undefined`.
 
-- [ ] **Шаг 3: Реализация в `cli/affordance.go`**
+- [ ] **Step 3: Implementation in `cli/affordance.go`**
 
 ```go
 // Option — вариант, которому нужны слова. Копия формы, а не структура master:
@@ -1086,11 +1094,12 @@ func optionsKey(list []core.Affordance) string {
 }
 ```
 
-Правка `AffordanceLabel` — реплики в кавычках делает задача 6; сейчас без изменений.
+Edit `AffordanceLabel` — the quotation marks on replies are task 6's job; for
+now no changes.
 
-- [ ] **Шаг 4: Реализация в `cli/repl.go`**
+- [ ] **Step 4: Implementation in `cli/repl.go`**
 
-Поля рядом с `offered`:
+The fields next to `offered`:
 
 ```go
 	// optionVoicer — необязательные слова Мастера для набора.
@@ -1101,7 +1110,7 @@ func optionsKey(list []core.Affordance) string {
 	voicedKey    string
 ```
 
-Включатель рядом с `WithAffordances`:
+The switch next to `WithAffordances`:
 
 ```go
 // WithOptionVoicer отдаёт слова набора Мастеру. Сбой и потолок расхода
@@ -1118,7 +1127,7 @@ func (s *Session) WithOptionVoicer(v OptionVoicer) *Session {
 func (s *Session) OfferedWords() []string { return s.offeredWords }
 ```
 
-`offerAffordances` целиком:
+`offerAffordances` in full:
 
 ```go
 func (s *Session) offerAffordances() {
@@ -1162,7 +1171,7 @@ func (s *Session) voiceOptions(list []core.Affordance) []string {
 }
 ```
 
-Поле аудита в `cli/journal.go`, рядом с `Probe`:
+The audit field in `cli/journal.go`, next to `Probe`:
 
 ```go
 	// Options — слова, которыми Мастер назвал набор вариантов. В журнал команд
@@ -1170,7 +1179,7 @@ func (s *Session) voiceOptions(list []core.Affordance) []string {
 	Options []string `json:"options,omitempty"`
 ```
 
-- [ ] **Шаг 5: Реализация в `cli/render.go`**
+- [ ] **Step 5: Implementation in `cli/render.go`**
 
 ```go
 // Affordances печатает набор вариантов нумерованным списком.
@@ -1200,9 +1209,9 @@ func (r Render) Affordances(g *core.Game, list []core.Affordance, words []string
 }
 ```
 
-- [ ] **Шаг 6: Проводка в `cmd/dnd/main.go`**
+- [ ] **Step 6: Wiring in `cmd/dnd/main.go`**
 
-К типу `narrator` добавить метод (голос один, потому что говорящий один):
+Add a method to the `narrator` type (one voice, because there is one speaker):
 
 ```go
 // VoiceOptions называет варианты словами. Тот же Мастер, что ведёт прозу:
@@ -1218,15 +1227,15 @@ func (n *narrator) VoiceOptions(ctx context.Context, opts []cli.Option) ([]strin
 }
 ```
 
-и в проводке рядом с `WithNarrator`:
+and in the wiring next to `WithNarrator`:
 
 ```go
 		session.WithNarrator(voice).WithRefuser(voice).WithOptionVoicer(voice)
 ```
 
-- [ ] **Шаг 7: Панель полноэкранного режима берёт слова**
+- [ ] **Step 7: The full-screen panel takes the words**
 
-`tui/options.go`, в `optionsView` заменить сборку строки:
+In `tui/options.go`, in `optionsView` replace the assembly of the line:
 
 ```go
 	words := m.session.OfferedWords()
@@ -1240,15 +1249,15 @@ func (n *narrator) VoiceOptions(ctx context.Context, opts []cli.Option) ([]strin
 	}
 ```
 
-и в `chosenEcho` — тем же способом, чтобы в транскрипт попало то, что игрок
-прочёл, а не кодовые слова.
+and in `chosenEcho` — in the same way, so that the transcript gets what the
+player read, not the code words.
 
-- [ ] **Шаг 8: Убедиться, что тесты проходят**
+- [ ] **Step 8: Make sure the tests pass**
 
-Запустить: `go test ./cli/ ./tui/ ./cmd/dnd/`
-Ожидается: PASS.
+Run: `go test ./cli/ ./tui/ ./cmd/dnd/`
+Expected: PASS.
 
-- [ ] **Шаг 9: Прогон и коммит**
+- [ ] **Step 9: Run and commit**
 
 ```bash
 gofmt -l . && go test ./... && git add -A && git commit -m "$(cat <<'EOF'
@@ -1279,16 +1288,16 @@ EOF
 
 ---
 
-### Задача 6: Кавычки у реплик
+### Task 6: Quotation marks on replies
 
-**Файлы:**
-- Правка: `cli/affordance.go` (`AffordanceLabel`, `Render.Affordances`)
-- Правка: `cli/affordance_test.go` (сузить тест на речь)
+**Files:**
+- Edit: `cli/affordance.go` (`AffordanceLabel`, `Render.Affordances`)
+- Edit: `cli/affordance_test.go` (narrow the test to speech)
 
-**Интерфейсы:**
-- Потребляет: `core.Affordance.Reply` из задачи 2, `words` из задачи 5.
+**Interfaces:**
+- Consumes: `core.Affordance.Reply` from task 2, `words` from task 5.
 
-- [ ] **Шаг 1: Написать падающий тест**
+- [ ] **Step 1: Write the failing test**
 
 ```go
 // Реплики печатаются в кавычках, действия — нет: игрок должен видеть, где он
@@ -1322,15 +1331,15 @@ func TestQuotesAreNotDoubled(t *testing.T) {
 }
 ```
 
-- [ ] **Шаг 2: Убедиться, что тест падает**
+- [ ] **Step 2: Make sure the test fails**
 
-Запустить: `go test ./cli/ -run 'RepliesAreQuoted|QuotesAreNotDoubled'`
-Ожидается: FAIL — кавычек нет.
+Run: `go test ./cli/ -run 'RepliesAreQuoted|QuotesAreNotDoubled'`
+Expected: FAIL — there are no quotation marks.
 
-- [ ] **Шаг 3: Реализация**
+- [ ] **Step 3: Implementation**
 
-В `cli/affordance.go` — в цикле печати `Render.Affordances`, после выбора
-`label`:
+In `cli/affordance.go` — in the printing loop of `Render.Affordances`, after
+the choice of `label`:
 
 ```go
 		if a.Reply {
@@ -1338,7 +1347,7 @@ func TestQuotesAreNotDoubled(t *testing.T) {
 		}
 ```
 
-и рядом:
+and next to it:
 
 ```go
 // quoted берёт реплику в кавычки. Уже закавыченную не удваивает: Мастера
@@ -1353,11 +1362,12 @@ func quoted(line string) string {
 }
 ```
 
-- [ ] **Шаг 4: Сузить тест на речь**
+- [ ] **Step 4: Narrow the test to speech**
 
-`TestAffordanceLinesAreNotMistakenForSpeech` проверял, что ни одна строка
-списка не разбирается как речь. У реплик в кавычках это перестало быть верным —
-и это правильно. Заменить тело на проверку строк-действий и добавить пояснение:
+`TestAffordanceLinesAreNotMistakenForSpeech` checked that not a single line of
+the list is parsed as speech. For replies in quotation marks this is no
+longer true — and that is right. Replace the body with a check of the action
+lines and add an explanation:
 
 ```go
 // Ни одна строка-ДЕЙСТВИЕ не начинается с тире и не берётся в кавычки: такая
@@ -1377,12 +1387,12 @@ func TestActionLinesAreNotMistakenForSpeech(t *testing.T) {
 }
 ```
 
-- [ ] **Шаг 5: Убедиться, что тесты проходят**
+- [ ] **Step 5: Make sure the tests pass**
 
-Запустить: `go test ./cli/`
-Ожидается: PASS.
+Run: `go test ./cli/`
+Expected: PASS.
 
-- [ ] **Шаг 6: Прогон и коммит**
+- [ ] **Step 6: Run and commit**
 
 ```bash
 gofmt -l . && go test ./... && git add -A && git commit -m "$(cat <<'EOF'
@@ -1407,15 +1417,15 @@ EOF
 
 ---
 
-### Задача 7: Инварианты набора на данных дел
+### Task 7: The invariants of the set on the case data
 
-**Файлы:**
-- Правка: `e2e/affordance_test.go`
+**Files:**
+- Edit: `e2e/affordance_test.go`
 
-**Интерфейсы:**
-- Потребляет: `Game.Affordances(store.EntityID)` из задачи 2.
+**Interfaces:**
+- Consumes: `Game.Affordances(store.EntityID)` from task 2.
 
-- [ ] **Шаг 1: Написать падающий тест**
+- [ ] **Step 1: Write the failing test**
 
 ```go
 // Меню не врёт: ни один вариант, включая реплики, ядро не отклоняет.
@@ -1491,13 +1501,13 @@ func npcsAt(g *core.Game) []store.EntityID {
 }
 ```
 
-- [ ] **Шаг 2: Убедиться, что тест падает или проходит осмысленно**
+- [ ] **Step 2: Make sure the test fails or passes meaningfully**
 
-Запустить: `go test ./e2e/ -run 'NoAffordanceIsRefused|RepliesNameOnly' -v`
-Ожидается: PASS, если задачи 1–2 сделаны верно. FAIL здесь означает реальную
-дыру — читать сообщение, а не подгонять тест.
+Run: `go test ./e2e/ -run 'NoAffordanceIsRefused|RepliesNameOnly' -v`
+Expected: PASS, if tasks 1–2 are done correctly. A FAIL here means a real
+hole — read the message, do not tune the test.
 
-- [ ] **Шаг 3: Прогон и коммит**
+- [ ] **Step 3: Run and commit**
 
 ```bash
 gofmt -l . && go test ./... && git add -A && git commit -m "$(cat <<'EOF'
@@ -1515,7 +1525,7 @@ EOF
 
 ---
 
-### Задача 8: Живая проверка (за пользователем)
+### Task 8: Live verification (on the user)
 
 ```bash
 go run ./cmd/dnd --case cases/harbour/case.json --chat \
@@ -1525,7 +1535,8 @@ go run ./cmd/dnd --case cases/harbour/case.json --chat \
   --cap-day 0.5
 ```
 
-Смотреть: заговорив с человеком, игрок видит реплики, а не осмотр бочек;
-реплики читаются как речь и не спойлерят; расспрос незнающего даёт «не по делу»
-вместо отказа; в отчёте появилась строка `вызовов options` с ценой дешёвого
-тира.
+What to look at: having spoken to a person, the player sees replies, not the
+examination of barrels; the replies read as speech and do not spoil; an
+interrogation of someone who does not know gives "не по делу" instead of a
+refusal; in the report there appeared the line `вызовов options` with the price
+of the cheap tier.

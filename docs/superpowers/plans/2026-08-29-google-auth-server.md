@@ -1,45 +1,45 @@
-# Google-авторизация: сервер (A). План реализации
+# Google authorization: the server (A). Implementation plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Закрыть бэкенд: вход через Google (ID-token → свой JWT+refresh), приватные сессии (владение `chat_id`), строгий гейт REST/WS.
+**Goal:** Close the backend: Google sign-in (ID-token → our own JWT+refresh), private sessions (ownership of `chat_id`), a strict REST/WS gate.
 
-**Architecture:** Пакет `auth` над доменом даёт чистую логику (проверка Google ID-token, выдача/ротация JWT, find-or-create пользователя). HTTP-хендлеры и middleware живут в `server` и зовут `auth.Service`. Пользователи и refresh-токены хранятся рядом с журналом (mem- и pg-Store); сессии получают `user_id`.
+**Architecture:** The `auth` package above the domain gives pure logic (verifying the Google ID-token, issuing/rotating the JWT, find-or-create of the user). The HTTP handlers and the middleware live in `server` and call `auth.Service`. The users and the refresh tokens are stored next to the log (mem- and pg-Store); the sessions get `user_id`.
 
-**Tech Stack:** Go 1.26, `google.golang.org/api/idtoken` (проверка Google ID-token), `github.com/golang-jwt/jwt/v5` (наш JWT), `github.com/google/uuid`, `coder/websocket`, `pgx/v5`, stdlib `net/http`.
+**Tech Stack:** Go 1.26, `google.golang.org/api/idtoken` (verifying the Google ID-token), `github.com/golang-jwt/jwt/v5` (our JWT), `github.com/google/uuid`, `coder/websocket`, `pgx/v5`, stdlib `net/http`.
 
 **Spec:** `docs/superpowers/specs/2026-08-29-google-auth-design.md`
 
 ## Global Constraints
 
-- Пакет `auth` НЕ импортирует `net/http` и живёт вне `pureLayers`; `core`/`rules`/`store`/`dice`/`cases` его не импортируют. `e2e/architecture_test.go` зелёный.
-- Новые прямые зависимости добавляются в allowlist `TestDependenciesAreAllowlisted` (`e2e/architecture_test.go`): `google.golang.org/api/idtoken`, `github.com/golang-jwt/jwt/v5`, `github.com/google/uuid`.
-- Секреты только из env: `JWT_SECRET` (обязателен для старта), `GOOGLE_CLIENT_ID`, `DEV_AUTH`. Ни ключей, ни токенов в коде/репозитории. В БД — `sha256` refresh-токена, не сам токен.
-- `go test ./...` зелёный; `go build ./cmd/server` собирается; `-race` чист на `server` и `auth`.
-- Access-JWT: HS256, TTL 24ч. Refresh: 32 случайных байта, TTL 30д, ротация при обмене.
-- Прод-лазеек нет: `POST /auth/dev` отвечает `404`, если `DEV_AUTH != "1"`.
+- The `auth` package does NOT import `net/http` and lives outside `pureLayers`; `core`/`rules`/`store`/`dice`/`cases` do not import it. `e2e/architecture_test.go` is green.
+- The new direct dependencies are added to the allowlist of `TestDependenciesAreAllowlisted` (`e2e/architecture_test.go`): `google.golang.org/api/idtoken`, `github.com/golang-jwt/jwt/v5`, `github.com/google/uuid`.
+- Secrets only from env: `JWT_SECRET` (mandatory for startup), `GOOGLE_CLIENT_ID`, `DEV_AUTH`. No keys and no tokens in the code/repository. In the DB — the `sha256` of the refresh token, not the token itself.
+- `go test ./...` is green; `go build ./cmd/server` builds; `-race` is clean on `server` and `auth`.
+- The access-JWT: HS256, TTL 24h. The refresh: 32 random bytes, TTL 30d, rotation on exchange.
+- No prod backdoors: `POST /auth/dev` responds with `404` if `DEV_AUTH != "1"`.
 
 ---
 
 ## File Structure
 
-- `auth/token.go` — выдача/проверка access-JWT, генерация refresh + его хеш. (Create)
-- `auth/verifier.go` — интерфейс `Verifier` + прод-реализация на `idtoken` + `fakeVerifier` для тестов. (Create)
-- `auth/service.go` — `Service`: `GoogleLogin`, `Refresh`, `Me`; интерфейс хранилища `UserStore`. (Create)
-- `auth/*_test.go` — тесты пакета. (Create)
-- `server/store.go` — расширить `Store` методами users/refresh; `memStore` реализует. (Modify)
+- `auth/token.go` — issuing/verifying the access-JWT, generating the refresh + its hash. (Create)
+- `auth/verifier.go` — the `Verifier` interface + the prod implementation on `idtoken` + `fakeVerifier` for tests. (Create)
+- `auth/service.go` — `Service`: `GoogleLogin`, `Refresh`, `Me`; the `UserStore` storage interface. (Create)
+- `auth/*_test.go` — the package's tests. (Create)
+- `server/store.go` — extend `Store` with the users/refresh methods; `memStore` implements them. (Modify)
 - `server/migrations/0002_auth.sql` — `users`, `refresh_tokens`, `sessions.user_id`. (Create)
-- `server/pgstore.go` — pg-реализация новых методов. (Modify)
-- `server/manager.go` — `SessionRecord.UserID`; `Create(caseName, seed, userID)`; проверка владения. (Modify)
-- `server/authhttp.go` — хендлеры `/auth/google`, `/auth/refresh`, `/me`, `/auth/dev`; middleware; извлечение токена. (Create)
-- `server/server.go` — регистрация маршрутов + обёртка гейта на `/sessions` и `/chat/ws`. (Modify)
-- `server/ws.go` — брать `userID` из токена, проверять владение `chat_id`. (Modify)
-- `cmd/server/main.go` — строгий старт (`JWT_SECRET`), сборка `auth.Service`, `DEV_AUTH`. (Modify)
-- `e2e/architecture_test.go` — allowlist + (при желании) проверка, что `auth` вне pureLayers. (Modify)
+- `server/pgstore.go` — the pg implementation of the new methods. (Modify)
+- `server/manager.go` — `SessionRecord.UserID`; `Create(caseName, seed, userID)`; the ownership check. (Modify)
+- `server/authhttp.go` — the handlers `/auth/google`, `/auth/refresh`, `/me`, `/auth/dev`; the middleware; extracting the token. (Create)
+- `server/server.go` — registering the routes + the gate wrapper on `/sessions` and `/chat/ws`. (Modify)
+- `server/ws.go` — take the `userID` from the token, check the ownership of `chat_id`. (Modify)
+- `cmd/server/main.go` — the strict startup (`JWT_SECRET`), the assembly of `auth.Service`, `DEV_AUTH`. (Modify)
+- `e2e/architecture_test.go` — the allowlist + (optionally) a check that `auth` is outside pureLayers. (Modify)
 
 ---
 
-## Task 1: Пакет `auth` — токены (access-JWT + refresh)
+## Task 1: The `auth` package — the tokens (access-JWT + refresh)
 
 **Files:**
 - Create: `auth/token.go`
@@ -231,7 +231,7 @@ git commit -m "feat(auth): access-JWT и refresh с хешированием"
 
 ---
 
-## Task 2: Пакет `auth` — Verifier (Google ID-token)
+## Task 2: The `auth` package — Verifier (Google ID-token)
 
 **Files:**
 - Create: `auth/verifier.go`
@@ -242,7 +242,7 @@ git commit -m "feat(auth): access-JWT и refresh с хешированием"
 - Produces:
   - `type Verifier interface { Verify(ctx context.Context, idToken string) (Identity, error) }`
   - `func NewGoogleVerifier(ctx context.Context, clientID string) (Verifier, error)`
-  - `type FakeVerifier struct { ID Identity; Err error }` + `Verify` (для тестов и `DEV_AUTH`).
+  - `type FakeVerifier struct { ID Identity; Err error }` + `Verify` (for the tests and `DEV_AUTH`).
 
 - [ ] **Step 1: Write the failing test**
 
@@ -337,7 +337,7 @@ func (f *FakeVerifier) Verify(context.Context, string) (Identity, error) {
 - [ ] **Step 4: Run tests + build**
 
 Run: `go get google.golang.org/api/idtoken && go test ./auth/ -v && go build ./auth/`
-Expected: PASS; сборка ок.
+Expected: PASS; the build is ok.
 
 - [ ] **Step 5: Commit**
 
@@ -348,24 +348,24 @@ git commit -m "feat(auth): Verifier Google ID-token + fake"
 
 ---
 
-## Task 3: Хранилище пользователей и refresh-токенов (memStore)
+## Task 3: The storage of the users and the refresh tokens (memStore)
 
 **Files:**
 - Modify: `server/store.go`
-- Test: `server/store_test.go` (добавить)
+- Test: `server/store_test.go` (add)
 
 **Interfaces:**
 - Consumes: —
-- Produces (в пакете `server`):
+- Produces (in the `server` package):
   - `type UserRecord struct { ID, GoogleSub, Email, Name, Picture string }`
-  - расширение `Store`:
+  - an extension of `Store`:
     - `UpsertUser(ctx, UserRecord) error`
     - `UserByGoogleSub(ctx, sub string) (UserRecord, bool, error)`
     - `UserByID(ctx, id string) (UserRecord, bool, error)`
     - `SaveRefresh(ctx, hash, userID string, expiresAt time.Time) error`
-    - `RefreshOwner(ctx, hash string) (userID string, ok bool, err error)` — только не истёкший
+    - `RefreshOwner(ctx, hash string) (userID string, ok bool, err error)` — only a non-expired one
     - `DeleteRefresh(ctx, hash string) error`
-  - `SessionRecord` получает поле `UserID string`.
+  - `SessionRecord` gets the field `UserID string`.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -427,7 +427,7 @@ type SessionRecord struct {
 }
 ```
 
-Add to the `Store` interface the six methods above. Then in `memStore` add fields + methods:
+Add the six methods above to the `Store` interface. Then in `memStore` add the fields + the methods:
 
 ```go
 type memRefresh struct {
@@ -494,7 +494,7 @@ func (s *memStore) DeleteRefresh(_ context.Context, hash string) error {
 }
 ```
 
-Add `import "time"` to `server/store.go`. Init the three maps in `NewMemStore`.
+Add `import "time"` to `server/store.go`. Initialize the three maps in `NewMemStore`.
 
 - [ ] **Step 4: Run tests to verify they pass**
 
@@ -519,7 +519,7 @@ git commit -m "feat(server): users и refresh-токены в memStore, SessionR
 **Interfaces:**
 - Consumes: `Verifier`, `Tokens`, `Identity` (Tasks 1–2).
 - Produces:
-  - `type UserStore interface { UpsertUser; UserByGoogleSub; UserByID; SaveRefresh; RefreshOwner; DeleteRefresh }` — те же сигнатуры, что в Task 3, но типы `User`/поля объявлены в пакете `auth` (см. ниже), чтобы `auth` не импортировал `server`.
+  - `type UserStore interface { UpsertUser; UserByGoogleSub; UserByID; SaveRefresh; RefreshOwner; DeleteRefresh }` — the same signatures as in Task 3, but the `User` type/the fields are declared in the `auth` package (see below), so that `auth` does not import `server`.
   - `type User struct { ID, GoogleSub, Email, Name, Picture string }`
   - `type Session struct { AccessToken, RefreshToken string; ExpiresAt time.Time; User User }`
   - `func NewService(v Verifier, t *Tokens, s UserStore, newID func() string) *Service`
@@ -765,16 +765,16 @@ git commit -m "feat(auth): Service — GoogleLogin/Refresh(ротация)/Me"
 
 ---
 
-## Task 5: pgStore — users/refresh + миграция 0002
+## Task 5: pgStore — users/refresh + the migration 0002
 
 **Files:**
 - Create: `server/migrations/0002_auth.sql`
 - Modify: `server/pgstore.go`
-- Test: `server/pgstore_test.go` (добавить, gated `DATABASE_URL`)
+- Test: `server/pgstore_test.go` (add, gated by `DATABASE_URL`)
 
 **Interfaces:**
-- Consumes: `UserRecord`, `Store` методы (Task 3).
-- Produces: pg-реализация шести методов Task 3 + применение `0002` в `migrate`.
+- Consumes: `UserRecord`, the `Store` methods (Task 3).
+- Produces: the pg implementation of the six methods of Task 3 + the application of `0002` in `migrate`.
 
 - [ ] **Step 1: Write the migration**
 
@@ -842,11 +842,11 @@ func TestPgStoreUsersAndRefresh(t *testing.T) {
 - [ ] **Step 3: Run to verify it fails (or skips)**
 
 Run: `go test ./server/ -run TestPgStoreUsersAndRefresh -v`
-Expected: SKIP без `DATABASE_URL`; с живым Postgres — FAIL (`UpsertUser` undefined on pgStore).
+Expected: SKIP without `DATABASE_URL`; with a live Postgres — FAIL (`UpsertUser` undefined on pgStore).
 
 - [ ] **Step 4: Write minimal implementation**
 
-Add `//go:embed migrations/0002_auth.sql` var and run it in `migrate` after 0001:
+Add the `//go:embed migrations/0002_auth.sql` var and run it in `migrate` after 0001:
 
 ```go
 //go:embed migrations/0002_auth.sql
@@ -858,7 +858,7 @@ if _, err := s.pool.Exec(ctx, migration0002); err != nil {
 }
 ```
 
-Add pg methods (mirror memStore semantics):
+Add the pg methods (mirroring the memStore semantics):
 
 ```go
 func (s *pgStore) UpsertUser(ctx context.Context, u UserRecord) error {
@@ -913,11 +913,11 @@ func (s *pgStore) DeleteRefresh(ctx context.Context, hash string) error {
 }
 ```
 
-Add `"errors"` and `"time"` imports to `pgstore.go` if missing.
+Add the `"errors"` and `"time"` imports to `pgstore.go` if missing.
 
 - [ ] **Step 5: Verify + commit**
 
-Run against local throwaway Postgres (as in фаза 6): `DATABASE_URL=... go test ./server/ -run TestPgStore -v` → PASS. Without DB: SKIP.
+Run against a local throwaway Postgres (as in phase 6): `DATABASE_URL=... go test ./server/ -run TestPgStore -v` → PASS. Without a DB: SKIP.
 
 ```bash
 git add server/migrations/0002_auth.sql server/pgstore.go server/pgstore_test.go
@@ -926,19 +926,19 @@ git commit -m "feat(server): pgStore users/refresh + миграция 0002"
 
 ---
 
-## Task 6: HTTP-хендлеры auth + адаптер store→auth.UserStore
+## Task 6: The auth HTTP handlers + the store→auth.UserStore adapter
 
 **Files:**
 - Create: `server/authhttp.go`
-- Modify: `server/server.go` (маршруты, поле `auth *auth.Service`, флаг `devAuth`)
+- Modify: `server/server.go` (the routes, the field `auth *auth.Service`, the flag `devAuth`)
 - Test: `server/authhttp_test.go`
 
 **Interfaces:**
 - Consumes: `auth.Service`, `auth.User` (Task 4); `Store` (Task 3).
 - Produces:
-  - адаптер `type userStoreAdapter struct{ st Store }` реализует `auth.UserStore` (маппинг `UserRecord`↔`auth.User`).
-  - `New(mgr, opts...)` принимает `WithAuth(*auth.Service, devAuth bool)`.
-  - хендлеры `handleGoogleLogin`, `handleRefresh`, `handleMe`, `handleDevLogin`.
+  - the adapter `type userStoreAdapter struct{ st Store }` implements `auth.UserStore` (the mapping `UserRecord`↔`auth.User`).
+  - `New(mgr, opts...)` accepts `WithAuth(*auth.Service, devAuth bool)`.
+  - the handlers `handleGoogleLogin`, `handleRefresh`, `handleMe`, `handleDevLogin`.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -1137,7 +1137,7 @@ func (s *Service) LoginAs(ctx context.Context, id Identity) (Session, error) {
 
 (Refactor `GoogleLogin` to call `LoginAs` after `Verify`.) Add a test for `LoginAs` in `auth/service_test.go`.
 
-In `server/server.go`: add fields `auth *auth.Service`, `devAuth bool`; option:
+In `server/server.go`: add the fields `auth *auth.Service`, `devAuth bool`; the option:
 
 ```go
 type Option func(*Server)
@@ -1147,7 +1147,7 @@ func WithAuth(a *auth.Service, devAuth bool) Option {
 }
 ```
 
-Change `New(mgr *Manager, opts ...Option) *Server` to apply opts, and register routes (only if `s.auth != nil`):
+Change `New(mgr *Manager, opts ...Option) *Server` to apply the opts, and register the routes (only if `s.auth != nil`):
 
 ```go
 s.mux.HandleFunc("POST /auth/google", s.handleGoogleLogin)
@@ -1156,7 +1156,7 @@ s.mux.HandleFunc("GET /me", s.requireAuth(s.handleMe))
 s.mux.HandleFunc("POST /auth/dev", s.handleDevLogin)
 ```
 
-Add `"time"` import to `authhttp.go`. `requireAuth` and `userIDFrom` come from Task 7 — for this task, stub `requireAuth` as identity wrapper returning 401 when no token, and `userIDFrom`; OR sequence Task 7 before wiring `/me`. (Executor: implement Task 7's middleware here if needed; they're one review unit if you prefer — but keep commits separate.)
+Add the `"time"` import to `authhttp.go`. `requireAuth` and `userIDFrom` come from Task 7 — for this task, stub `requireAuth` as an identity wrapper returning 401 when there is no token, and `userIDFrom`; OR sequence Task 7 before wiring `/me`. (Executor: implement Task 7's middleware here if needed; they are one review unit if you prefer — but keep the commits separate.)
 
 - [ ] **Step 4: Run tests to verify they pass**
 
@@ -1172,10 +1172,10 @@ git commit -m "feat(server): хендлеры /auth/google,/auth/refresh,/me,/au
 
 ---
 
-## Task 7: Гейт REST/WS + владение chat_id
+## Task 7: The REST/WS gate + the ownership of chat_id
 
 **Files:**
-- Modify: `server/authhttp.go` (middleware, ctx-ключ), `server/server.go` (обернуть `/sessions`), `server/ws.go` (userID из токена, проверка владения), `server/manager.go` (`Create` с userID; `Get`→владелец)
+- Modify: `server/authhttp.go` (the middleware, the ctx key), `server/server.go` (wrap `/sessions`), `server/ws.go` (the userID from the token, the ownership check), `server/manager.go` (`Create` with the userID; `Get`→the owner)
 - Test: `server/authgate_test.go`
 
 **Interfaces:**
@@ -1183,8 +1183,8 @@ git commit -m "feat(server): хендлеры /auth/google,/auth/refresh,/me,/au
 - Produces:
   - `func userIDFrom(ctx context.Context) string`
   - `func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc`
-  - `Manager.Create(caseName string, seed int64, userID string) (string, error)` (сигнатура меняется)
-  - `sessionRuntime.userID string`; проверка в `handleWS`.
+  - `Manager.Create(caseName string, seed int64, userID string) (string, error)` (the signature changes)
+  - `sessionRuntime.userID string`; the check in `handleWS`.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -1224,11 +1224,11 @@ func TestWSRejectsForeignChatID(t *testing.T) {
 - [ ] **Step 2: Run to verify it fails**
 
 Run: `go test ./server/ -run 'TestSessionsRequiresAuth|TestWSRejectsForeignChatID' -v`
-Expected: FAIL (сейчас `/sessions` без гейта, WS не проверяет владельца).
+Expected: FAIL (right now `/sessions` has no gate, the WS does not check the owner).
 
 - [ ] **Step 3: Write minimal implementation**
 
-Middleware + ctx key in `authhttp.go`:
+The middleware + the ctx key in `authhttp.go`:
 
 ```go
 type ctxKey struct{}
@@ -1253,9 +1253,9 @@ Add `Service.Verify(access string) (string, error)` delegating to `Tokens.Verify
 func (s *Service) Verify(access string) (string, error) { return s.t.VerifyAccess(access) }
 ```
 
-Wrap `/sessions` with `requireAuth`; in `handleCreateSession`, pass `userIDFrom(r.Context())` to `mgr.Create`. Change `Manager.Create` signature to accept `userID`, store it in `SessionRecord.UserID` and `sessionRuntime.userID`. Update the reconstruct path to carry `UserID`.
+Wrap `/sessions` with `requireAuth`; in `handleCreateSession`, pass `userIDFrom(r.Context())` to `mgr.Create`. Change the `Manager.Create` signature to accept `userID`, store it in `SessionRecord.UserID` and `sessionRuntime.userID`. Update the reconstruct path to carry `UserID`.
 
-In `handleWS`: replace anon-token check with real verify + ownership:
+In `handleWS`: replace the anon-token check with a real verify + the ownership:
 
 ```go
 uid, err := s.auth.Verify(q.Get("token"))
@@ -1274,7 +1274,7 @@ if rt.userID != uid {
 }
 ```
 
-Update every `mgr.Create(case, seed)` call in existing tests to `mgr.Create(case, seed, "test-user")` (Task 8 handles the sweep, but this task's own new tests use the authed helpers).
+Update every `mgr.Create(case, seed)` call in the existing tests to `mgr.Create(case, seed, "test-user")` (Task 8 handles the sweep, but this task's own new tests use the authed helpers).
 
 - [ ] **Step 4: Run tests to verify they pass**
 
@@ -1290,16 +1290,16 @@ git commit -m "feat(server): гейт REST/WS и владение chat_id"
 
 ---
 
-## Task 8: Строгий старт cmd/server + свип существующих тестов + allowlist
+## Task 8: The strict startup of cmd/server + the sweep of the existing tests + the allowlist
 
 **Files:**
-- Modify: `cmd/server/main.go`, `cmd/server/narrator.go` (env), `e2e/architecture_test.go`, все существующие `server/*_test.go` вызовы `Create`/`New`/WS без токена.
+- Modify: `cmd/server/main.go`, `cmd/server/narrator.go` (env), `e2e/architecture_test.go`, all the existing `server/*_test.go` calls of `Create`/`New`/the WS without a token.
 
 **Interfaces:**
-- Consumes: всё выше.
-- Produces: рабочий бинарь со строгим гейтом; зелёная сюита.
+- Consumes: everything above.
+- Produces: a working binary with a strict gate; a green suite.
 
-- [ ] **Step 1: Update existing server tests to authenticate**
+- [ ] **Step 1: Update the existing server tests to authenticate**
 
 Every existing test that calls `m.Create("harbour", 1)` becomes `m.Create("harbour", 1, "test-user")`. Every WS dial helper (`wsDial`) and `New(mgr)` gets an auth-enabled server + a minted token. Introduce a shared test helper:
 
@@ -1314,16 +1314,16 @@ func authedTestServer(t *testing.T, mgr *Manager) (*Server, string) {
 }
 ```
 
-Update `wsDial` to take a token and put it in `?token=`. Update `New(NewManager(...))` sites to `authedTestServer`. Sessions in these tests are created under `"test-user"`, matching the token's user.
+Update `wsDial` to take a token and put it in `?token=`. Update the `New(NewManager(...))` sites to `authedTestServer`. The sessions in these tests are created under `"test-user"`, matching the token's user.
 
 - [ ] **Step 2: Run the whole server suite**
 
 Run: `go test ./server/ -v`
-Expected: PASS (all prior tests now authenticate).
+Expected: PASS (all the prior tests now authenticate).
 
-- [ ] **Step 3: Strict startup + wiring in cmd/server**
+- [ ] **Step 3: The strict startup + the wiring in cmd/server**
 
-In `cmd/server/main.go` `buildManager` (or a new `buildAuth`): read `JWT_SECRET` (fatal if empty), `GOOGLE_CLIENT_ID`, `DEV_AUTH`. Build verifier: if `DEV_AUTH=1` and no client id → allow `FakeVerifier`-free path via dev endpoint; else `auth.NewGoogleVerifier(ctx, clientID)`. Build `auth.Service` over the chosen store adapter with `uuid.NewString` as `newID`. Pass `server.New(mgr, server.WithAuth(svc, devAuth))`.
+In `cmd/server/main.go` `buildManager` (or a new `buildAuth`): read `JWT_SECRET` (fatal if empty), `GOOGLE_CLIENT_ID`, `DEV_AUTH`. Build the verifier: if `DEV_AUTH=1` and there is no client id → allow a `FakeVerifier`-free path via the dev endpoint; else `auth.NewGoogleVerifier(ctx, clientID)`. Build the `auth.Service` over the chosen store adapter with `uuid.NewString` as `newID`. Pass `server.New(mgr, server.WithAuth(svc, devAuth))`.
 
 ```go
 secret := os.Getenv("JWT_SECRET")
@@ -1332,14 +1332,14 @@ if secret == "" {
 }
 ```
 
-- [ ] **Step 4: Allowlist + arch guard**
+- [ ] **Step 4: The allowlist + the arch guard**
 
-Add to `e2e/architecture_test.go` allowlist: `google.golang.org/api/idtoken`, `github.com/golang-jwt/jwt/v5`, `github.com/google/uuid`. Optionally assert `auth` is not imported by pureLayers.
+Add to the allowlist of `e2e/architecture_test.go`: `google.golang.org/api/idtoken`, `github.com/golang-jwt/jwt/v5`, `github.com/google/uuid`. Optionally assert that `auth` is not imported by pureLayers.
 
 Run: `go test ./e2e/ -run TestDependenciesAreAllowlisted -v && go test ./... `
 Expected: PASS.
 
-- [ ] **Step 5: Verify build + live smoke + commit**
+- [ ] **Step 5: Verify the build + a live smoke + commit**
 
 ```bash
 go build -o /tmp/dndserver ./cmd/server
@@ -1357,12 +1357,12 @@ git commit -m "feat(server): строгий старт, гейт по умолч
 
 ## Self-Review
 
-**Spec coverage:** §A.1 API → Tasks 6–7; §A.2 данные → Tasks 3,5; §A.3 пакет auth → Tasks 1,2,4; §A.4 гейт → Task 7; §A.5 конфиг/deps → Tasks 1,2,8; §A.6 тесты → каждая задача; §A.7 фазы → Tasks 1–8. Инвариант «auth над доменом» → Task 8 arch guard. Покрыто.
+**Spec coverage:** §A.1 the API → Tasks 6–7; §A.2 the data → Tasks 3,5; §A.3 the `auth` package → Tasks 1,2,4; §A.4 the gate → Task 7; §A.5 the config/deps → Tasks 1,2,8; §A.6 the tests → every task; §A.7 the phases → Tasks 1–8. The invariant "auth above the domain" → Task 8's arch guard. Covered.
 
-**Placeholder scan:** в Task 6 dev-login описан через `LoginAs` (реальный метод, добавлен в Task 6 step 3), не заглушка. Прочие шаги несут реальный код/тесты.
+**Placeholder scan:** in Task 6 the dev-login is described via `LoginAs` (a real method, added in Task 6 step 3), not a stub. The other steps carry real code/tests.
 
-**Type consistency:** `UserRecord` (server) ↔ `auth.User` — одинаковые поля, мост `userStoreAdapter` конвертирует прямым `UserRecord(u)`/`auth.User(r)`. `Store` методы users/refresh (Task 3) = `auth.UserStore` сигнатуры (Task 4) по типам после адаптера. `Manager.Create` меняет арность в Task 7 — Task 8 правит все вызовы. `Service.Verify`/`LoginAs` добавлены явно.
+**Type consistency:** `UserRecord` (server) ↔ `auth.User` — identical fields, the `userStoreAdapter` bridge converts with a direct `UserRecord(u)`/`auth.User(r)`. The `Store` methods users/refresh (Task 3) = the `auth.UserStore` signatures (Task 4) by type after the adapter. `Manager.Create` changes its arity in Task 7 — Task 8 fixes all the calls. `Service.Verify`/`LoginAs` are added explicitly.
 
-## Границы
+## Boundaries
 
-Email/пароль, `NetSource`, мультиаккаунт, rate-limit, ротация `JWT_SECRET` — не здесь (см. спеку §Границы).
+Email/password, `NetSource`, multi-account, rate-limiting, the rotation of `JWT_SECRET` — not here (see the spec §Boundaries).

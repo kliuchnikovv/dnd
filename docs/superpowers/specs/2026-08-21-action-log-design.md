@@ -1,99 +1,99 @@
-# Журнал действий и запись до обработки. Дизайн (консольная реализация)
+# Action log and write-ahead recording. Design (console implementation)
 
-Дата: 2026-08-21
-Модуль: `github.com/kliuchnikovv/dnd`
-Статус: согласован, готов к плану
-Основание: `docs/adr/0002-action-log-write-ahead.md`
+Date: 2026-08-21
+Module: `github.com/kliuchnikovv/dnd`
+Status: agreed, ready for the plan
+Basis: `docs/adr/0002-action-log-write-ahead.md`
 
-## 1. Рамка
+## 1. Scope
 
-ADR-0002 описывает журнал целиком, вплоть до сервера, Postgres и общего мира.
-Эта спека реализует его **в текущем прототипе**: одна консольная сессия,
-in-memory/файловый стор. Форма таблиц — под будущий Postgres (как весь `store`),
-но собирается и тестируется локально, без сервера и без сети. Серверная часть
-(многопартийность, глобальный порядок, воркер мира) — вне этой работы.
+ADR-0002 describes the log in full, all the way up to the server, Postgres and the shared world.
+This spec implements it **in the current prototype**: a single console session,
+an in-memory/file store. The shape of the tables is aimed at a future Postgres (like all of `store`),
+but it is assembled and tested locally, without a server and without a network. The server-side part
+(multiplayer, global ordering, the world worker) is out of scope for this work.
 
-Хорошая новость: половина уже есть. Контракт M1a `(seed, script)` — это
-примитивный журнал команд: `--script` хранит структурные команды, `--seed`
-делает бросок детерминированным. Эта работа превращает его в **надёжный
-журнал со статусами, аудитом и реплеем**, а не заменяет.
+Good news: half of it already exists. The M1a contract `(seed, script)` is a
+primitive command log: `--script` stores structured commands, `--seed`
+makes the dice roll deterministic. This work turns it into a **reliable
+log with statuses, audit and replay**, rather than replacing it.
 
-## 2. Что делаем
+## 2. What we build
 
-Два потока по назначению (по ADR-0002):
+Two streams by purpose (per ADR-0002):
 
-- **Журнал команд — правда реплея.** На каждый ход, меняющий состояние,
-  пишется разобранный **интент** плюс контекст детерминизма (seed сессии,
-  порядковый номер хода) — **до** вызова `core.Apply`. Статус `pending →
-  applied`. Реплей: та же случайная кость воспроизводится из `(seed, порядок
-  интентов)`, потому что стримы именованы и детерминированы.
-- **Аудит-поток.** Сырой ввод игрока, предложение LLM (для `--nl`: интент от
-  парсера, реплика актёра), вердикт ядра. Не источник правды для реплея —
-  источник для разбора инцидентов и обнаружения инъекций. Ссылается на команду
-  по `seq`.
+- **The command log — the truth of replay.** For every turn that changes the state,
+  the parsed **intent** plus the determinism context (session seed,
+  turn ordinal) is written — **before** the `core.Apply` call. Status `pending →
+  applied`. Replay: the same random die is reproduced from `(seed, order of
+  intents)`, because the streams are named and deterministic.
+- **The audit stream.** The player's raw input, the LLM's proposal (for `--nl`: the intent from the
+  parser, the actor's reply), the core's verdict. Not a source of truth for replay —
+  a source for incident analysis and for detecting injections. It references the command
+  by `seq`.
 
-**Запись до обработки:** оркестратор (слой `cli`, НЕ ядро) пишет команду
-`pending` до `Apply`, затем помечает `applied` и дописывает события-эффекты.
-Падение между «записал» и «применил» лечится на старте реплеем хвоста `pending`.
-Двойное применение исключает **ключ идемпотентности** на команде.
+**Write-ahead recording:** the orchestrator (the `cli` layer, NOT the core) writes the command
+as `pending` before `Apply`, then marks it `applied` and appends the effect events.
+A crash between "wrote it" and "applied it" is healed at startup by replaying the `pending` tail.
+Double application is excluded by an **idempotency key** on the command.
 
-## 3. Граница детерминизма (ключевое)
+## 3. The determinism boundary (the key thing)
 
-Правда реплея — **структурный интент, не сырой текст**. В обычном режиме ввод и
-так структурен (`cli.Parse`). В `--nl` парсер-LLM превращает текст в интент —
-в журнал команд идёт **получившийся интент** (детерминированно реплеится), а
-сырой текст и предложение модели идут в **аудит** (реплеить прогон через модель
-второй раз нельзя — выйдет другой интент). Это буквально ADR-0002, приложенный к
+The truth of replay is the **structural intent, not the raw text**. In the normal mode the input
+is structured anyway (`cli.Parse`). In `--nl` the LLM parser turns the text into an intent —
+into the command log goes the **resulting intent** (replayed deterministically), while
+the raw text and the model's proposal go into the **audit** (you cannot replay a run through the model
+a second time — a different intent would come out). This is literally ADR-0002, applied to
 `--nl`.
 
-## 4. Где живёт (граница домена цела)
+## 4. Where it lives (the domain boundary stays intact)
 
-- **Ядро остаётся чистым и детерминированным.** Оно не знает о персистентности,
-  не импортирует журнал. `architecture_test` зелёный.
-- **Журнал — над доменом**, в оркестраторе (`cli`) или в новом пакете
-  `journal`/`session` над `core`. Он вызывает `core.Apply`, а вокруг вызова
-  ведёт запись. Стор хранит строки журнала (форма под Postgres), запись —
+- **The core stays clean and deterministic.** It knows nothing about persistence,
+  it does not import the log. `architecture_test` is green.
+- **The log lives above the domain**, in the orchestrator (`cli`) or in a new package
+  `journal`/`session` above `core`. It calls `core.Apply`, and it keeps the record around
+  the call. The store holds log rows (a shape aimed at Postgres), the write is
   append-only.
 
-## 5. Модель данных (форма под Postgres)
+## 5. Data model (a shape aimed at Postgres)
 
 - **CommandLogEntry**: `session_id, seq, snapshot_id, core_version, intent
-  (структурно), dice_ctx (seed + номер хода), idempotency_key, status`.
-  Append-only, статусы `pending → applied`.
-- **AuditEntry**: `session_id, seq (ссылка на команду), raw_input, llm_role,
+  (structural), dice_ctx (seed + turn number), idempotency_key, status`.
+  Append-only, statuses `pending → applied`.
+- **AuditEntry**: `session_id, seq (reference to the command), raw_input, llm_role,
   llm_proposal, core_verdict`. Append-only.
-- **Snapshot сессии** в прототипе = `(case_id, хеш содержимого дела, seed)`:
-  начальное состояние детерминированно из дела и seed. `snapshot_id` — этот хеш.
-- **core_version** — константа, поднимается при изменении правил; реплей сверяет
-  её и падает при расхождении, а не дрейфует молча.
-- Событийный поток мира (`outbox`/`world_events` из `store/future.go`) —
-  заготовка; здесь не заполняется, но команда-лог с ним не конфликтует.
+- **Session snapshot** in the prototype = `(case_id, hash of the case contents, seed)`:
+  the initial state is deterministic from the case and the seed. `snapshot_id` — this hash.
+- **core_version** — a constant, raised when the rules change; replay compares
+  it and fails on a mismatch rather than silently drifting.
+- The world's event stream (`outbox`/`world_events` from `store/future.go`) —
+  a placeholder; it is not filled here, but the command log does not conflict with it.
 
-## 6. Реплеер
+## 6. The replayer
 
-`(дело + seed + журнал команд)` → состояние сессии. По сути обобщение
-существующего walkthrough-теста: сейчас он гоняет `--script`, станет гонять
-записанный журнал. Расхождение `core_version` — явная ошибка. Реплей —
-единственный арбитр «баг воспроизводим»: репорт = дело + seed + срез журнала.
+`(case + seed + command log)` → session state. In essence a generalization of the
+existing walkthrough test: today it drives `--script`, it will drive a recorded
+log. A `core_version` mismatch — an explicit error. Replay is the
+sole arbiter of "the bug is reproducible": a bug report = case + seed + a slice of the log.
 
-## 7. Инварианты
+## 7. Invariants
 
-1. **Ядро чистое.** Домен не импортирует журнал; детерминизм ядра не тронут.
-   `architecture_test` зелёный.
-2. **Правда реплея — интент, не текст.** Сырой ввод/вывод LLM только в аудите.
-3. **Запись до обработки.** Команда `pending` появляется до `Apply`; `applied`
-   и события — после. На старте хвост `pending` реплеится.
-4. **Идемпотентность.** Реплей `pending` не применяет дважды.
-5. **Воспроизводимость сохранена и усилена.** `(seed, script)` продолжает
-   работать; журнал — его надёжная форма. Существующие walkthrough/reachability
-   тесты зелёные.
+1. **The core is clean.** The domain does not import the log; the determinism of the core is untouched.
+   `architecture_test` is green.
+2. **The truth of replay is the intent, not the text.** Raw input/LLM output only in the audit.
+3. **Write-ahead recording.** The `pending` command appears before `Apply`; `applied`
+   and the events — after. At startup the `pending` tail is replayed.
+4. **Idempotency.** Replaying `pending` does not apply twice.
+5. **Reproducibility is preserved and strengthened.** `(seed, script)` continues to
+   work; the log is its reliable form. The existing walkthrough/reachability
+   tests are green.
 
-## 8. Границы
+## 8. Boundaries
 
-Есть: журнал команд со статусами и записью до обработки, аудит-поток, ключ
-идемпотентности, `core_version`, реплеер, проводка в `cmd/dnd` (запись сессии +
-режим реплея), форма таблиц под Postgres.
+Present: the command log with statuses and write-ahead recording, the audit stream, an idempotency
+key, `core_version`, the replayer, the wiring into `cmd/dnd` (session recording +
+replay mode), the shape of the tables aimed at Postgres.
 
-Нет намеренно: сервер, Postgres-бэкенд, многопартийность и глобальный порядок,
-воркер мира и заполнение `outbox`, ретенция/сжатие журнала. Приходит с серверным
-слоем позже; форма таблиц уже готова к нему.
+Intentionally absent: the server, a Postgres backend, multiplayer and global ordering,
+the world worker and filling `outbox`, log retention/compaction. These arrive with the server
+layer later; the shape of the tables is already prepared for it.

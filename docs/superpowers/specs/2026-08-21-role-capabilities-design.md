@@ -1,107 +1,115 @@
-# Капабилити-таблица ролей. Дизайн
+# Role Capability Table. Design
 
-Дата: 2026-08-21
-Модуль: `github.com/kliuchnikovv/dnd`
-Статус: согласован, готов к плану
-Основание: `docs/adr/0001-layered-world-trusted-core.md` (сердцевина варианта А)
+Date: 2026-08-21
+Module: `github.com/kliuchnikovv/dnd`
+Status: agreed, ready for the plan
+Basis: `docs/adr/0001-layered-world-trusted-core.md` (the core of option A)
 
-## 1. Повод
+## 1. Occasion
 
-ADR-0001 постановил: **LLM предлагают, ядро располагает**, и у каждой роли —
-свои полномочия. Сейчас это выражено одной булевой функцией `Role.MutatesState()`,
-захардкоженной под единственный `intent_parser`, плюс неявными правилами: актёр
-читает `party_knowledge`, нарратор — флейвор, и так далее — но нигде это не
-записано и не проверяется. Растёт число ролей (нарратор, куратор окружения,
-воркер мира), и «кто что вправе читать и предлагать» должно стать **явным
-реестром**, а не устной договорённостью. Иначе новая роль легко получит лишнее
-чтение (утечка) или лишнее право (обход ядра).
+ADR-0001 established: **the LLMs propose, the core disposes**, and each role has
+its own powers. Today this is expressed by a single boolean function
+`Role.MutatesState()`, hardcoded for the single `intent_parser`, plus implicit
+rules: the actor reads `party_knowledge`, the narrator — flavour, and so on —
+but nowhere is this written down or checked. The number of roles is growing
+(narrator, environment curator, world worker), and "who is allowed to read and
+to propose what" must become an **explicit registry**, not a verbal agreement.
+Otherwise a new role easily gains excess reading (a leak) or excess power (a
+bypass of the core).
 
-## 2. Решение
+## 2. Decision
 
-Ввести в `llm/` **реестр капабилити на роль**: что роль **читает**
-(least-privilege), что она **предлагает** ядру, и — как инвариант — что **ни одна
-LLM-роль не мутирует напрямую**. `RequiresStrictOutput` перестаёт быть
-захардкоженным и **выводится** из реестра. Реестр — единственная правда о
-полномочиях; роутер и тесты границы его исполняют.
+Introduce into `llm/` a **capability registry per role**: what the role
+**reads** (least-privilege), what it **proposes** to the core, and — as an
+invariant — that **no LLM role mutates directly**. `RequiresStrictOutput` stops
+being hardcoded and is **derived** from the registry. The registry is the single
+truth about powers; the router and the boundary tests enforce it.
 
-Две оси капабилити:
+Two axes of capability:
 
-- **Read scope** — закрытый набор доменов чтения. Того, чего нет в scope роли,
-  она не получает в промпт. Среди scope’ов **нет `Truth`** и нет «все холдеры»:
-  правда дела и гейтнутые чужие факты недоступны никому из LLM by-design (тип
-  `truth` уже несериализуем — реестр делает это правилом для всех ролей).
-- **Proposal kind** — что роль вправе предложить ядру. Мутацию роль не применяет
-  — она её **предлагает**, ядро валидирует и применяет. Поле «мутирует» у
-  LLM-ролей отсутствует конструктивно.
+- **Read scope** — a closed set of read domains. What is not in the scope of a
+  role does not reach its prompt. Among the scopes there is **no `Truth`** and
+  no "all holders": the truth of the case and gated foreign facts are
+  inaccessible to anyone of the LLM by-design (the `truth` type is already
+  unserializable — the registry makes this a rule for all roles).
+- **Proposal kind** — what the role is allowed to propose to the core. A role
+  does not apply a mutation — it **proposes** it, the core validates and
+  applies it. The "mutates" field is absent for LLM roles by construction.
 
-## 3. Таблица (контракт)
+## 3. The table (contract)
 
-| Роль | Читает | Предлагает | Strict out |
+| Role | Reads | Proposes | Strict out |
 |---|---|---|---|
-| `intent_parser` | сцена, `party_knowledge`, носимый инвентарь | **команда** (действие игрока) | да |
-| `narrator` (Мастер) | авторский флейвор, сцена, канон мира, механический исход (ключ факта, цена) | **канон-ambient** (расширение мира по запросу) | да |
-| `actor` | `party_knowledge`, своё досье (голос/желания/нити), гранты Мастера, сцена | ничего (текст + `needs`) | нет |
-| `canon_guard` | проверяемая реплика + разрешённый ей материал | ничего (вердикт-совет) | нет |
-| `moderation` | ввод/вывод под проверку | ничего (вердикт-совет) | нет |
-| `environment_curator` (`worldsmith`) | канон мира, сцена (не-каноничный слой) | **канон-ambient / мир** | да |
-| воркер мира | состояние мира | **мутация мира** | да |
+| `intent_parser` | scene, `party_knowledge`, carryable inventory | **command** (the player's action) | yes |
+| `narrator` (Master) | authored flavour, scene, world canon, mechanical outcome (fact key, cost) | **canon-ambient** (extension of the world on request) | yes |
+| `actor` | `party_knowledge`, own dossier (voice/wishes/threads), the Master's grants, scene | nothing (text + `needs`) | no |
+| `canon_guard` | the checked reply + the material permitted to it | nothing (verdict-advice) | no |
+| `moderation` | input/output under check | nothing (verdict-advice) | no |
+| `environment_curator` (`worldsmith`) | world canon, scene (the non-canonical layer) | **canon-ambient / world** | yes |
+| world worker | world state | **world mutation** | yes |
 
-Не читает **никто**: `cases.truth`, гейтнутые факты, которых парти не знает.
-Не мутирует напрямую **никто из LLM**: только ядро применяет.
+**Nobody** reads: `cases.truth`, gated facts the party does not know.
+**Nobody of the LLM** mutates directly: only the core applies.
 
-`RequiresStrictOutput` = роль что-то предлагает (`Proposes != nothing`).
-Почему: предложение, которое ядро применит к состоянию, разобранное из
-«почти валидного» JSON, мутирует канон. Совет (guard, moderation) и просто текст
-(реплика актёра) строгого провайдера не требуют — плохой парс там даёт бледную
-реплику, а не порчу состояния. Это ровно нынешняя логика `MutatesState`, только
-выведенная из таблицы и распространённая на нарратора и куратора.
+`RequiresStrictOutput` = the role proposes something (`Proposes != nothing`).
+Why: a proposal that the core will apply to the state, parsed from "almost
+valid" JSON, mutates the canon. Advice (guard, moderation) and mere text (the
+actor's line) do not require a strict provider — bad parsing there gives a pale
+line, not a corruption of state. This is exactly today's logic of `MutatesState`,
+only derived from the table and extended to the narrator and the curator.
 
-## 4. Что становится строже, и это правильно
+## 4. What becomes stricter, and that is correct
 
-Сегодня строгий провайдер требуется только `intent_parser`. По таблице его
-начинают требовать и **нарратор с куратором** — как только они получают право
-предлагать канон. Это не регресс, а закрытие дыры: канон-мутация из
-misparsed-JSON опаснее плохой реплики. Пока путь `needs → grants → мутация` не
-построен (это работа под API мутаций ядра), нарратор/куратор предлагают канон
-«вхолостую» — реестр объявлен, а enforcement их строгости включается вместе с
-API. Для существующих ролей поведение не меняется.
+Today a strict provider is required only by `intent_parser`. According to the
+table **the narrator with the curator** begin to require it too — as soon as
+they get the right to propose canon. This is not a regression but the closing of
+a hole: a canon mutation from misparsed JSON is more dangerous than a bad
+line. While the path `needs → grants → мутация` is not built (that is work
+under the core's mutation API), the narrator/curator propose canon "into the
+void" — the registry is declared, and the enforcement of their strictness is
+switched on together with the API. For the existing roles the behaviour does
+not change.
 
-## 5. Что проверяется машинно уже сейчас
+## 5. What is already checked by machine today
 
-- **Полнота.** У каждой объявленной `Role` есть запись в реестре; нет записей на
-  несуществующие роли. Забытая роль — провал теста, а не тихая дыра.
-- **Вывод строгости.** `RequiresStrictOutput(role)` совпадает с тем, по чему
-  фильтрует роутер. Роутер начинает фильтровать по капабилити, а не по
-  захардкоженному `MutatesState`.
-- **Нет `Truth` в scope.** Ни одна запись не содержит запретного домена чтения
-  (такого константа-scope просто не существует; тест стережёт, что не завели).
-- **Никто из LLM не мутирует.** У структуры капабилити нет поля прямой мутации;
-  тест границы фиксирует, что применяет состояние только ядро (заготовка под
-  будущий API мутаций).
+- **Completeness.** Every declared `Role` has a registry entry; there are no
+  entries for non-existent roles. A forgotten role is a test failure, not a
+  silent hole.
+- **Derivation of strictness.** `RequiresStrictOutput(role)` matches what the
+  router filters on. The router begins to filter by capability, not by the
+  hardcoded `MutatesState`.
+- **No `Truth` in scope.** Not a single entry contains the forbidden read
+  domain (such a scope constant simply does not exist; the test guards that it
+  was not added).
+- **Nobody of the LLM mutates.** The capability structure has no field of a
+  direct mutation; the boundary test fixes that only the core applies the state
+  (a stub for the future mutation API).
 
-Runtime-enforcement самого read-scope (роль физически не может прочитать вне
-scope) требует провести все чтения через скоуп-аксессор — это отдельная работа,
-она приходит с API мутаций и снепшотом окружения. Здесь scope — **контракт и
-проверяемые негативные инварианты**, а вызывающие (актёр/нарратор/парсер)
-приводятся к чтению строго из аксессоров своего scope.
+Runtime-enforcement of the read scope itself (a role physically cannot read
+outside the scope) requires routing all reads through a scope accessor — that is
+separate work, it comes with the mutation API and with a snapshot of the
+environment. Here the scope is a **contract and verifiable negative
+invariants**, and the callers (actor/narrator/parser) are brought to read
+strictly from the accessors of their scope.
 
-## 6. Инварианты
+## 6. Invariants
 
-1. Реестр — единственная правда о полномочиях; `MutatesState`/`RequiresStrictOutput`
-   выводятся из него, не задаются отдельно.
-2. Ни у одной LLM-роли нет права прямой мутации; мутация — предложение ядру.
-3. `Truth` и чужие гейтнутые факты вне scope любой роли.
-4. Граница домена цела: реестр живёт в `llm/`, домен его не импортирует;
-   `architecture_test` зелёный.
-5. Поведение существующих ролей (`intent_parser`, `actor`, `canon_guard`) не
-   меняется — только формализуется.
+1. The registry is the single truth about powers; `MutatesState`/`RequiresStrictOutput`
+   are derived from it, not set separately.
+2. No LLM role has the right of a direct mutation; a mutation is a proposal to
+   the core.
+3. `Truth` and foreign gated facts are outside the scope of every role.
+4. The domain boundary is intact: the registry lives in `llm/`, the domain does
+   not import it; `architecture_test` is green.
+5. The behaviour of the existing roles (`intent_parser`, `actor`, `canon_guard`)
+   does not change — it is only formalized.
 
-## 7. Границы
+## 7. Boundaries
 
-Есть: реестр капабилити (read scope + proposal kind), вывод `RequiresStrictOutput`,
-фильтр роутера по реестру, тесты полноты и границы, приведение существующих
-вызывающих к чтению по scope.
+Present: the capability registry (read scope + proposal kind), the derivation
+of `RequiresStrictOutput`, the router's filter by the registry, the completeness
+and boundary tests, bringing the existing callers to reading by scope.
 
-Нет намеренно (приходит с API мутаций ядра): runtime-enforcement read-scope через
-аксессоры; рабочие пути предложения канона нарратором/куратором; воркер мира;
-сам закрытый набор типов мутаций.
+Intentionally absent (comes with the core's mutation API): runtime-enforcement of
+the read scope via accessors; the working paths of canon proposal by the
+narrator/curator; the world worker; the closed set of mutation types itself.

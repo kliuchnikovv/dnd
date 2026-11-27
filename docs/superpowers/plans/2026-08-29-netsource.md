@@ -1,49 +1,49 @@
-# NetSource — живое подключение клиента к серверу. План реализации
+# NetSource — the client's live connection to the server. Implementation plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Клиент играет через реальный сервер: выбор/создание сессии, ход через WebSocket, стрим прозы — за тем же `TurnViewSource`, что и моки.
+**Goal:** The client plays through the real server: choosing/creating a session, a turn over a WebSocket, a prose stream — behind the same `TurnViewSource` as the mocks.
 
-**Architecture:** Три слайса. (A) сервер отдаёт список сессий владельца (`GET /sessions`). (B) `NetSource` реализует `TurnViewSource` поверх WS Frame-протокола (connect → `session_state`; `send` резолвится следующим `session_state`; `data`-дельты копятся в прозу; реконнект/auth-рефреш), плюс REST-клиент сессий. (C) экран выбора сессии и контейнер, владеющий жизненным циклом NetSource; turn-view-экраны не меняются.
+**Architecture:** Three slices. (A) The server returns the list of the owner's sessions (`GET /sessions`). (B) `NetSource` implements `TurnViewSource` on top of the WS Frame protocol (connect → `session_state`; `send` resolves with the next `session_state`; the `data` deltas accumulate into the prose; reconnect/auth-refresh), plus a REST client for the sessions. (C) The session selection screen and the container owning the NetSource's lifecycle; the turn-view screens do not change.
 
-**Tech Stack:** Go 1.26 (сервер), TypeScript/React Native/Expo SDK 57, zustand, jest-expo, WebSocket, pgx.
+**Tech Stack:** Go 1.26 (the server), TypeScript/React Native/Expo SDK 57, zustand, jest-expo, WebSocket, pgx.
 
 **Spec:** `docs/superpowers/specs/2026-08-29-netsource-design.md`
 
 ## Global Constraints
 
-- `NetSource` реализует `TurnViewSource` (`current(): TurnView`, `send(intent): Promise<TurnView>`, `subscribe(l): () => void`) — экраны turn-view не меняются.
-- `Intent` = `{ kind: 'token'; token: string } | { kind: 'free'; text: string }` (client/src/turnview/intents.ts). Маппинг в кадр: token→`{token}`, free→`{text}`.
-- `Frame` побайтово совместим с сервером: `{ id:number; chat_id:string; channel:string; kind:string; op:string; payload?:any; error?:any }` (server/frame.go).
-- Клиент не решает исход: `send` только шлёт; состояние приходит `session_state`'ом от сервера.
-- Всё под Bearer-токеном из `useAuth`; WS — токен в query `?token=&chat_id=`.
-- Секретов в коде нет; базовый URL из `apiBaseUrl()` / `EXPO_PUBLIC_API_URL`; WS-URL выводится из него (`http→ws`, `https→wss`).
-- Клиент: `cd client && npx jest` зелёный + `npx tsc --noEmit` чистый. Сервер: `go test ./...` зелёный; pg-тесты gated по `DATABASE_URL`.
+- `NetSource` implements `TurnViewSource` (`current(): TurnView`, `send(intent): Promise<TurnView>`, `subscribe(l): () => void`) — the turn-view screens do not change.
+- `Intent` = `{ kind: 'token'; token: string } | { kind: 'free'; text: string }` (client/src/turnview/intents.ts). The mapping into a frame: token→`{token}`, free→`{text}`.
+- `Frame` is byte-compatible with the server: `{ id:number; chat_id:string; channel:string; kind:string; op:string; payload?:any; error?:any }` (server/frame.go).
+- The client does not decide the outcome: `send` only sends; the state comes from the server as `session_state`.
+- Everything goes with the Bearer token from `useAuth`; the WS — the token in the query `?token=&chat_id=`.
+- There are no secrets in the code; the base URL comes from `apiBaseUrl()` / `EXPO_PUBLIC_API_URL`; the WS URL is derived from it (`http→ws`, `https→wss`).
+- The client: `cd client && npx jest` is green + `npx tsc --noEmit` is clean. The server: `go test ./...` is green; the pg tests are gated by `DATABASE_URL`.
 
 ---
 
 ## File Structure
 
-- `server/store.go` (M) — `SessionRecord.CreatedAt`; `Store.SessionsByUser`; memStore impl.
-- `server/pgstore.go` (M) — pg `SessionsByUser`; `created_at` в SELECT/scan `Sessions`.
-- `server/authhttp.go` или `server/server.go` (M) — хендлер `GET /sessions` + регистрация.
-- `client/src/net/frame.ts` (C) — `Frame` тип + константы.
+- `server/store.go` (M) — `SessionRecord.CreatedAt`; `Store.SessionsByUser`; the memStore impl.
+- `server/pgstore.go` (M) — the pg `SessionsByUser`; `created_at` in the SELECT/scan of `Sessions`.
+- `server/authhttp.go` or `server/server.go` (M) — the `GET /sessions` handler + the registration.
+- `client/src/net/frame.ts` (C) — the `Frame` type + the constants.
 - `client/src/net/sessionsClient.ts` (C) — `listSessions`, `createSession`.
 - `client/src/net/netSource.ts` (C) — `NetSource`, `WebSocketLike`.
-- `client/src/screens/session/SessionSelectScreen.tsx` (C) — экран выбора + чистая логика вьюмодели.
-- `client/src/screens/session/SessionScreen.tsx` (C) — контейнер жизненного цикла.
-- `client/App.tsx` (M) — гейт signedIn → выбор → игра; `client/src/state/store.ts` (M) — `source: TurnViewSource`.
+- `client/src/screens/session/SessionSelectScreen.tsx` (C) — the selection screen + the pure view model logic.
+- `client/src/screens/session/SessionScreen.tsx` (C) — the lifecycle container.
+- `client/App.tsx` (M) — the gate signedIn → selection → game; `client/src/state/store.ts` (M) — `source: TurnViewSource`.
 
 ---
 
-## Task 1: сервер — `GET /sessions` (список сессий владельца)
+## Task 1: the server — `GET /sessions` (the list of the owner's sessions)
 
 **Files:**
-- Modify: `server/store.go`, `server/pgstore.go`, `server/server.go` (+ `server/authhttp.go` для хендлера)
-- Test: `server/authgate_test.go` (добавить), `server/pgstore_test.go` (добавить gated)
+- Modify: `server/store.go`, `server/pgstore.go`, `server/server.go` (+ `server/authhttp.go` for the handler)
+- Test: `server/authgate_test.go` (add), `server/pgstore_test.go` (add, gated)
 
 **Interfaces:**
-- Consumes: `SessionRecord`, `Store`, `requireAuth`, `userIDFrom` (уже есть).
+- Consumes: `SessionRecord`, `Store`, `requireAuth`, `userIDFrom` (already there).
 - Produces: `SessionRecord.CreatedAt time.Time`; `Store.SessionsByUser(ctx, userID string) ([]SessionRecord, error)`; `GET /sessions` → `200 [{chat_id,case_id,seed,created_at}]`.
 
 - [ ] **Step 1: Write the failing test (mem + handler)**
@@ -91,7 +91,7 @@ Expected: FAIL — no `GET /sessions` route / `SessionsByUser` undefined.
 
 - [ ] **Step 3: Implement**
 
-`server/store.go`: add `CreatedAt time.Time` to `SessionRecord`; add to interface + memStore:
+`server/store.go`: add `CreatedAt time.Time` to `SessionRecord`; add to the interface + memStore:
 
 ```go
 // В Store interface:
@@ -111,7 +111,7 @@ func (s *memStore) SessionsByUser(_ context.Context, userID string) ([]SessionRe
 }
 ```
 
-`server/pgstore.go`: implement pg `SessionsByUser` and add `created_at` to the existing `Sessions` SELECT/scan:
+`server/pgstore.go`: implement the pg `SessionsByUser` and add `created_at` to the existing `Sessions` SELECT/scan:
 
 ```go
 func (s *pgStore) SessionsByUser(ctx context.Context, userID string) ([]SessionRecord, error) {
@@ -136,9 +136,9 @@ func (s *pgStore) SessionsByUser(ctx context.Context, userID string) ([]SessionR
 }
 ```
 
-(Also add `user_id, created_at` to the existing `Sessions` SELECT + scan so `CreatedAt`/`UserID` fill there too; `Sessions` orders don't matter.)
+(Also add `user_id, created_at` to the existing `Sessions` SELECT + scan so `CreatedAt`/`UserID` fill there too; the `Sessions` orderings do not matter.)
 
-`server/authhttp.go`: handler + register in `New` (inside `if s.auth != nil`) as `s.mux.HandleFunc("GET /sessions", s.requireAuth(s.handleListSessions))`:
+`server/authhttp.go`: the handler + the registration in `New` (inside `if s.auth != nil`) as `s.mux.HandleFunc("GET /sessions", s.requireAuth(s.handleListSessions))`:
 
 ```go
 func (s *Server) handleListSessions(w http.ResponseWriter, r *http.Request) {
@@ -159,9 +159,9 @@ func (s *Server) handleListSessions(w http.ResponseWriter, r *http.Request) {
 }
 ```
 
-> Note: `s.mgr.store` is unexported access within package `server` — fine (handler is in package server). If `Manager.store` field name differs, use it. Existing `POST /sessions` stays for "new game".
+> Note: `s.mgr.store` is unexported access within the `server` package — fine (the handler is in package server). If the `Manager.store` field name differs, use it. The existing `POST /sessions` stays for the "new game".
 
-- [ ] **Step 4: gated pg test**
+- [ ] **Step 4: the gated pg test**
 
 Add to `server/pgstore_test.go`:
 
@@ -185,7 +185,7 @@ func TestPgStoreSessionsByUser(t *testing.T) {
 
 - [ ] **Step 5: Verify + commit**
 
-Run: `go test ./server/` (green; pg tests skip). Controller runs pg live.
+Run: `go test ./server/` (green; the pg tests skip). The controller runs the pg live.
 ```bash
 git add server/store.go server/pgstore.go server/authhttp.go server/server.go server/authgate_test.go server/pgstore_test.go
 git commit -m "feat(server): GET /sessions — список сессий владельца"
@@ -193,7 +193,7 @@ git commit -m "feat(server): GET /sessions — список сессий вла�
 
 ---
 
-## Task 2: клиент — sessionsClient (REST)
+## Task 2: the client — sessionsClient (REST)
 
 **Files:**
 - Create: `client/src/net/sessionsClient.ts`, `client/src/net/__tests__/sessionsClient.test.ts`
@@ -283,7 +283,7 @@ export async function createSession(token: string, caseName: string, seed?: numb
 - [ ] **Step 4: Run to verify it passes**
 
 Run: `cd client && npx jest src/net/__tests__/sessionsClient.test.ts && npx jest && npx tsc --noEmit`
-Expected: PASS; suite green; tsc clean.
+Expected: PASS; the suite is green; tsc is clean.
 
 - [ ] **Step 5: Commit**
 
@@ -294,7 +294,7 @@ git commit -m "feat(client): sessionsClient — список и создание
 
 ---
 
-## Task 3: клиент — Frame + NetSource ядро (connect, session_state, current, subscribe)
+## Task 3: the client — Frame + the NetSource core (connect, session_state, current, subscribe)
 
 **Files:**
 - Create: `client/src/net/frame.ts`, `client/src/net/netSource.ts`, `client/src/net/__tests__/netSource.test.ts`
@@ -302,9 +302,9 @@ git commit -m "feat(client): sessionsClient — список и создание
 **Interfaces:**
 - Consumes: `TurnView` (client/src/turnview/types.ts), `TurnViewSource`/`Intent` (turnview), `Frame` (this task).
 - Produces:
-  - `Frame` type + `WebSocketLike` interface + `NetSourceDeps { chatId:string; wsUrl:string; getToken(): Promise<string>; onAuthLost(): void; makeSocket?: (url:string) => WebSocketLike }`.
+  - the `Frame` type + the `WebSocketLike` interface + `NetSourceDeps { chatId:string; wsUrl:string; getToken(): Promise<string>; onAuthLost(): void; makeSocket?: (url:string) => WebSocketLike }`.
   - `class NetSource implements TurnViewSource` with `connect(): void`, `close(): void` beyond the interface.
-  - Placeholder view: `{ version: 0, scene: { node: '', title: '' }, options: [] }`.
+  - The placeholder view: `{ version: 0, scene: { node: '', title: '' }, options: [] }`.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -361,7 +361,7 @@ test('session_state updates current() and notifies subscribers', () => {
 Run: `cd client && npx jest src/net/__tests__/netSource.test.ts`
 Expected: FAIL — module not found.
 
-- [ ] **Step 3: Implement frame.ts + NetSource core**
+- [ ] **Step 3: Implement frame.ts + the NetSource core**
 
 `client/src/net/frame.ts`:
 ```ts
@@ -382,7 +382,7 @@ export const Op = {
 } as const;
 ```
 
-`client/src/net/netSource.ts` (core — connect/session_state/current/subscribe; send & reconnect & auth added in Tasks 4–5):
+`client/src/net/netSource.ts` (the core — connect/session_state/current/subscribe; send & reconnect & auth are added in Tasks 4–5):
 ```ts
 import { TurnView } from '../turnview/types';
 import { Intent } from '../turnview/intents';
@@ -454,7 +454,7 @@ export class NetSource implements TurnViewSource {
 - [ ] **Step 4: Run to verify it passes**
 
 Run: `cd client && npx jest src/net/__tests__/netSource.test.ts && npx tsc --noEmit`
-Expected: PASS; tsc clean.
+Expected: PASS; tsc is clean.
 
 - [ ] **Step 5: Commit**
 
@@ -465,14 +465,14 @@ git commit -m "feat(client): Frame + NetSource ядро — connect и session_s
 
 ---
 
-## Task 4: NetSource — send-корреляция, стрим прозы, done, history
+## Task 4: NetSource — the send correlation, the prose stream, done, history
 
 **Files:**
 - Modify: `client/src/net/netSource.ts`, `client/src/net/__tests__/netSource.test.ts`
 
 **Interfaces:**
-- Consumes: NetSource core (Task 3), `Intent`, `Frame`.
-- Produces: working `send(intent)` (resolves on next `session_state`); prose accumulation into `view.narration`; `done`; `history`.
+- Consumes: the NetSource core (Task 3), `Intent`, `Frame`.
+- Produces: a working `send(intent)` (resolves on the next `session_state`); the prose accumulates into `view.narration`; `done`; `history`.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -523,7 +523,7 @@ test('history frame seeds finished narration on reconnect', () => {
 - [ ] **Step 2: Run to verify they fail**
 
 Run: `cd client && npx jest src/net/__tests__/netSource.test.ts`
-Expected: FAIL — send resolves current view immediately / no prose handling.
+Expected: FAIL — send resolves the current view immediately / there is no prose handling.
 
 - [ ] **Step 3: Implement**
 
@@ -582,7 +582,7 @@ private onFrame(f: Frame): void {
 - [ ] **Step 4: Run to verify they pass**
 
 Run: `cd client && npx jest src/net/__tests__/netSource.test.ts && npx tsc --noEmit`
-Expected: PASS; tsc clean.
+Expected: PASS; tsc is clean.
 
 - [ ] **Step 5: Commit**
 
@@ -593,14 +593,14 @@ git commit -m "feat(client): NetSource — ход, стрим прозы, done, 
 
 ---
 
-## Task 5: NetSource — реконнект + auth-рефреш
+## Task 5: NetSource — the reconnect + the auth-refresh
 
 **Files:**
 - Modify: `client/src/net/netSource.ts`, `client/src/net/__tests__/netSource.test.ts`
 
 **Interfaces:**
 - Consumes: NetSource (Tasks 3–4).
-- Produces: авто-реконнект после неожиданного `close`; на отказе авторизации — один рефреш через `getToken`, затем реконнект; повторный отказ → `onAuthLost()`. `close()` глушит реконнект.
+- Produces: an auto-reconnect after an unexpected `close`; on a refusal of the authorization — one refresh via `getToken`, then a reconnect; a repeated refusal → `onAuthLost()`. `close()` muffles the reconnect.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -641,7 +641,7 @@ Expected: FAIL — no reconnect.
 
 - [ ] **Step 3: Implement**
 
-Add a `schedule` seam (default `setTimeout` with backoff; tests override), a `closed` flag, and reconnect on `onclose`:
+Add a `schedule` seam (by default `setTimeout` with a backoff; the tests override it), a `closed` flag, and the reconnect on `onclose`:
 
 ```ts
 // fields:
@@ -663,12 +663,12 @@ ws.onopen = () => { this.backoff = 1000; };
 close(): void { this.closed = true; this.ws?.close(); this.ws = null; }
 ```
 
-Auth-refresh: if the socket errors/handshake rejects with auth (`onerror` or an `error` frame with 401), call `getToken()` again (it triggers the app's refresh) and reconnect; if the next connect also auth-fails, call `deps.onAuthLost()`. Minimal: track `authRetried` — on an `error` frame `code===401` or an `onerror` immediately after connect, if `!authRetried` set it and reconnect; else `onAuthLost()`. Add a test driving an `error` 401 frame → `getToken` called again; second 401 → `onAuthLost` called. (Model with the fake socket + a `getToken` jest.fn and an `onAuthLost` jest.fn.)
+The auth-refresh: if the socket errors/the handshake is refused with an auth (`onerror` or an `error` frame with a 401), call `getToken()` again (it triggers the app's refresh) and reconnect; if the next connect also auth-fails, call `deps.onAuthLost()`. Minimal: track `authRetried` — on an `error` frame `code===401` or an `onerror` immediately after connect, if `!authRetried` set it and reconnect; else `onAuthLost()`. Add a test driving an `error` 401 frame → `getToken` is called again; a second 401 → `onAuthLost` is called. (Model it with the fake socket + a `getToken` jest.fn and an `onAuthLost` jest.fn.)
 
 - [ ] **Step 4: Run to verify they pass**
 
 Run: `cd client && npx jest src/net/__tests__/netSource.test.ts && npx jest && npx tsc --noEmit`
-Expected: PASS; whole suite green; tsc clean.
+Expected: PASS; the whole suite is green; tsc is clean.
 
 - [ ] **Step 5: Commit**
 
@@ -679,14 +679,14 @@ git commit -m "feat(client): NetSource — реконнект и auth-рефре
 
 ---
 
-## Task 6: SessionSelectScreen + чистая логика выбора
+## Task 6: SessionSelectScreen + the pure selection logic
 
 **Files:**
-- Create: `client/src/screens/session/sessionSelect.ts` (pure vm), `client/src/screens/session/SessionSelectScreen.tsx`, `client/src/screens/session/__tests__/sessionSelect.test.ts`
+- Create: `client/src/screens/session/sessionSelect.ts` (a pure vm), `client/src/screens/session/SessionSelectScreen.tsx`, `client/src/screens/session/__tests__/sessionSelect.test.ts`
 
 **Interfaces:**
 - Consumes: `SessionSummary`, `listSessions`, `createSession` (Task 2).
-- Produces: pure `toSessionRows(list: SessionSummary[], now: number): SessionRow[]` (`SessionRow { chatId, caseId, subtitle }` — subtitle = relative time) for unit testing; `SessionSelectScreen` component.
+- Produces: a pure `toSessionRows(list: SessionSummary[], now: number): SessionRow[]` (`SessionRow { chatId, caseId, subtitle }` — subtitle = the relative time) for unit testing; the `SessionSelectScreen` component.
 
 - [ ] **Step 1: Write the failing test (pure logic)**
 
@@ -713,7 +713,7 @@ test('empty list → empty rows', () => {
 Run: `cd client && npx jest src/screens/session/__tests__/sessionSelect.test.ts`
 Expected: FAIL — module not found.
 
-- [ ] **Step 3: Implement pure logic + screen**
+- [ ] **Step 3: Implement the pure logic + the screen**
 
 `sessionSelect.ts`:
 ```ts
@@ -736,12 +736,12 @@ export function toSessionRows(list: SessionSummary[], nowUnix: number): SessionR
 }
 ```
 
-`SessionSelectScreen.tsx`: on mount `listSessions(token)` → `toSessionRows` → render list (theme + ds ListItem) + «Новая игра» button (`createSession(token, 'harbour')`); each row/новая → `onPick(chatId)` prop. Spinner while loading, error line on failure. Token via `useAuth`. (Render is device-tested; the pure vm is unit-tested.)
+`SessionSelectScreen.tsx`: on mount `listSessions(token)` → `toSessionRows` → render the list (the theme + the ds ListItem) + a "New game" button (`createSession(token, 'harbour')`); each row/new → the `onPick(chatId)` prop. A spinner while loading, an error line on failure. The token comes via `useAuth`. (The render is device-tested; the pure vm is unit-tested.)
 
 - [ ] **Step 4: Run to verify it passes**
 
 Run: `cd client && npx jest src/screens/session/__tests__/sessionSelect.test.ts && npx jest && npx tsc --noEmit`
-Expected: PASS; suite green; tsc clean.
+Expected: PASS; the suite is green; tsc is clean.
 
 - [ ] **Step 5: Commit**
 
@@ -752,18 +752,18 @@ git commit -m "feat(client): SessionSelectScreen — список и новая 
 
 ---
 
-## Task 7: SessionScreen контейнер + гейт приложения + store
+## Task 7: The SessionScreen container + the app's gate + the store
 
 **Files:**
 - Create: `client/src/screens/session/SessionScreen.tsx`
 - Modify: `client/App.tsx`, `client/src/state/store.ts`
-- Test: `client/src/state/__tests__/store.test.ts` (тип-совместимость), либо покрытие через существующие тесты
+- Test: `client/src/state/__tests__/store.test.ts` (type compatibility), or coverage through the existing tests
 
 **Interfaces:**
 - Consumes: `NetSource` (Tasks 3–5), `SessionSelectScreen` (Task 6), `useAuth` (client/src/state/useAuth.ts), `AppShell`, `useTurnView`.
-- Produces: `SessionScreen` (контейнер), обновлённый App-гейт `signedIn → выбор → игра`, `store.source: TurnViewSource`.
+- Produces: `SessionScreen` (the container), the updated app's gate `signedIn → selection → game`, `store.source: TurnViewSource`.
 
-- [ ] **Step 1: Write the failing test (store retype + wsUrl helper)**
+- [ ] **Step 1: Write the failing test (the store's retype + the wsUrl helper)**
 
 Add a small pure helper `wsUrlFrom(apiBase)` and test it (deterministic, no RN):
 
@@ -793,16 +793,16 @@ export function wsUrlFrom(apiBase: string): string {
 }
 ```
 
-`SessionScreen.tsx`: props `{ chatId: string }`. On mount build `const net = new NetSource({ chatId, wsUrl: wsUrlFrom(apiBaseUrl()), getToken: async () => useAuth.getState().accessToken(), onAuthLost: () => useAuth.getState().logout() })` (adapt to the actual useAuth token accessor), `net.connect()`; on unmount `net.close()`. Render: spinner while `view.version === 0` (subscribe via `useTurnView(net)`), reconnect banner on error, else the existing `AppShell`/turn-view. Keep `net` stable across renders (`useRef`/`useMemo`).
+`SessionScreen.tsx`: the props `{ chatId: string }`. On mount build `const net = new NetSource({ chatId, wsUrl: wsUrlFrom(apiBaseUrl()), getToken: async () => useAuth.getState().accessToken(), onAuthLost: () => useAuth.getState().logout() })` (adapt to the actual useAuth token accessor), `net.connect()`; on unmount `net.close()`. The render: a spinner while `view.version === 0` (a subscription via `useTurnView(net)`), a reconnect banner on an error, otherwise the existing `AppShell`/turn-view. Keep `net` stable across the renders (`useRef`/`useMemo`).
 
-`store.ts`: change `source: MockSource` → `source: TurnViewSource` (import the interface); keep `createHavenSource()` as a dev fallback (e.g. behind a flag), production path uses the NetSource from SessionScreen.
+`store.ts`: change `source: MockSource` → `source: TurnViewSource` (import the interface); keep `createHavenSource()` as a dev fallback (e.g. behind a flag), the production path uses the NetSource from the SessionScreen.
 
-`App.tsx`: extend the existing gate — `signedIn` → if no `chatId` chosen, `<SessionSelectScreen onPick={setChatId} />`; once chosen, `<SessionScreen chatId={chatId} />`. Keep the fonts-gate and SignInScreen branch. Hold `chatId` in a small state (local or a tiny zustand slice).
+`App.tsx`: extend the existing gate — `signedIn` → if there is no `chatId` chosen, `<SessionSelectScreen onPick={setChatId} />`; once chosen, `<SessionScreen chatId={chatId} />`. Keep the fonts gate and the SignInScreen branch. Hold the `chatId` in a small state (local or a tiny zustand slice).
 
 - [ ] **Step 4: Run to verify it passes**
 
 Run: `cd client && npx jest && npx tsc --noEmit`
-Expected: PASS; whole suite green; tsc clean.
+Expected: PASS; the whole suite is green; tsc is clean.
 
 - [ ] **Step 5: Commit**
 
@@ -815,11 +815,12 @@ git commit -m "feat(client): SessionScreen контейнер + гейт выб�
 
 ## Self-Review
 
-**Spec coverage:** §A GET /sessions → Task 1; §B.1 Frame → Task 3; §B.2 NetSource (connect/current/subscribe → Task 3; send/prose/done/history → Task 4; reconnect/auth → Task 5); §B.3 sessionsClient → Task 2; §C.1 SessionSelectScreen → Task 6; §C.2 SessionScreen container → Task 7; §C.3 wiring/store → Task 7. Error handling (§5) distributed across Tasks 4–5,7. Covered.
+**Spec coverage:** §A GET /sessions → Task 1; §B.1 Frame → Task 3; §B.2 NetSource (connect/current/subscribe → Task 3; send/prose/done/history → Task 4; reconnect/auth → Task 5); §B.3 sessionsClient → Task 2; §C.1 SessionSelectScreen → Task 6; §C.2 the SessionScreen container → Task 7; §C.3 the wiring/store → Task 7. The error handling (§5) is distributed across Tasks 4–5,7. Covered.
 
-**Placeholder scan:** Task 5's auth-refresh step describes the mechanism + names the test but shows less literal code than others — the executor implements the `error`-401/`onerror` → `getToken`→reconnect→`onAuthLost` path per the described state (`authRetried` flag). Acceptable (behavior + test named); if the executor needs more, the pattern mirrors the reconnect code shown. All other steps carry literal code.
+**Placeholder scan:** Task 5's auth-refresh step describes the mechanism + names the test but shows less literal code than the others — the executor implements the `error`-401/`onerror` → `getToken`→reconnect→`onAuthLost` path per the described state (`authRetried` flag). Acceptable (behavior + the test named); if the executor needs more, the pattern mirrors the reconnect code shown. All the other steps carry literal code.
 
-**Type consistency:** `Frame` shape identical across Tasks 3–4. `NetSourceDeps` (chatId/wsUrl/getToken/onAuthLost/makeSocket) stable. `Intent` uses `'token'`/`'free'` (matches intents.ts) — send maps free→`{text}`. `SessionSummary{chatId,caseId,seed,createdAt}` consistent Tasks 2/6. Server `SessionsByUser` + `CreatedAt` consistent Task 1. `wsUrlFrom` defined Task 7, used there.
+**Type consistency:** the `Frame` shape is identical across Tasks 3–4. `NetSourceDeps` (chatId/wsUrl/getToken/onAuthLost/makeSocket) is stable. `Intent` uses `'token'`/`'free'` (matches intents.ts) — send maps free→`{text}`. `SessionSummary{chatId,caseId,seed,createdAt}` is consistent across Tasks 2/6. The server's `SessionsByUser` + `CreatedAt` are consistent with Task 1. `wsUrlFrom` is defined in Task 7 and used there.
 
-## Границы (не здесь)
-Свободный NL-текст (сервер без парсера); мультиплеер/канал user; outbox/offline; оптимистичный UI; удаление/переименование сессий; выбор дела кроме harbour.
+## Boundaries (not here)
+
+Free NL text (the server has no parser); multiplayer/the user channel; outbox/offline; optimistic UI; deleting/renaming sessions; choosing a case other than harbour.

@@ -1,40 +1,40 @@
-# Google-авторизация: клиент (B). План реализации
+# Google authorization: the client (B). Implementation plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Экраны входа через Google в RN-клиенте: первый вход = регистрация; access+refresh хранятся безопасно; оболочка закрыта гейтом до входа. Токен готов для будущего NetSource (сам NetSource — вне области).
+**Goal:** Google sign-in screens in the RN client: the first sign-in = registration; access+refresh are stored safely; the shell is closed by the gate until sign-in. The token is ready for the future NetSource (NetSource itself is out of scope).
 
-**Architecture:** Логика вынесена за интерфейсы и тестируется на fakes: `authClient` (fetch к серверным /auth/*), `tokenStore` (expo-secure-store), `googleSignIn` (expo-auth-session → Google ID-token). Их связывает zustand-стор `useAuth` (restore/login/logout/refresh). Оболочка рендерит `SignInScreen`, пока `status !== 'signedIn'`. Нативная настройка Google (client IDs, URL scheme, config plugin, пересборка dev-build) — документированный ручной шаг, изолированный от тестируемой логики.
+**Architecture:** The logic is pushed behind interfaces and tested with fakes: `authClient` (fetch to the server's /auth/*), `tokenStore` (expo-secure-store), `googleSignIn` (expo-auth-session → Google ID-token). A zustand store `useAuth` ties them together (restore/login/logout/refresh). The shell renders `SignInScreen` while `status !== 'signedIn'`. The native Google setup (client IDs, URL scheme, config plugin, rebuilding the dev-build) is a documented manual step, isolated from the testable logic.
 
-**Tech Stack:** Expo SDK 57, React Native 0.86, TypeScript (strict), zustand, jest-expo (jest 29), expo-auth-session + expo-web-browser (Google), expo-secure-store (токены).
+**Tech Stack:** Expo SDK 57, React Native 0.86, TypeScript (strict), zustand, jest-expo (jest 29), expo-auth-session + expo-web-browser (Google), expo-secure-store (tokens).
 
-**Spec:** `docs/superpowers/specs/2026-08-29-google-auth-design.md` (§B). Серверный контракт: §A.1 (`POST /auth/google {id_token}` → `{access_token, refresh_token, expires_at, user}`; `POST /auth/refresh`; `GET /me`).
+**Spec:** `docs/superpowers/specs/2026-08-29-google-auth-design.md` (§B). The server contract: §A.1 (`POST /auth/google {id_token}` → `{access_token, refresh_token, expires_at, user}`; `POST /auth/refresh`; `GET /me`).
 
 ## Global Constraints
 
-- Работа в `client/`. Тесты: `npx jest` (preset `jest-expo`), baseline зелёный (16 тестов). Каждая задача заканчивается зелёным `npx jest` и `npx tsc --noEmit`.
-- Секретов в коде и в гите нет. Базовый URL сервера — из конфига (`EXPO_PUBLIC_API_URL`, дефолт для локали). `GOOGLE_*_CLIENT_ID` — из конфига (app.json `extra` / env), не в коде.
-- Токены (access, refresh) хранятся ТОЛЬКО в `expo-secure-store`, не в AsyncStorage и не в zustand-persist на диск. В памяти стора — можно.
-- `expires_at` с сервера — Unix-секунды (int). Клиент парсит как секунды.
-- Логика за интерфейсами; нативные вызовы (secure-store, auth-session) — тонкие обёртки, в юнит-тестах подменяются fakes. Google-поток не дёргает сеть в тестах.
-- Новые зависимости ставить `npx expo install <pkg>` (совместимые с SDK 57 версии), не `npm install`.
-- Стиль: следовать существующему `src/` (zustand в `src/state/`, модели в отдельных файлах, комментарии по-русски как в проекте).
+- The work is in `client/`. Tests: `npx jest` (preset `jest-expo`), the baseline is green (16 tests). Every task ends with a green `npx jest` and `npx tsc --noEmit`.
+- There are no secrets in the code or in git. The base server URL comes from the config (`EXPO_PUBLIC_API_URL`, the default for local). `GOOGLE_*_CLIENT_ID` comes from the config (app.json `extra` / env), not from the code.
+- The tokens (access, refresh) are stored ONLY in `expo-secure-store`, not in AsyncStorage and not in zustand-persist on disk. In the store's memory — that is fine.
+- `expires_at` from the server is Unix seconds (int). The client parses it as seconds.
+- The logic is behind interfaces; the native calls (secure-store, auth-session) — thin wrappers, replaced with fakes in the unit tests. The Google flow does not touch the network in the tests.
+- Install new dependencies with `npx expo install <pkg>` (versions compatible with SDK 57), not `npm install`.
+- Style: follow the existing `src/` (zustand in `src/state/`, models in separate files, comments in Russian as in the project).
 
 ---
 
 ## File Structure
 
-- `client/src/net/authClient.ts` — fetch к `/auth/google`, `/auth/refresh`, `/me`; типы ответов. (Create)
-- `client/src/net/config.ts` — `apiBaseUrl()` из env/конфига. (Create)
-- `client/src/auth/tokenStore.ts` — интерфейс `TokenStore` + реализация на expo-secure-store + `memoryTokenStore` для тестов. (Create)
-- `client/src/auth/googleSignIn.ts` — интерфейс `GoogleSignIn` + реализация на expo-auth-session + `fakeGoogleSignIn`. (Create)
-- `client/src/state/useAuth.ts` — zustand-стор: `status`, `user`, действия `restore/login/logout/refresh`; зависимости инжектятся. (Create)
-- `client/src/screens/auth/SignInScreen.tsx` — экран «Войти через Google». (Create)
-- `client/src/screens/auth/ProfileScreen.tsx` — приветствие/выход (опц.). (Create)
-- `client/App.tsx` — гейт: `signedIn` → `AppShell`, иначе → `SignInScreen`; `restore()` на старте. (Modify)
-- `client/src/**/__tests__/*.test.ts(x)` — тесты. (Create)
-- `client/app.json` — `extra` с Google client IDs + scheme; config plugins для auth-session/secure-store. (Modify)
-- `client/README.md` — раздел «Auth»: env, нативная настройка Google, пересборка. (Modify)
+- `client/src/net/authClient.ts` — fetch to `/auth/google`, `/auth/refresh`, `/me`; the response types. (Create)
+- `client/src/net/config.ts` — `apiBaseUrl()` from env/config. (Create)
+- `client/src/auth/tokenStore.ts` — the `TokenStore` interface + an implementation on expo-secure-store + `memoryTokenStore` for tests. (Create)
+- `client/src/auth/googleSignIn.ts` — the `GoogleSignIn` interface + an implementation on expo-auth-session + `fakeGoogleSignIn`. (Create)
+- `client/src/state/useAuth.ts` — the zustand store: `status`, `user`, the actions `restore/login/logout/refresh`; the dependencies are injected. (Create)
+- `client/src/screens/auth/SignInScreen.tsx` — the "Sign in with Google" screen. (Create)
+- `client/src/screens/auth/ProfileScreen.tsx` — the greeting/logout (optional). (Create)
+- `client/App.tsx` — the gate: `signedIn` → `AppShell`, otherwise → `SignInScreen`; `restore()` at startup. (Modify)
+- `client/src/**/__tests__/*.test.ts(x)` — tests. (Create)
+- `client/app.json` — `extra` with the Google client IDs + the scheme; config plugins for auth-session/secure-store. (Modify)
+- `client/README.md` — the "Auth" section: env, the native Google setup, rebuilding. (Modify)
 
 ---
 
@@ -198,7 +198,7 @@ export async function me(accessToken: string): Promise<AuthUser> {
 - [ ] **Step 4: Run test to verify it passes**
 
 Run: `cd client && npx jest src/net/__tests__/authClient.test.ts && npx tsc --noEmit`
-Expected: PASS; типы чисты.
+Expected: PASS; the types are clean.
 
 - [ ] **Step 5: Commit**
 
@@ -220,8 +220,8 @@ git commit -m "feat(client): authClient — /auth/google, /auth/refresh, /me"
 - Produces:
   - `type StoredTokens = { accessToken: string; refreshToken: string; expiresAt: number }`
   - `interface TokenStore { load(): Promise<StoredTokens | null>; save(t: StoredTokens): Promise<void>; clear(): Promise<void> }`
-  - `function memoryTokenStore(): TokenStore` (для тестов и DEV)
-  - `const secureTokenStore: TokenStore` (реализация на expo-secure-store)
+  - `function memoryTokenStore(): TokenStore` (for tests and DEV)
+  - `const secureTokenStore: TokenStore` (the implementation on expo-secure-store)
 
 - [ ] **Step 1: Install dep**
 
@@ -325,15 +325,15 @@ git commit -m "feat(client): tokenStore на expo-secure-store + memory-фейк
 
 **Interfaces:**
 - Produces:
-  - `interface GoogleSignIn { signIn(): Promise<string> }` — возвращает Google **ID-token**; бросает при отмене/ошибке.
-  - `function fakeGoogleSignIn(idToken: string | Error): GoogleSignIn` (для тестов/DEV)
-  - `function useGoogleSignIn(): GoogleSignIn` — реальная реализация на `expo-auth-session/providers/google` (хук; тонкая обёртка).
+  - `interface GoogleSignIn { signIn(): Promise<string> }` — returns a Google **ID-token**; throws on cancel/error.
+  - `function fakeGoogleSignIn(idToken: string | Error): GoogleSignIn` (for tests/DEV)
+  - `function useGoogleSignIn(): GoogleSignIn` — the real implementation on `expo-auth-session/providers/google` (a hook; a thin wrapper).
 
 - [ ] **Step 1: Install deps**
 
 Run: `cd client && npx expo install expo-auth-session expo-web-browser expo-crypto`
 
-- [ ] **Step 2: Write the failing test (fake only — real hook is device-tested)**
+- [ ] **Step 2: Write the failing test (fake only — the real hook is device-tested)**
 
 ```ts
 import { fakeGoogleSignIn } from '../googleSignIn';
@@ -408,7 +408,7 @@ export function useGoogleSignIn(): GoogleSignIn {
 - [ ] **Step 5: Run test + typecheck**
 
 Run: `cd client && npx jest src/auth/__tests__/googleSignIn.test.ts && npx tsc --noEmit`
-Expected: PASS. (Реальный `useGoogleSignIn` не в тестах — проверяется на устройстве.)
+Expected: PASS. (The real `useGoogleSignIn` is not in the tests — it is verified on a device.)
 
 - [ ] **Step 6: Commit**
 
@@ -429,9 +429,9 @@ git commit -m "feat(client): googleSignIn за интерфейсом (expo-auth
 - Consumes: `authClient` (Task 1), `TokenStore` (Task 2), `GoogleSignIn` (Task 3).
 - Produces:
   - `type AuthStatus = 'loading' | 'signedOut' | 'signedIn'`
-  - `type AuthDeps = { client: {...}; tokens: TokenStore; google: GoogleSignIn }` — инжект зависимостей (для тестов).
+  - `type AuthDeps = { client: {...}; tokens: TokenStore; google: GoogleSignIn }` — dependency injection (for tests).
   - `createAuthStore(deps: AuthDeps)` returning a zustand store with `{ status, user, error, restore(), login(), logout(), refresh() }`.
-  - `useAuth` — стор по умолчанию с реальными зависимостями.
+  - `useAuth` — the default store with the real dependencies.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -620,7 +620,7 @@ git commit -m "feat(client): useAuth — restore/login/logout с refresh на 40
 
 ---
 
-## Task 5: Гейт оболочки + экраны входа + нативная настройка
+## Task 5: The shell's gate + the sign-in screens + the native setup
 
 **Files:**
 - Create: `client/src/screens/auth/SignInScreen.tsx`, `client/src/screens/auth/ProfileScreen.tsx`
@@ -629,9 +629,9 @@ git commit -m "feat(client): useAuth — restore/login/logout с refresh на 40
 
 **Interfaces:**
 - Consumes: `authStore`/`createAuthStore`, `useGoogleSignIn`.
-- Produces: gating — pure selector `screenFor(status): 'loading' | 'signin' | 'app'`; wired into App.
+- Produces: gating — a pure selector `screenFor(status): 'loading' | 'signin' | 'app'`; wired into App.
 
-- [ ] **Step 1: Write the failing test (gating logic, no render)**
+- [ ] **Step 1: Write the failing test (the gating logic, no render)**
 
 ```ts
 import { screenFor } from '../gate';
@@ -671,19 +671,19 @@ export function screenFor(status: AuthStatus): 'loading' | 'signin' | 'app' {
 }
 ```
 
-`client/src/screens/auth/SignInScreen.tsx` — экран с кнопкой «Войти через Google»: берёт `useGoogleSignIn()`, вызывает `authStore.getState().login(google)`; показывает `error` из стора; стиль из темы (`useTheme`/tokens как в остальных экранах). `ProfileScreen.tsx` — имя/почта из `user`, кнопка «Выйти» → `logout()`.
+`client/src/screens/auth/SignInScreen.tsx` — a screen with a "Sign in with Google" button: takes `useGoogleSignIn()`, calls `authStore.getState().login(google)`; shows the `error` from the store; the style from the theme (`useTheme`/tokens as in the other screens). `ProfileScreen.tsx` — the name/email from `user`, a "Log out" button → `logout()`.
 
-`client/App.tsx` — на маунте `authStore.getState().restore()`; подписка на `authStore` (через `useStore(authStore)`); `screenFor(status)` → `loading`→сплэш (уже есть ActivityIndicator), `signin`→`<SignInScreen/>`, `app`→`<AppShell/>` (текущий).
+`client/App.tsx` — on mount `authStore.getState().restore()`; a subscription to `authStore` (through `useStore(authStore)`); `screenFor(status)` → `loading`→the splash (an ActivityIndicator already exists), `signin`→`<SignInScreen/>`, `app`→`<AppShell/>` (the current one).
 
-- [ ] **Step 4: Install/verify deps + native config (documented manual)**
+- [ ] **Step 4: Install/verify deps + the native config (documented manual)**
 
-- `app.json`: добавить `scheme` (для redirect auth-session), `extra` с плейсхолдерами Google client IDs; убедиться, что плагины `expo-secure-store`, `expo-web-browser`/`expo-auth-session` подхвачены (config plugins).
-- README §Auth: как завести Google client IDs (iOS/Android/Web) в Google Cloud, куда положить (`EXPO_PUBLIC_GOOGLE_*_CLIENT_ID` + scheme/reversed client id), и что после этого нужен ПЕРЕСБОР dev-build (`npx expo run:ios --device`), т.к. добавились нативные модули (secure-store, auth-session).
+- `app.json`: add a `scheme` (for the auth-session redirect), `extra` with the Google client ID placeholders; make sure the `expo-secure-store`, `expo-web-browser`/`expo-auth-session` plugins are picked up (config plugins).
+- README §Auth: how to get the Google client IDs (iOS/Android/Web) in Google Cloud, where to put them (`EXPO_PUBLIC_GOOGLE_*_CLIENT_ID` + the scheme/reversed client id), and that after that a REBUILD of the dev-build is needed (`npx expo run:ios --device`), because native modules (secure-store, auth-session) have been added.
 
-- [ ] **Step 5: Run tests + typecheck + full suite**
+- [ ] **Step 5: Run tests + typecheck + the full suite**
 
 Run: `cd client && npx jest && npx tsc --noEmit`
-Expected: PASS (baseline 16 + new tests). App gating compiles.
+Expected: PASS (the baseline 16 + the new tests). The app's gating compiles.
 
 - [ ] **Step 6: Commit**
 
@@ -696,14 +696,14 @@ git commit -m "feat(client): гейт входа + SignInScreen/ProfileScreen"
 
 ## Self-Review
 
-**Spec coverage (§B):** Google Sign-In → Task 3; secure-store → Task 2; useAuth (restore/login/logout/refresh) → Task 4; authClient → Task 1; гейт оболочки + SignInScreen(+Profile) → Task 5; токен готов для NetSource (StoredTokens в secure-store) → Tasks 2/4. Нативная настройка Google — Task 5 (документирована, вне логики).
+**Spec coverage (§B):** Google Sign-In → Task 3; secure-store → Task 2; useAuth (restore/login/logout/refresh) → Task 4; authClient → Task 1; the shell's gate + SignInScreen(+Profile) → Task 5; the token is ready for NetSource (StoredTokens in the secure-store) → Tasks 2/4. The native Google setup — Task 5 (documented, outside the logic).
 
-**Placeholder scan:** Task 4 note flags the hook-vs-dep reconciliation (`login(google?)`) with an explicit resolution — implement that signature. No TBD/TODO left as behavior.
+**Placeholder scan:** Task 4's note flags the hook-vs-dep reconciliation (`login(google?)`) with an explicit resolution — implement that signature. No TBD/TODO is left as behavior.
 
-**Type consistency:** `Session`/`AuthUser` (Task 1) reused by Tasks 4/5; `TokenStore`/`StoredTokens` (Task 2) by Task 4; `GoogleSignIn` (Task 3) by Tasks 4/5; `AuthStatus` (Task 4) by Task 5 `screenFor`. Server field mapping (`access_token`→`accessToken`, `expires_at` unix-seconds) centralised in `toSession`.
+**Type consistency:** `Session`/`AuthUser` (Task 1) are reused by Tasks 4/5; `TokenStore`/`StoredTokens` (Task 2) by Task 4; `GoogleSignIn` (Task 3) by Tasks 4/5; `AuthStatus` (Task 4) by Task 5's `screenFor`. The server field mapping (`access_token`→`accessToken`, `expires_at` unix-seconds) is centralised in `toSession`.
 
-## Границы (не здесь)
+## Boundaries (not here)
 
-- `NetSource` (живой сокет клиента ↔ сервер, замена MockSource) — отдельный эпик, следующий по плану.
-- Реальный e2e Google-поток на устройстве (нужны client IDs + пересборка) — ручная проверка по README, не юнит-тест.
-- Email/пароль, мультиаккаунт, deep-link на кастомные схемы сверх auth redirect.
+- `NetSource` (the client's live socket ↔ the server, replacing MockSource) — a separate epic, the next one in the plan.
+- The real e2e Google flow on a device (client IDs + a rebuild are needed) — a manual check per the README, not a unit test.
+- Email/password, multi-account, a deep link to custom schemes beyond the auth redirect.

@@ -1,142 +1,155 @@
-# Варианты реплик в разговоре. Дизайн
+# Reply Options in a Conversation. Design
 
-Дата: 2026-08-26
-Модуль: `github.com/kliuchnikovv/dnd`
-Статус: согласован, готов к плану
-Основание: `docs/adr/0003-threat-model-free-dialogue.md` (action item №1 —
-не-блокирующее приземление; №3 — leak-безопасный набор подсказок)
-Опирается на: `2026-08-21-free-dialogue-nonblocking-design.md` (набор
-аффордансов и панель выбора), `2026-08-21-core-mutation-api-design.md`
-(граница мутаций), `2026-08-21-role-capabilities-design.md` (реестр полномочий)
+Date: 2026-08-26
+Module: `github.com/kliuchnikovv/dnd`
+Status: agreed, ready for the plan
+Basis: `docs/adr/0003-threat-model-free-dialogue.md` (action item №1 —
+non-blocking grounding; №3 — leak-safe set of prompts)
+Builds on: `2026-08-21-free-dialogue-nonblocking-design.md` (the set of
+affordances and the selection panel), `2026-08-21-core-mutation-api-design.md`
+(the mutation boundary), `2026-08-21-role-capabilities-design.md` (the
+capabilities registry)
 
-## 1. Повод
+## 1. Occasion
 
-Набор вариантов показывает, что можно **сделать**, и молчит о том, что можно
-**сказать**. В разговоре это видно сразу: игрок заговорил со стражником и
-получил список из осмотра бочек и перехода в кузницу. Разговор — половина
-детектива, и в списке его нет.
+The set of options shows what you can **do**, and says nothing about what you
+can **say**. In a conversation this is visible immediately: the player spoke to
+the watchman and got a list of examining barrels and going to the forge.
+Conversation is half of the detective work, and it is not in the list.
 
-Второй повод обнаружился в самом ядре. Тест `TestRefusedProbesCountAsBeingStuck`
-хранит запись живого плейтеста: агент произвёл **десятки** отказов «здесь об
-этом не расскажут», и чутьё за три прогона не сработало ни разу. Стену тогда не
-убрали — научили считать отказы признаком «застрял». Это тот же тупик, из
-которого выбиралась предыдущая работа, только в социальных ходах.
+A second occasion turned up in the very core. The test
+`TestRefusedProbesCountAsBeingStuck` stores a record of a live playtest: the
+agent produced **dozens** of refusals "nobody will tell about this here", and
+the hunch did not fire once in three runs. The wall was not removed then — they
+learned to count refusals as a sign of "stuck". This is the same dead end the
+previous work was chosen out of, only in social moves.
 
-Две вещи оказались одной: пока спросить человека о том, чего он не знает,
-нельзя, реплика с темой либо невозможна, либо выдаёт, кто что знает.
+Two things turned out to be one: while it is impossible to ask a person about
+something they do not know, a reply with a topic is either impossible or it
+reveals who knows what.
 
-## 2. Решение
+## 2. Decision
 
-Четыре связанные вещи:
+Four linked things:
 
-* **Ядро перестаёт отказывать в вопросе.** «У этого человека нет такого
-  держателя» — не отказ, а обычный ход: он просто не знает. Защита от
-  угадывания остаётся отдельно.
-* **Набор в разговоре — реплики.** Три реплики и один выход; состав
-  детерминирован и строится из read-scope и собственной памяти парти.
-* **Слова даёт Мастер**, набор выбирает код. Формулировка идёт в аудит, не в
-  правду реплея.
-* **Реплики печатаются в кавычках**, действия — нет.
+* **The core stops refusing a question.** "This person has no such holder" —
+  not a refusal, but an ordinary move: they simply do not know. Protection
+  against guessing stays separate.
+* **The set in a conversation — replies.** Three replies and one exit; the
+  composition is deterministic and is built from the read-scope and the party's
+  own memory.
+* **The words are given by the Master**, the set is chosen by the code. The
+  wording goes into the audit, not into the truth of the replay.
+* **Replies are printed in quotation marks**, actions are not.
 
-## 3. Ядро перестаёт отказывать в вопросе
+## 3. The core stops refusing a question
 
-`validate` отказывает сейчас в двух случаях, и их надо развести.
+`validate` refuses right now in two cases, and they have to be separated.
 
-**Остаётся:** парти не знает темы. Это защита от угадывания, и она нужна:
-структурированный ввод `question e_bern f_secret` обязан отбиваться, а
-перечисление схемы для свободного текста строится из `party_knowledge` и
-неизвестной темы не даёт. Исключение прежнее — `mandatory`-держатель выдаёт
-факт независимо от того, знала ли парти о его существовании.
+**Stays:** the party does not know the topic. This is protection against
+guessing, and it is needed: the structured input `question e_bern f_secret`
+must be rejected, and the enumeration of the schema for free text is built from
+`party_knowledge` and gives no unknown topic. The exception is as before — a
+`mandatory` holder gives the fact regardless of whether the party knew of its
+existence.
 
-**Уходит:** у этого человека нет такого держателя. Спросить свидетеля о том,
-чего он не видел, — нормальный ход разговора, а не невозможное действие.
+**Goes:** this person has no such holder. Asking a witness about something they
+did not see — a normal conversational move, not an impossible action.
 
-**Бросок остаётся.** Отсутствие броска метило бы незнающих — та же логика, по
-которой осмотр инертной детали бросает кость наравне с настоящей целью
-(камуфляжный инвариант). Цена провала прежняя: неудачный расспрос стоит
-одинаково, знает собеседник или нет.
+**The roll stays.** The absence of a roll would brand the unknowing — the same
+logic by which examining an inert detail rolls a die on a par with a real
+target (a camouflage invariant). The price of failure is as before: an
+unsuccessful interrogation costs the same, whether the interlocutor knows or
+not.
 
-Текст под это уже написан. Общий ключ `question` в обоих делах говорит ровно
-то, что нужно: «Собеседник отвечает охотно и не по делу — так говорят, когда
-сказать нечего.» Отказ всё это время закрывал прозу, сочинённую под него.
+The text for this has already been written. The common key `question` in both
+cases says exactly what is needed: "The interlocutor answers eagerly and not
+about the case — that is how people talk when they have nothing to say." The
+refusal all this time covered the prose written for it.
 
-Чутьё от изменения выигрывает: расспрос без находки уже считается холостым
-ходом, и застрявший игрок виден честнее, чем через счётчик отказов.
-`TestRefusedProbesCountAsBeingStuck` остаётся — на другом отказе (цель не
-здесь).
+The hunch benefits from the change: an interrogation without a find is already
+counted as a wasted move, and a stuck player is seen more honestly than through
+a refusal counter. `TestRefusedProbesCountAsBeingStuck` stays — on a different
+refusal (the target is not here).
 
-## 4. Состав набора в разговоре
+## 4. The composition of the set in a conversation
 
-Разговор идёт, если `spokenTo` назван и этот человек в узле. Тогда первые три
-слота — реплики, четвёртый — выход.
+The conversation goes if `spokenTo` is named and that person is at the node.
+Then the first three slots are replies, the fourth is the exit.
 
-Кандидаты в порядке приоритета; берутся первые три подходящих:
+Candidates in order of priority; the first three suitable ones are taken:
 
-1. **Расспросить про тему.** Тема — факт с наименьшей подтверждённостью
-   (`Knowledge.Confidence`), ничьи по `FactID`. Правило не произвольное:
-   детектив, обходящий свидетелей ради второго источника шаткой улики, занят
-   ровно этим, а вычисляется всё из `party_knowledge`, без графа держателей.
-   Оно же само вращается — подтвердил, слабейшим стал другой. Тем известно
-   ноль → открытый вопрос без темы.
-2. **Предъявить.** Если парти несёт предмет и **этому человеку** его ещё не
-   показывали (`Dossiers.Presented`). Собственная память действия, не данные
-   дела.
-3. **Спросить о мире** (`ask_about`). Законен всегда, о деле не выдаёт ничего,
-   и это та реплика, которой держат разговор, когда по делу спросить нечего.
-4. **Надавить** (`threaten_verbally`), если первые три не набрали трёх.
+1. **Interrogate about a topic.** The topic is the fact with the lowest
+   corroboration (`Knowledge.Confidence`), ties broken by `FactID`. The rule
+   is not arbitrary: a detective going around witnesses in search of a second
+   source for a shaky clue is doing exactly this, and it is computed entirely
+   from `party_knowledge`, without the holders graph. It also rotates by
+   itself — you confirmed one, another became the weakest. Zero known topics →
+   an open question without a topic.
+2. **Present.** If the party carries an item and **this person** has not been
+   shown it yet (`Dossiers.Presented`). The action's own memory, not case
+   data.
+3. **Ask about the world** (`ask_about`). Always legal, reveals nothing about
+   the case, and it is that reply with which you keep a conversation going when
+   there is nothing to ask about the case.
+4. **Press** (`threaten_verbally`), if the first three did not make up three.
 
-Подходящих меньше трёх — строк меньше трёх. Добивать набор ради ровного счёта
-нечем: вариант, придуманный ради слота, врёт так же, как отклонённый ядром.
+Fewer than three suitable ones — fewer than three lines. There is nothing to
+pad the set with for the sake of a round count: an option invented to fill a
+slot lies just as much as one rejected by the core.
 
-Четвёртый слот — выход: осмотреть деталь узла, а если деталей нет — перейти в
-известное место. Осмотр вперёд перехода потому, что он оставляет игрока на
-месте: выход из разговора не обязан быть уходом из сцены. Выхода нет вовсе,
-только если нет ни деталей, ни известных мест; тогда строк три.
+The fourth slot is the exit: examine a detail of the node, and if there are no
+details — go to a known place. Examination goes before the move because it
+leaves the player in place: leaving the conversation is not obliged to be
+leaving the scene. There is no exit at all only if there are neither details
+nor known places; then there are three lines.
 
-Выход стоит последним и не вытесняется репликами: из разговора должен быть
-выход одним нажатием, а не только словами.
+The exit is last and is not displaced by replies: there must be a way out of
+the conversation with one press, not only with words.
 
-Вне разговора набор прежний (§4 предыдущей спеки).
+Outside a conversation the set is as before (§4 of the previous spec).
 
-## 5. Leak-безопасность
+## 5. Leak-safety
 
-Генератор по-прежнему не читает граф держателей. После §3 это уже не
-аккуратность, а следствие: раз спросить можно любого, присутствие варианта не
-сообщает ничего.
+The generator still does not read the holders graph. After §3 this is no longer
+tidiness but a consequence: since anyone can be asked, the presence of an
+option tells nothing.
 
-Оба других поля тем же свойством обладают конструктивно: тема берётся из
-`party_knowledge` (парти её знает), предмет — из носимого, предъявление
-фильтруется собственной памятью действия.
+The other two fields possess the same property constructively: the topic is
+taken from `party_knowledge` (the party knows it), the item — from what is
+carried, and the presentation is filtered by the action's own memory.
 
-## 6. Слова
+## 6. The words
 
-Новая роль `llm.RoleOptions`:
+A new role `llm.RoleOptions`:
 
 * `Reads: {scene_public, party_knowledge, carried_items}`;
-* `Proposes:` пусто. Из этого `RequiresStrictOutput` выводит, что строгий
-  провайдер не нужен: роль ничего не доводит до состояния, и плохой разбор
-  стоит бледной строки, а не канона;
-* дешёвый тир: формулировка четырёх строк — не та работа, за которую платят
-  основной моделью.
+* `Proposes:` empty. From this `RequiresStrictOutput` derives that a strict
+  provider is not needed: the role brings nothing to the state, and a bad parse
+  costs a pale line, not canon;
+* the cheap tier: the wording of four lines is not the kind of work you pay
+  the main model for.
 
-Вызов один на ход и **только когда набор сменился**; ключ — сами интенты. Набор
-часто повторяется от хода к ходу, и повтор платить не должен.
+One call per turn and **only when the set has changed**; the key is the intents
+themselves. The set often repeats from turn to turn, and a repeat must not be
+paid for.
 
-**Правило применения:** слова применяются, только если их ровно столько же,
-сколько вариантов. Не совпало — весь набор печатается кодовыми словами.
-Частичное применение — худший из отказов: строка съезжает на соседний интент,
-и игрок, выбравший «поблагодарить», угрожает.
+**The application rule:** the words are applied only if there are exactly as
+many of them as there are options. No match — the whole set is printed with the
+code words. Partial application is the worst of the refusals: a line slides
+onto a neighbouring intent, and the player who chose "thank" threatens.
 
-Сбой, потолок расхода, выключенные модели — то же самое: кодовые слова. Игра
-без моделей обязана работать как работала.
+A failure, the spending cap, disabled models — the same thing: the code words.
+The game without models has to work as it worked.
 
-Формулировка идёт в аудит и не идёт в журнал команд. Выбор уезжает номером
-через тот же `Feed`, поэтому правда реплея не меняется вовсе.
+The wording goes into the audit and does not go into the command log. The
+choice travels by number through the same `Feed`, so the truth of the replay
+does not change at all.
 
 ## 7. UX
 
-Реплики печатаются в кавычках, действия — нет: игрок должен видеть, где он
-говорит, а где делает.
+Replies are printed in quotation marks, actions are not: the player must see
+where he speaks and where he acts.
 
 ```
 Что можно:
@@ -147,53 +160,58 @@
   или напиши своими словами
 ```
 
-Панель и выбор стрелками не меняются: они работают с любым набором.
+The panel and the arrow-key selection do not change: they work with any set.
 
-Одно следствие названо вслух. `TestAffordanceLinesAreNotMistakenForSpeech`
-требует, чтобы ни одна строка списка не разбиралась как речь, — иначе
-перепечатанный игроком вариант уехал бы в `say`. У реплик в кавычках это
-перестаёт быть верным, и это правильно: для реплики слова **и есть** то, что
-игрок сказал бы, а фраза, ушедшая в `say`, — связный исход, а не поломка. Тест
-сужается до строк-действий, где прежнее рассуждение в силе.
+One consequence is named out loud. `TestAffordanceLinesAreNotMistakenForSpeech`
+requires that not a single line of the list be parsed as speech — otherwise an
+option retyped by the player would travel into `say`. For replies in quotation
+marks this is no longer true, and that is right: for a reply the words **are**
+what the player would have said, and a phrase that went into `say` is a
+consistent outcome, not a breakage. The test narrows to action lines, where the
+former reasoning still holds.
 
-## 8. Инварианты
+## 8. Invariants
 
-1. Набор детерминирован из состояния; `(seed, script)` не рвётся.
-2. Ни один вариант не отклоняется ядром: меню не врёт.
-3. Набор не читает граф держателей и не называет ничего вне read-scope.
-4. Слова применяются целиком либо не применяются вовсе.
-5. Формулировка — в аудит, интент — в журнал команд.
-6. Граница домена цела; `e2e/architecture_test.go` и `e2e/border_test.go`
-   зелёные.
+1. The set is deterministic from the state; `(seed, script)` does not break.
+2. Not a single option is rejected by the core: the menu does not lie.
+3. The set does not read the holders graph and names nothing outside the
+   read-scope.
+4. The words are applied wholly or not at all.
+5. The wording — into the audit, the intent — into the command log.
+6. The domain boundary is intact; `e2e/architecture_test.go` and
+   `e2e/border_test.go` are green.
 
-## 9. Чем проверяется
+## 9. What verifies it
 
-В ядре: состав набора детерминирован; вариант с темой появляется независимо от
-того, держит ли собеседник факт (leak-тест, неисполнимый до §3); выход всегда в
-наборе, когда есть куда выходить; вопрос без держателя не отказ, но бросок
-делает и цену провала берёт.
+In the core: the composition of the set is deterministic; an option with a
+topic appears regardless of whether the interlocutor holds the fact (leak test,
+unexecutable until §3); the exit is always in the set when there is somewhere
+to go out to; a question without a holder is not a refusal, but the roll
+happens and takes the price of failure.
 
-В e2e: за двести случайных ходов на обоих делах ни один вариант не отклонён и
-ни один не назвал того, чего игрок не видит.
+In e2e: over two hundred random turns on both cases not a single option is
+rejected and not a single one named what the player does not see.
 
-Оговорка, без которой тест будет ложно-зелёным: `Check` покрывает не все
-отказы. Отказы предъявления живут в `Apply` (`present` проверяет предмет и
-адресата уже внутри хода), поэтому инвариант «меню не врёт» проверяется
-исполнением хода, а не одним `Check`.
+A caveat without which the test would be falsely green: `Check` does not cover
+all refusals. Presentation refusals live in `Apply` (`present` checks the item
+and the addressee already inside the turn), so the invariant "the menu does not
+lie" is verified by executing the turn, not by a single `Check`.
 
-В `llm`: у новой роли есть капабилити, она зароучена и попадает в отчёт —
-последнее уже сторожит `TestReportCoversEveryRoutedRole`.
+In `llm`: the new role has a capability, it is routed and it lands in the
+report — the last is already guarded by `TestReportCoversEveryRoutedRole`.
 
-В `cli`/`master`: слова применяются только при точном совпадении числа; при
-сбое печатаются кодовые; формулировка ложится в аудит и не ложится в журнал
-команд.
+In `cli`/`master`: the words are applied only on an exact match of the count;
+on a failure the code words are printed; the wording lands in the audit and
+does not land in the command log.
 
-## 10. Границы
+## 10. Boundaries
 
-**Есть:** снятие отказа в вопросе, набор реплик в разговоре, роль озвучки с
-дешёвым тиром и правилом «всё или ничего», кавычки у реплик.
+**Present:** the removal of the refusal on a question, the set of replies in a
+conversation, the voicing role with the cheap tier and the "all or nothing"
+rule, quotation marks on replies.
 
-**Нет намеренно:** остальные социальные глаголы в наборе (`persuade`,
-`intimidate`, `command`, `thank`) — доступны свободным текстом; выбор темы по
-свежести (времени узнавания `party_knowledge` не хранит); ротация набора вне
-разговора; consistency-guard и классификатор инъекций (свои пункты ADR-0003).
+**Intentionally absent:** the other social verbs in the set (`persuade`,
+`intimidate`, `command`, `thank`) — available as free text; choosing a topic by
+freshness (`party_knowledge` does not store the time it was learned); rotation
+of the set outside a conversation; the consistency guard and the injection
+classifier (their own items in ADR-0003).
