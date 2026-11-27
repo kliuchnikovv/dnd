@@ -41,6 +41,9 @@ import (
 // produced it, which is not the turn of the world: the world moves between
 // turns, not during them.
 func (g *Game) proposeWorldEvent(m Mutation) (Applied, Refusal) {
+	if g.World == nil {
+		return refuseMutation(m, "there is no world to record the event in")
+	}
 	world := store.WorldID(strings.TrimSpace(m.Target))
 	topic := canonTopic(m.Text)
 	body := strings.TrimSpace(m.Payload)
@@ -60,8 +63,8 @@ func (g *Game) proposeWorldEvent(m Mutation) (Applied, Refusal) {
 		Text:    body,
 		At:      m.Delta,
 	}
-	g.DB.AppendWorldEvent(ev)
-	g.DB.AppendOutbox(store.OutboxMessage{
+	g.World.AppendWorldEvent(ev)
+	g.World.AppendOutbox(store.OutboxMessage{
 		Topic:   topic,
 		WorldID: world,
 		Payload: worldEventPayload(ev),

@@ -243,8 +243,8 @@ func TestTheWorkerNeedsNoGame(t *testing.T) {
 func TestTheCoreRecordsButDoesNotApply(t *testing.T) {
 	db := store.NewDB()
 	db.Locations["n_quay"] = store.Location{ID: "n_quay"}
-	g := core.NewGame(core.Config{DB: db, Start: "n_quay"})
-	before := len(g.DB.WorldEvents)
+	g := core.NewGame(core.Config{DB: db, World: store.NewDB(), Start: "n_quay"})
+	before := len(g.World.WorldEvents)
 
 	app, ref := g.ProposeMutation(core.Mutation{
 		Kind: core.MutWorldEvent, Target: "w", Text: "weather", Payload: "rain",
@@ -252,10 +252,10 @@ func TestTheCoreRecordsButDoesNotApply(t *testing.T) {
 	if ref.Refused() {
 		t.Fatalf("the event was refused: %s", ref.Reason)
 	}
-	if len(g.DB.WorldEvents) != before+1 {
-		t.Fatalf("the event was not recorded: %d", len(g.DB.WorldEvents))
+	if len(g.World.WorldEvents) != before+1 {
+		t.Fatalf("the event was not recorded: %d", len(g.World.WorldEvents))
 	}
-	if _, ok := g.DB.WorldFact(store.WorldKey{WorldID: "w", Topic: "weather"}); ok {
+	if _, ok := g.World.WorldFact(store.WorldKey{WorldID: "w", Topic: "weather"}); ok {
 		t.Error("the core applied the event — that is the worker's job")
 	}
 	if app.Kind != core.MutWorldEvent {

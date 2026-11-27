@@ -24,6 +24,12 @@ func party(id string) string {
 
 type Config struct {
 	DB *store.DB
+	// World — доменный слой ОБЩЕГО мира (ADR-0001). Отдельно от DB: DB — это
+	// состояние этой сессии, а мир переживает сессию и виден другим партиям.
+	//
+	// nil означает, что мира нет: игра идёт как всегда, а предложения события
+	// мира отвергаются ядром — нет мира, нет и события.
+	World *store.DB
 	// CaseID — какое это дело. Ключует канон мира: деталь, решённую в одном
 	// деле, нельзя молча применять к другому.
 	CaseID store.CaseID
@@ -59,7 +65,10 @@ type Config struct {
 // Game — всё изменяемое состояние прогона. Ядро; системы правил здесь нет
 // нигде, кроме поля Rules за интерфейсом.
 type Game struct {
-	DB    *store.DB
+	DB *store.DB
+	// World — общий слой мира. Отдельное хранилище: DB — состояние этой
+	// сессии, мир — общий и переживает её. nil — мира нет.
+	World *store.DB
 	Rules RuleSystem
 	Dice  Dice
 	K     *Knowledge
@@ -129,7 +138,7 @@ type Game struct {
 
 func NewGame(cfg Config) *Game {
 	g := &Game{
-		DB: cfg.DB, Rules: cfg.Rules, Dice: cfg.Dice,
+		DB: cfg.DB, World: cfg.World, Rules: cfg.Rules, Dice: cfg.Dice,
 		K: NewKnowledge(cfg.DB), C: NewClocks(cfg.DB),
 		Scenario: cfg.Scenario,
 		Node:     cfg.Start, Actor: cfg.Actor,

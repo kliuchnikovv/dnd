@@ -13,7 +13,7 @@ import (
 func newGame() *core.Game {
 	db := store.NewDB()
 	db.Locations["n_quay"] = store.Location{ID: "n_quay"}
-	return core.NewGame(core.Config{DB: db, Start: "n_quay"})
+	return core.NewGame(core.Config{DB: db, World: store.NewDB(), Start: "n_quay"})
 }
 
 // proposeAs — a proposal through the capability gate, as a named role.
@@ -33,10 +33,10 @@ func TestTheCuratorMayProposeAWorldEvent(t *testing.T) {
 	if app.Kind != core.MutWorldEvent {
 		t.Errorf("the verdict carries %q", app.Kind)
 	}
-	if len(g.DB.WorldEvents) != 1 {
-		t.Fatalf("the event was not recorded: %d", len(g.DB.WorldEvents))
+	if len(g.World.WorldEvents) != 1 {
+		t.Fatalf("the event was not recorded: %d", len(g.World.WorldEvents))
 	}
-	ev := g.DB.WorldEvents[0]
+	ev := g.World.WorldEvents[0]
 	if ev.Topic != "weather" || ev.Text != "rain" {
 		t.Errorf("the event carries %+v", ev)
 	}
@@ -57,8 +57,8 @@ func TestAnotherRoleMayNotProposeAWorldEvent(t *testing.T) {
 	if !ref.Refused() {
 		t.Fatal("the narrator proposed a world mutation")
 	}
-	if len(g.DB.WorldEvents) != 0 {
-		t.Errorf("the event was recorded anyway: %d", len(g.DB.WorldEvents))
+	if len(g.World.WorldEvents) != 0 {
+		t.Errorf("the event was recorded anyway: %d", len(g.World.WorldEvents))
 	}
 }
 
@@ -73,8 +73,8 @@ func TestAnEventAboutACaseFactIsRefused(t *testing.T) {
 	if !ref.Refused() {
 		t.Fatal("a world event about a case fact was accepted")
 	}
-	if len(g.DB.WorldEvents) != 0 {
-		t.Errorf("the event was recorded anyway: %d", len(g.DB.WorldEvents))
+	if len(g.World.WorldEvents) != 0 {
+		t.Errorf("the event was recorded anyway: %d", len(g.World.WorldEvents))
 	}
 }
 
@@ -106,7 +106,7 @@ func TestTheEventGoesToTheOutbox(t *testing.T) {
 	c := &Curator{Game: g, World: "w"}
 	c.Propose("weather", "rain", 3)
 
-	pending := g.DB.PendingOutbox()
+	pending := g.World.PendingOutbox()
 	if len(pending) != 1 {
 		t.Fatalf("the outbox holds %d messages, expected one", len(pending))
 	}
@@ -139,11 +139,11 @@ func TestTheWholePathFromProposalToTheNextScene(t *testing.T) {
 		t.Fatalf("the proposal was refused: %s", ref.Reason)
 	}
 	// Recorded, but not applied: the world has not moved yet.
-	if _, ok := g.DB.WorldFact(store.WorldKey{WorldID: "w", Topic: "tide"}); ok {
+	if _, ok := g.World.WorldFact(store.WorldKey{WorldID: "w", Topic: "tide"}); ok {
 		t.Fatal("the world moved at the proposal")
 	}
 
-	w := New(g.DB, Policy{})
+	w := New(g.World, Policy{})
 	out := w.Run()
 	if out.Admitted != 1 {
 		t.Fatalf("the worker admitted %d events, expected one", out.Admitted)
