@@ -50,7 +50,7 @@ func TestEmptySlotEndsAccusation(t *testing.T) {
 	for _, e := range rec.events {
 		said += e.Text
 	}
-	if !strings.Contains(said, "пуст") {
+	if !strings.Contains(said, "empty") {
 		t.Errorf("player not told the slot is empty: %q", said)
 	}
 }

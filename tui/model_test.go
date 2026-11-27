@@ -331,7 +331,7 @@ func TestNoDebugReasonHiddenWhenRingHasContent(t *testing.T) {
 // снова и отвечает второй раз.
 func TestAnsweredPromptDisappears(t *testing.T) {
 	m := newModel(nil, Options{})
-	next, _ := m.Update(eventMsg{cli.Event{Kind: cli.EventPrompt, Text: "чем именно?\n"}})
+	next, _ := m.Update(eventMsg{cli.Event{Kind: cli.EventPrompt, Text: "with what exactly?\n"}})
 	m = next.(model)
 	if m.prompt == "" {
 		t.Fatal("приглашение не показано")

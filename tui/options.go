@@ -9,23 +9,24 @@ import (
 	"github.com/kliuchnikovv/dnd/core"
 )
 
-// Панель вариантов: список у самой строки ввода, выбор стрелками.
+// The options panel: a list next to the input line, selected with the arrows.
 //
-// Панель, а не строки транскрипта, по той же причине, что и приглашение
-// (EventPrompt): набор себя ЗАМЕНЯЕТ каждый ход. В общем потоке он копился бы
-// дюжинами устаревших копий, и прокрутка к прошлой реплике проходила бы сквозь
-// четыре списка, три из которых уже неверны.
+// A panel, not transcript lines, for the same reason as the prompt
+// (EventPrompt): the set REPLACES itself every turn. In a shared stream it
+// would pile up dozens of stale copies, and scrolling back to an earlier line
+// would pass through four lists, three of them already wrong.
 //
-// Внизу, а не наверху: выбирают его тем же движением, каким печатают, и глазу
-// нужно то, что рядом с курсором.
+// At the bottom, not the top: it is picked with the same gesture it is typed
+// with, and the eye needs what is next to the cursor.
 
-// noSelection — курсор ни на чём. Стартовое состояние каждого хода: выбор
-// делается осознанно, а подсвеченная сама собой первая строка означала бы, что
-// Enter на пустой строке исполняет ход, которого игрок не выбирал.
+// noSelection — the cursor is on nothing. The starting state of every turn:
+// the choice is deliberate, and a self-highlighted first line would mean that
+// Enter on an empty line runs a turn the player never picked.
 const noSelection = -1
 
-// selectionUp двигает курсор к началу списка. С «ничего не выбрано» шаг вверх
-// ведёт в конец: у списка из четырёх строк кольцо короче любого объяснения.
+// selectionUp moves the cursor to the start of the list. From "nothing
+// selected" a step up lands on the last: with four rows the ring is shorter
+// than any explanation.
 func (m *model) selectionUp() {
 	if len(m.offered) == 0 {
 		return
@@ -54,12 +55,12 @@ func (m *model) selectionDown() {
 	}
 }
 
-// optionsView — панель вариантов под транскриптом. Пустая строка означает, что
-// вариантов нет: заголовок без списка читался бы как поломка.
+// optionsView — the options panel under the transcript. An empty line means
+// there are no options: a heading without a list would read as a failure.
 //
-// Нумерация остаётся видимой, хотя выбор идёт стрелками: номер работает и
-// набранный руками, а построчный режим кроме него ничего и не знает. Показать
-// стрелками одно, а цифрой другое — это два разных списка.
+// Numbering stays visible even though the selection is by arrow: a number works
+// when typed by hand too, and the line-by-line mode knows nothing else.
+// Showing one thing by arrow and another by digit would be two different lists.
 func (m model) optionsView() string {
 	if len(m.offered) == 0 || m.session == nil {
 		return ""
@@ -69,7 +70,7 @@ func (m model) optionsView() string {
 
 	words := m.session.OfferedWords()
 	var b strings.Builder
-	b.WriteString(faint.Render("Что можно:") + "\n")
+	b.WriteString(faint.Render("What you can do:") + "\n")
 	for i, a := range m.offered {
 		label := cli.AffordanceLabel(m.session.Game, a)
 		if len(words) == len(m.offered) {
@@ -85,14 +86,14 @@ func (m model) optionsView() string {
 		}
 		b.WriteString(line + "\n")
 	}
-	b.WriteString(faint.Render("  ↑↓ выбрать · Enter исполнить · или напиши своими словами"))
+	b.WriteString(faint.Render("  ↑↓ select · Enter run · or write in your own words"))
 	return b.String()
 }
 
-// chosenLine — ввод, который отправляет выбранный вариант. Номер, а не своя
-// команда: и стрелки, и набранная цифра обязаны идти ОДНИМ путём применения
-// через Feed, иначе полноэкранный режим стал бы вторым входом со своей правдой
-// о том, что игрок сделал.
+// chosenLine — the input that sends the selected option. A number, not a
+// command of its own: both the arrows and a typed digit must go through ONE
+// application path via Feed, otherwise full-screen mode would become a second
+// input with its own truth about what the player did.
 func (m model) chosenLine() (string, bool) {
 	if m.selected < 0 || m.selected >= len(m.offered) {
 		return "", false

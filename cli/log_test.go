@@ -33,7 +33,7 @@ func TestLogHoldsBothInputAndAnswers(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := file.String()
-	if !strings.Contains(got, "Вы: survey") {
+	if !strings.Contains(got, "You: survey") {
 		t.Errorf("player input not in recording:\n%s", got)
 	}
 	if !strings.Contains(got, "Пристань") {
@@ -78,7 +78,7 @@ func TestLogNumbersTurns(t *testing.T) {
 	if err := s.Run(); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"[ход 1]", "[ход 2]"} {
+	for _, want := range []string{"[turn 1]", "[turn 2]"} {
 		if !strings.Contains(file.String(), want) {
 			t.Errorf("recording missing %q:\n%s", want, file.String())
 		}
@@ -112,13 +112,13 @@ func TestLogResetsAttributionAfterSystemOutput(t *testing.T) {
 	var file strings.Builder
 	l := NewGameLog(&file, "")
 	l.event(Event{Kind: EventProse, Text: "первая\n"})
-	l.event(Event{Kind: EventSystem, Text: "Что известно:\n  · факт\n"})
+	l.event(Event{Kind: EventSystem, Text: "What is known:\n  · факт\n"})
 	l.event(Event{Kind: EventProse, Text: "вторая\n"})
 
 	want := MasterName + ":\n" +
 		"  первая\n" +
 		"\n" +
-		"Что известно:\n" +
+		"What is known:\n" +
 		"  · факт\n" +
 		"\n" +
 		MasterName + ":\n" +
@@ -134,12 +134,12 @@ func TestLogResetsAttributionAfterSystemOutput(t *testing.T) {
 func TestLogDoesNotSplitConsecutiveSystemBlocks(t *testing.T) {
 	var file strings.Builder
 	l := NewGameLog(&file, "")
-	l.event(Event{Kind: EventSystem, Text: "Что известно:\n  · факт\n"})
-	l.event(Event{Kind: EventSystem, Text: "При себе:\n  · вещь\n"})
+	l.event(Event{Kind: EventSystem, Text: "What is known:\n  · факт\n"})
+	l.event(Event{Kind: EventSystem, Text: "Carried:\n  · вещь\n"})
 
-	want := "Что известно:\n" +
+	want := "What is known:\n" +
 		"  · факт\n" +
-		"При себе:\n" +
+		"Carried:\n" +
 		"  · вещь\n"
 	if got := file.String(); got != want {
 		t.Errorf("two consecutive system blocks split with extra blank line:\nwant:\n%s\ngot:\n%s", want, got)
@@ -171,7 +171,7 @@ func TestBrokenLogDoesNotKillTheRun(t *testing.T) {
 	if !strings.Contains(screen.String(), "Пристань") {
 		t.Errorf("broken recording ate the game output:\n%s", screen.String())
 	}
-	if !strings.Contains(screen.String(), "запись игры") {
+	if !strings.Contains(screen.String(), "game log") {
 		t.Errorf("recording failure not reported:\n%s", screen.String())
 	}
 }

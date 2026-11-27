@@ -46,10 +46,10 @@ func TestRefusalReadsDifferentlyFromFailure(t *testing.T) {
 	g := renderGame(t)
 	r := Render{}
 	refusal := r.Turn(g, core.Intent{}, refusedResult("парти об этом ничего не знает"))
-	if !strings.Contains(refusal, "нельзя") {
+	if !strings.Contains(refusal, "cannot") {
 		t.Errorf("refusal not marked as refusal: %q", refusal)
 	}
-	if strings.Contains(refusal, "ПРОВАЛ") {
+	if strings.Contains(refusal, "FAIL") {
 		t.Errorf("refusal presented as failure: %q", refusal)
 	}
 }
@@ -70,7 +70,7 @@ func TestFactsShowSourcesAndConfidence(t *testing.T) {
 func TestStateShowsAttemptsAndGrit(t *testing.T) {
 	g := renderGame(t)
 	out := Render{}.State(g)
-	for _, want := range []string{"узел", "grit", "попыт"} {
+	for _, want := range []string{"node", "grit", "attempt"} {
 		if !strings.Contains(strings.ToLower(out), want) {
 			t.Errorf("state missing %q: %q", want, out)
 		}
@@ -83,11 +83,11 @@ func TestStateShowsAttemptsAndGrit(t *testing.T) {
 // verified here in the console output.
 func TestStateSurfacesHarmOnlyWhenWounded(t *testing.T) {
 	g := renderGame(t)
-	if strings.Contains(Render{}.State(g), "ранения") {
+	if strings.Contains(Render{}.State(g), "wounds") {
 		t.Errorf("state showed wounds at full health: %q", Render{}.State(g))
 	}
 	g.DB.Characters[g.Actor].Harm = 1
-	if !strings.Contains(Render{}.State(g), "ранения: 1/3") {
+	if !strings.Contains(Render{}.State(g), "wounds: 1/3") {
 		t.Errorf("wound did not surface in state: %q", Render{}.State(g))
 	}
 }
@@ -168,7 +168,7 @@ func TestCostIsShownTheSameTurn(t *testing.T) {
 		Res:   &core.Resolution{Class: core.OutcomeFail, Log: core.RollLog{Die: 4}},
 		Costs: []core.CostKind{core.CostTickClock, core.CostDispositionDown},
 	})
-	for _, want := range []string{"часы", "расположение"} {
+	for _, want := range []string{"clocks", "disposition"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("cost %q not shown: %q", want, out)
 		}
@@ -407,7 +407,7 @@ func TestSpeakerFollowsTheCoreDecision(t *testing.T) {
 func TestFactsLegendDoesNotImplyAGate(t *testing.T) {
 	g := renderGame(t)
 	got := Render{}.Facts(g)
-	if !strings.Contains(got, "обвинять") {
+	if !strings.Contains(got, "accuse") {
 		t.Errorf("legend does not say that confirmation is not a condition for accusing:\n%s", got)
 	}
 }
@@ -428,12 +428,12 @@ func TestNarratorIsNotGivenAFactSomebodyElseWillSpeak(t *testing.T) {
 		Learned:  []core.Learned{{Fact: "f_ligature", From: "e_toke"}},
 		SpokenBy: "e_toke"})
 	for _, o := range n.outcome {
-		if strings.HasPrefix(o, "узнали:") {
+		if strings.HasPrefix(o, "learned:") {
 			t.Errorf("Master given what the character will say: %q", o)
 		}
 	}
 	// The receipt is still there: a voice failure must not cost the knowledge.
-	if !strings.Contains(out, "+ узнали:") {
+	if !strings.Contains(out, "+ learned:") {
 		t.Errorf("receipt disappeared:\n%s", out)
 	}
 
@@ -445,7 +445,7 @@ func TestNarratorIsNotGivenAFactSomebodyElseWillSpeak(t *testing.T) {
 			Learned: []core.Learned{{Fact: "f_ligature", From: "e_body"}}})
 	var told bool
 	for _, o := range n.outcome {
-		if strings.HasPrefix(o, "узнали:") {
+		if strings.HasPrefix(o, "learned:") {
 			told = true
 		}
 	}

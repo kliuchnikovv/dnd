@@ -52,7 +52,7 @@ func TestUnknownCommandDoesNotStopTheRun(t *testing.T) {
 	if err := NewSession(g, in, &out).Run(); err != nil {
 		t.Fatalf("unknown command crashed the run: %v", err)
 	}
-	if !strings.Contains(out.String(), "нельзя") {
+	if !strings.Contains(out.String(), "cannot") {
 		t.Errorf("no refusal message: %q", out.String())
 	}
 }
@@ -72,7 +72,7 @@ func TestScriptedAccuseConsumesItsSlotLines(t *testing.T) {
 		t.Fatalf("run: %v", err)
 	}
 	got := out.String()
-	if !strings.Contains(got, "Обвинение верно.") {
+	if !strings.Contains(got, "Accusation correct.") {
 		t.Errorf("correct accusation not recognised: %q", got)
 	}
 	for _, slot := range []string{"who:", "how:", "when:", "why:"} {
@@ -168,7 +168,7 @@ func runWith(t *testing.T, interp Interpreter, script string) (string, *core.Gam
 // Without an interpreter the behaviour is unchanged: structured input and refusal.
 func TestUnparsedInputStillRefusedWithoutInterpreter(t *testing.T) {
 	out, _ := runWith(t, nil, "поболтать с кузнецом о погоде\nquit\n")
-	if !strings.Contains(out, "нельзя") {
+	if !strings.Contains(out, "cannot") {
 		t.Errorf("no refusal: %q", out)
 	}
 }
@@ -176,7 +176,7 @@ func TestUnparsedInputStillRefusedWithoutInterpreter(t *testing.T) {
 func TestInterpreterTurnsFreeTextIntoAction(t *testing.T) {
 	fi := &fakeInterp{intent: &core.Intent{Verb: "look"}}
 	out, _ := runWith(t, fi, "оглядываюсь по сторонам\nquit\n")
-	if strings.Contains(out, "нельзя") {
+	if strings.Contains(out, "cannot") {
 		t.Errorf("interpreter did not pick up the input: %q", out)
 	}
 	if len(fi.seen) != 1 || fi.seen[0] != "оглядываюсь по сторонам" {
@@ -206,7 +206,7 @@ func TestInterpreterClarificationIsShown(t *testing.T) {
 func TestInterpreterFailureIsDistinguishedFromRefusal(t *testing.T) {
 	fi := &fakeInterp{err: errors.New("spend limit")}
 	out, _ := runWith(t, fi, "что-нибудь непонятное\nquit\n")
-	if !strings.Contains(out, "переводчик недоступен") {
+	if !strings.Contains(out, "translator unavailable") {
 		t.Errorf("channel failure presented as world refusal: %q", out)
 	}
 	if !strings.Contains(out, "spend limit") {
@@ -280,7 +280,7 @@ func TestVoicerFailureDoesNotBreakTurn(t *testing.T) {
 	if err := s.Run(); err != nil {
 		t.Fatalf("voice failure crashed the run: %v", err)
 	}
-	if !strings.Contains(out.String(), "персонаж промолчал") {
+	if !strings.Contains(out.String(), "the character stayed silent") {
 		t.Errorf("failure not shown: %q", out.String())
 	}
 	if !strings.Contains(out.String(), "0.500") {
@@ -378,7 +378,7 @@ func TestSpeechAsksWhenAddresseeAmbiguous(t *testing.T) {
 	var out bytes.Buffer
 	fv := &intentRecordingVoicer{}
 	NewSession(g, strings.NewReader("«Что за труп?»\nquit\n"), &out).WithVoicer(fv).Run()
-	if !strings.Contains(out.String(), "к кому ты обращаешься") {
+	if !strings.Contains(out.String(), "whom are you addressing") {
 		t.Errorf("silence instead of question: %q", out.String())
 	}
 	if fv.last.Verb != "" {
@@ -394,7 +394,7 @@ func TestConversationRemembersAddressee(t *testing.T) {
 	fv := &intentRecordingVoicer{}
 	NewSession(g, strings.NewReader("«Берн, что слышно?»\n«А труп?»\nquit\n"), &out).
 		WithVoicer(fv).Run()
-	if strings.Contains(out.String(), "к кому ты обращаешься") {
+	if strings.Contains(out.String(), "whom are you addressing") {
 		t.Errorf("second line lost the addressee: %q", out.String())
 	}
 	if fv.last.Args.Target != "e_bern" {
@@ -411,7 +411,7 @@ func TestMeaninglessInputCostsNoModelCall(t *testing.T) {
 	if len(fi.seen) != 0 {
 		t.Errorf("model called on meaningless input: %v", fi.seen)
 	}
-	if !strings.Contains(out.String(), "не понял") {
+	if !strings.Contains(out.String(), "not understood") {
 		t.Errorf("player not told that input was not understood: %q", out.String())
 	}
 }
@@ -529,7 +529,7 @@ func TestRunEndsOnCorrectAccusation(t *testing.T) {
 // must know the question. A live run got stuck exactly here: "how exactly?" →
 // "with my hand" → "clarify what exactly you are doing" again.
 func TestPendingQuestionReachesTheNextParse(t *testing.T) {
-	fi := &fakeInterp{clarify: "чем именно?"}
+	fi := &fakeInterp{clarify: "with what exactly?"}
 	out, _ := runWith(t, fi, "достаю предписание\nрукой\nquit\n")
 
 	if len(fi.pending) < 2 {
@@ -538,10 +538,10 @@ func TestPendingQuestionReachesTheNextParse(t *testing.T) {
 	if fi.pending[0] != "" {
 		t.Errorf("first input arrived with a question from nowhere: %q", fi.pending[0])
 	}
-	if fi.pending[1] != "чем именно?" {
+	if fi.pending[1] != "with what exactly?" {
 		t.Errorf("pending question did not reach the next parse: %q", fi.pending[1])
 	}
-	if !strings.Contains(out, "чем именно?") {
+	if !strings.Contains(out, "with what exactly?") {
 		t.Errorf("question not shown to player:\n%s", out)
 	}
 }
@@ -614,7 +614,7 @@ func TestReachingIntoAPocketIsNotAnInventoryQuery(t *testing.T) {
 }
 
 // An open question to someone who has nothing to say does not end in refusal:
-// the turn executes, the player sees prose, not "нельзя". A flat refusal on an
+// the turn executes, the player sees prose, not "cannot". A flat refusal on an
 // attempt to speak is exactly the "witnesses are silent" problem that caused
 // playtesters to decide the mechanic was unavailable to them.
 func TestUnanswerableOpenQuestionDoesNotRefuse(t *testing.T) {
@@ -625,7 +625,7 @@ func TestUnanswerableOpenQuestionDoesNotRefuse(t *testing.T) {
 	if err := s.Run(); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(out.String(), "нельзя") {
+	if strings.Contains(out.String(), "cannot") {
 		t.Errorf("open question ended in refusal:\n%s", out.String())
 	}
 }
@@ -693,7 +693,7 @@ func TestChatRefusalEatsTheReply(t *testing.T) {
 	if strings.Contains(out, "наклоняетесь") {
 		t.Errorf("reply shown for a turn the core rejected:\n%s", out)
 	}
-	if !strings.Contains(out, "нельзя") {
+	if !strings.Contains(out, "cannot") {
 		t.Errorf("refusal not printed:\n%s", out)
 	}
 }
@@ -853,7 +853,7 @@ func TestLookIsNotAnAddress(t *testing.T) {
 	g := addressGame(t)
 	fc := &fakeChat{intent: &core.Intent{Verb: "look", Args: core.Args{Text: "Осмотреться"}}}
 	out, _ := runChatOn(t, g, fc, "Осмотреться\nquit\n")
-	if strings.Contains(out, "к кому ты обращаешься") {
+	if strings.Contains(out, "whom are you addressing") {
 		t.Errorf("look asked for an addressee:\n%s", out)
 	}
 	if !strings.Contains(out, "Пристань") {
@@ -884,7 +884,7 @@ func TestSpeechStillAsksWhom(t *testing.T) {
 	g := addressGame(t)
 	fc := &fakeChat{intent: &core.Intent{Verb: "say", Args: core.Args{Text: "добрый день"}}}
 	out, _ := runChatOn(t, g, fc, "«добрый день»\nquit\n")
-	if !strings.Contains(out, "к кому ты обращаешься") {
+	if !strings.Contains(out, "whom are you addressing") {
 		t.Errorf("speech without an addressee went into the void:\n%s", out)
 	}
 }

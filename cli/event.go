@@ -15,7 +15,7 @@ const (
 	EventProse   EventKind = "prose"   // Master's prose about the turn outcome
 	EventSpeech  EventKind = "speech"  // direct speech: NPC or player
 	EventSystem  EventKind = "system"  // help, facts, clocks, state
-	EventRefusal EventKind = "refusal" // "нельзя: …"
+	EventRefusal EventKind = "refusal" // "cannot: …"
 	EventPrompt  EventKind = "prompt"  // game asked: accusation slot, clarification
 	// EventOptions — a set of move options. A separate kind for the same reason
 	// as EventPrompt: it is not a transcript line but a panel that replaces
@@ -33,7 +33,7 @@ const (
 // byte-identical.
 type Event struct {
 	Kind    EventKind
-	Speaker string // "Берн, стражник" or "Вы"; only on EventSpeech
+	Speaker string // "Берн, стражник" or "You"; only on EventSpeech
 	Text    string
 }
 

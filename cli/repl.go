@@ -33,7 +33,7 @@ type Session struct {
 	voicer   Voicer
 	narrator Narrator
 	// refuse — the Master's voice for world refusals. Empty means the old
-	// byte-identical "нельзя: …" output: a game without models must work as
+	// byte-identical "cannot: …" output: a game without models must work as
 	// it did before.
 	refuse func(string) string
 	// noted — which superstructure failures have already been reported.
@@ -149,7 +149,7 @@ func (s *Session) journalBeginForm(in core.Intent, form *accusation.Form) store.
 	}
 	e, err := s.journal.begin(in, form, s.turn)
 	if err != nil {
-		s.noteOnce("журнал: " + err.Error())
+		s.noteOnce("journal: " + err.Error())
 	}
 	return e
 }
@@ -157,7 +157,7 @@ func (s *Session) journalBeginForm(in core.Intent, form *accusation.Form) store.
 // journalApplied marks the command applied after returning from the core.
 func (s *Session) journalApplied(e store.CommandLogEntry) {
 	if err := s.journal.commit(e); err != nil {
-		s.noteOnce("журнал: " + err.Error())
+		s.noteOnce("journal: " + err.Error())
 	}
 }
 
@@ -227,7 +227,7 @@ func (s *Session) WithRefusalVoice(v func(string) string) *Session {
 // voice: "turn not spent" is an engine fact, and giving it to prose means
 // letting prose lie about it. Without it a live formulation swallows the only
 // signal by which the player distinguishes a refusal from a failure.
-const turnNotSpent = "  (ход не потрачен)\n"
+const turnNotSpent = "  (turn not spent)\n"
 
 // emitTurn prints the turn outcome. A refusal takes its own path: it has an
 // author, and it is the only thing the game hands to the Master to rephrase.
@@ -250,7 +250,7 @@ func (s *Session) emitRefusal(refusal string) {
 			return
 		}
 	}
-	s.emit(EventRefusal, "нельзя: %s\n", refusal)
+	s.emit(EventRefusal, "cannot: %s\n", refusal)
 }
 
 // WithHunch enables hunch hints. Off by default — see the hunch field.
@@ -330,7 +330,7 @@ func (s *Session) voiceOptions(list []core.Affordance) []string {
 	}
 	words, err := s.optionVoicer.VoiceOptions(s.turnContext(), optionsFor(s.Game, list))
 	if err != nil {
-		s.noteOnce("Мастер не назвал варианты: " + err.Error())
+		s.noteOnce("The Master named no options: " + err.Error())
 		return nil
 	}
 	if len(words) != len(list) {
@@ -372,7 +372,7 @@ func (s *Session) chosen(line string) (core.Intent, bool) {
 		return core.Intent{}, false
 	}
 	if n < 1 || n > len(s.offered) {
-		s.emit(EventRefusal, "такого варианта нет — их %d\n", len(s.offered))
+		s.emit(EventRefusal, "there is no such option — there are %d\n", len(s.offered))
 		return core.Intent{}, false
 	}
 	return s.offered[n-1].Intent, true
@@ -677,7 +677,7 @@ func (s *Session) applyRest(text string) {
 		kind = core.RestLong
 	}
 	if clocks := s.Game.RestPreview(kind); len(clocks) > 0 {
-		s.emit(EventSystem, "длинный отдых продвинет часы: %v\n", clocks)
+		s.emit(EventSystem, "a long rest will move the clocks: %v\n", clocks)
 	}
 	entry := s.journalBegin(core.Intent{Verb: "rest", Args: core.Args{Text: text}})
 	s.auditSeq = entry.Seq
@@ -719,7 +719,7 @@ func (s *Session) prepare(in core.Intent, hint string) (core.Intent, bool) {
 		for _, c := range s.npcsHere() {
 			names = append(names, c.Name)
 		}
-		s.emit(EventPrompt, "к кому ты обращаешься? здесь %s\n", strings.Join(names, ", "))
+		s.emit(EventPrompt, "whom are you addressing? here: %s\n", strings.Join(names, ", "))
 		// The turn is deferred: the answer to the question will complete it.
 		// Otherwise the said line disappears, and the player answers the game's
 		// question into the void.

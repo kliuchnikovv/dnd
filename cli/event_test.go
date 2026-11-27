@@ -124,7 +124,7 @@ func TestRefusalCarriesMasterAsSpeaker(t *testing.T) {
 		}
 		// Mechanics are printed by code, not by the model: "turn not spent" is an
 		// engine fact, and delegating it to prose means letting prose lie about it.
-		if !strings.Contains(e.Text, "ход не потрачен") {
+		if !strings.Contains(e.Text, "turn not spent") {
 			t.Errorf("turn-not-spent marker lost: %q", e.Text)
 		}
 		return
@@ -146,7 +146,7 @@ func TestRefusalWithoutVoiceIsUnchanged(t *testing.T) {
 		WithRefusalVoice(func(string) string { return "" }).Run(); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(plain.String(), "нельзя:") {
+	if !strings.Contains(plain.String(), "cannot:") {
 		t.Fatalf("refusal not printed: %q", plain.String())
 	}
 	if plain.String() != voiced.String() {

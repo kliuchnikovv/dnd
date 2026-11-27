@@ -107,14 +107,14 @@ func (s *Session) interpret(text string, parseErr error) bool {
 		return true
 	}
 	if meaningless(text) {
-		s.emit(EventRefusal, "не понял — напиши, что ты делаешь, или скажи что-нибудь в кавычках\n")
+		s.emit(EventRefusal, "not understood — write what you are doing, or say something in quotes\n")
 		return true
 	}
 	if s.chat != nil {
 		return s.interpretChat(text, parseErr)
 	}
 	if s.interp == nil {
-		s.emit(EventRefusal, "нельзя: %v\n", parseErr)
+		s.emit(EventRefusal, "cannot: %v\n", parseErr)
 		return false
 	}
 	in, probe, clarify, err := s.interp.Interpret(s.turnContext(), text, s.spokenTo, s.pending)
@@ -125,7 +125,7 @@ func (s *Session) interpret(text string, parseErr error) bool {
 	case err != nil:
 		// A channel failure must not look like a world refusal: the player
 		// must understand it is the tool, not their intent.
-		s.emit(EventRefusal, "переводчик недоступен: %v\nнельзя: %v\n", err, parseErr)
+		s.emit(EventRefusal, "translator unavailable: %v\ncannot: %v\n", err, parseErr)
 		return false
 	case in != nil:
 		s.noteProposal(llm.RoleIntentParser, llmProposal{Intent: in})
@@ -162,7 +162,7 @@ func (s *Session) interpretChat(text string, parseErr error) bool {
 	case err != nil:
 		// A channel failure must not look like a world refusal: the player
 		// must understand it is the tool, not their intent.
-		s.emit(EventRefusal, "переводчик недоступен: %v\nнельзя: %v\n", err, parseErr)
+		s.emit(EventRefusal, "translator unavailable: %v\ncannot: %v\n", err, parseErr)
 		return false
 	case probe.Text != "":
 		// A chat-mode line cannot be a lead-up to a probe: a lead-up precedes
@@ -205,7 +205,7 @@ func (s *Session) interpretChat(text string, parseErr error) bool {
 
 func fallbackClarify(s string) string {
 	if s == "" {
-		return "уточни, что именно ты делаешь"
+		return "say what exactly you are doing"
 	}
 	return s
 }

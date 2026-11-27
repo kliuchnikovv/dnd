@@ -20,20 +20,20 @@ import (
 // NOT the threshold: the number lives in the holder's gate, i.e. in case data,
 // and printing it would reveal which targets have authored content (ADR-0003, T2).
 var classWords = map[core.VerbClass]string{
-	core.ClassInvestigate: "расследование",
-	core.ClassReason:      "рассуждение",
-	core.ClassSocial:      "общение",
-	core.ClassMove:        "перемещение",
-	core.ClassAttack:      "схватка",
-	core.ClassSupport:     "помощь",
-	core.ClassResource:    "ресурс",
-	core.ClassSkill:       "ловкость",
+	core.ClassInvestigate: "investigation",
+	core.ClassReason:      "reasoning",
+	core.ClassSocial:      "talk",
+	core.ClassMove:        "movement",
+	core.ClassAttack:      "grapple",
+	core.ClassSupport:     "aid",
+	core.ClassResource:    "resource",
+	core.ClassSkill:       "sneak",
 }
 
 // affordancePrompt — the line below the list. Free input is a first-class
 // option, and the player must see it: a list without this line reads as a
 // closed menu — exactly the dead end this branch was trying to escape.
-const affordancePrompt = "  или напиши своими словами\n"
+const affordancePrompt = "  or write in your own words\n"
 
 // Affordances prints the option set as a numbered list.
 //
@@ -53,7 +53,7 @@ func (r Render) Affordances(g *core.Game, list []core.Affordance, words []string
 		words = nil
 	}
 	var b strings.Builder
-	b.WriteString("Что можно:\n")
+	b.WriteString("What you can do:\n")
 	for i, a := range list {
 		label := AffordanceLabel(g, a)
 		if words != nil {
@@ -103,17 +103,17 @@ func affordanceAction(g *core.Game, a core.Affordance) string {
 	args := a.Intent.Args
 	switch a.Intent.Verb {
 	case "talk_to":
-		return "заговорить с " + entityName(g, args.Target)
+		return "talk to " + entityName(g, args.Target)
 	case "question":
 		// Open question, no topic: the person will tell what they are willing to.
 		// A named topic does not appear in the set — see core.
-		return "расспросить " + entityName(g, args.Target)
+		return "question " + entityName(g, args.Target)
 	case "examine":
-		return "осмотреть " + entityName(g, args.Target)
+		return "examine " + entityName(g, args.Target)
 	case "move_zone":
-		return "перейти: " + g.DB.Locations[args.Node].Name
+		return "move to: " + g.DB.Locations[args.Node].Name
 	case "present":
-		return "предъявить " + itemName(g, args.Item) + " — " + entityName(g, args.Target)
+		return "present " + itemName(g, args.Item) + " — " + entityName(g, args.Target)
 	default:
 		// An unknown verb is printed as-is. Silently skipping an option would
 		// show the player a shorter list than the core offered.

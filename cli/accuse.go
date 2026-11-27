@@ -41,7 +41,7 @@ func (s *Session) promptSlot() {
 	slot := accusationSlots[s.accusing.idx]
 	avail := s.Game.AvailableTokens(slot.name)
 	if len(avail) == 0 {
-		s.emit(EventSystem, "слот %s пуст: нужных фактов ещё нет\n", slot.name)
+		s.emit(EventSystem, "slot %s is empty: the needed facts are not known yet\n", slot.name)
 		s.accusing = nil
 		return
 	}
@@ -80,9 +80,9 @@ func (s *Session) resolveAccusation(form accusation.Form) {
 	s.journalAudit(accusationVerdict(res))
 	switch {
 	case res.Refused:
-		s.emit(EventRefusal, "нельзя: %s\n", res.Refusal)
+		s.emit(EventRefusal, "cannot: %s\n", res.Refusal)
 	case res.Correct:
-		s.emit(EventSystem, "Обвинение верно. Попыток: %d.\n\n", res.Attempt)
+		s.emit(EventSystem, "Accusation correct. Attempts: %d.\n\n", res.Attempt)
 		for _, clause := range res.Summation {
 			// Summation clauses are the player's speech: they pronounce the
 			// accusation aloud. EventSpeech requires a speaker (spec §3), and
@@ -93,7 +93,7 @@ func (s *Session) resolveAccusation(form accusation.Form) {
 			s.emit(EventSystem, "\n%s\n", after)
 		}
 	default:
-		s.emit(EventSystem, "В обвинении есть ошибки. Попыток: %d.\n", res.Attempt)
+		s.emit(EventSystem, "The accusation has errors. Attempts: %d.\n", res.Attempt)
 	}
 	for _, c := range res.Fired {
 		s.emit(EventSystem, "  ⏱ %s\n", g.Flavour(c.FlavourKey))

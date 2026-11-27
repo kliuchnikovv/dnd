@@ -15,7 +15,7 @@ import "github.com/kliuchnikovv/dnd/core"
 
 // probeFallback — the probe response when there is no authored text and no Master.
 // A game without models must work as it did before; the player reads silence as a bug.
-const probeFallback = "Вы пробуете — и ничего из этого не выходит."
+const probeFallback = "You try — and none of it comes to anything."
 
 // resolveProbe resolves a free probe.
 //
