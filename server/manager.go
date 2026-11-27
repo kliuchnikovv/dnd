@@ -27,6 +27,7 @@ import (
 	"github.com/kliuchnikovv/dnd/store"
 	"github.com/kliuchnikovv/dnd/view"
 	"github.com/kliuchnikovv/dnd/vignette"
+	"github.com/kliuchnikovv/dnd/world"
 )
 
 // SceneGenerator — продуктовый путь «тема → SceneSpec» (core-способность
@@ -64,6 +65,11 @@ type sessionRuntime struct {
 	// interp — разбор свободного ввода в интент/пробу/уточнение. nil означает,
 	// что связный текст не разбирается: принимаются только варианты и номера.
 	interp chatInterpreter
+	// world — проход воркера мира после хода. nil — мир не живёт. Это
+	// «между ходами»: ход читает снимок мира, и переписывание мира под живой
+	// сессией её бы разорвало (ADR-0001). Аргументы — доменное состояние
+	// сессии и её дело: проекция мира идёт в канон этой сессии.
+	world func(db *store.DB, caseID store.CaseID)
 
 	mu   sync.Mutex
 	game *core.Game
@@ -122,6 +128,9 @@ type Manager struct {
 	narrator *master.Master
 	// parser — общий интерпретатор свободного ввода. nil — только варианты/номера.
 	parser *intent.Parser
+	// worldWorker — слой мира (ADR-0001). nil — мир не живёт: события копятся
+	// в журнале и ждут. Воркер работает между ходами, не внутри.
+	worldWorker *world.Worker
 
 	mu       sync.Mutex
 	sessions map[string]*sessionRuntime
@@ -181,6 +190,49 @@ func (m *Manager) WithNarrator(ms *master.Master) *Manager {
 func (m *Manager) WithInterpreter(p *intent.Parser) *Manager {
 	m.parser = p
 	return m
+}
+
+// WithWorldWorker включает слой мира: после каждого хода воркер разбирает
+// накопленные события мира и решает, что из них становится фактом мира.
+//
+// Без него мир не живёт: события накапливаются в журнале и ждут. Сервер без
+// воркера — это сервер с миром, который есть, но не меняется.
+//
+// Воркер задаётся снаружи — у него своя политика допуска, и политика — это
+// решение развёртывания, а не сервера.
+func (m *Manager) WithWorldWorker(w *world.Worker) *Manager {
+	m.worldWorker = w
+	return m
+}
+
+// WithWorldLayer включает слой мира над собственным хранилищем менеджера:
+// политика допуска — стандартная. Для развёртывания со своей политикой —
+// WithWorldWorker.
+func (m *Manager) WithWorldLayer() *Manager {
+	m.worldWorker = world.New(m.store.WorldDB(), world.Policy{})
+	return m
+}
+
+// runWorld — один проход воркера мира после хода.
+//
+// Между ходами, а не внутри: ход читает снимок мира, и переписывание мира
+// под живой сессией её бы разорвало (ADR-0001). Воркер не падает на
+// отсутствии: сервер без слоя мира работает как раньше.
+//
+// db — доменное состояние сессии: после того как мир двинулся, его факты
+// проецируются в канон этой сессии, и следующий ход их видит. Канон дела и
+// канон мира — разные слои: проекция не перезаписывает голос дела.
+func (m *Manager) runWorld(db *store.DB, caseID store.CaseID) {
+	if m.worldWorker == nil {
+		return
+	}
+	out := m.worldWorker.Run()
+	if out.Admitted == 0 {
+		return
+	}
+	// Проекция в канон сессии: факты мира становятся ambient-каноном, который
+	// сцена и промпт Мастера уже читают.
+	m.worldWorker.Project(db, caseID)
 }
 
 // newInterp строит интерпретатор свободного ввода для одной сессии: разбору
@@ -259,6 +311,7 @@ func (m *Manager) create(caseName string, seed int64, userID string, kind core.R
 		store:       m.store,
 		userID:      userID,
 		narrator:    m.narrator,
+		world:       m.runWorld,
 		interp:      m.newInterp(game),
 		game:        game,
 		viewRuleset: resolveViewRuleset(kind),
@@ -329,6 +382,7 @@ func (m *Manager) reconstruct(chatID string) (*sessionRuntime, bool) {
 		store:       m.store,
 		userID:      rec.UserID,
 		narrator:    m.narrator,
+		world:       m.runWorld,
 		interp:      m.newInterp(game),
 		game:        game,
 		viewRuleset: resolveViewRuleset(core.RulesetThreshold),
@@ -417,6 +471,10 @@ func (m *Manager) buildGame(caseName string, seed int64, rules core.RuleSystem, 
 	}
 	cfg.Rules = rules
 	cfg.Dice = dice.NewSource(seed).Stream("resolve")
+	// Общий слой мира — из хранилища менеджера, а не из дела: мир переживает
+	// сессию и виден другим партиям, а дело загружается заново на каждую
+	// сессию.
+	cfg.World = m.store.WorldDB()
 	if character != nil {
 		actor := *character
 		actor.ID = cfg.Actor

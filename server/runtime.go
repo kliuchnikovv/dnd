@@ -180,7 +180,19 @@ func (rt *sessionRuntime) applyIntentLocked(ctx context.Context, frameID int, in
 	// Механика ушла мгновенно; проза доезжает отдельной горутиной. Под rt.mu:
 	// аргументы Мастеру снимаются со свежего состояния.
 	rt.startProseLocked(intent, res, leadIn)
+	// Слой мира — между ходами. Ход уже применён и разослан, поэтому мир
+	// переписывается под сессией, а не внутри неё (ADR-0001).
+	rt.runWorldLocked()
 	return true, ""
+}
+
+// runWorldLocked — проход воркера мира после хода. Под rt.mu, потому что
+// ход держит лок сессии: мир не должен двигаться посреди хода.
+func (rt *sessionRuntime) runWorldLocked() {
+	if rt.world == nil {
+		return
+	}
+	rt.world(rt.game.DB, rt.game.CaseID)
 }
 
 // interpretFreeLocked разбирает связный текст интерпретатором и разводит по трём

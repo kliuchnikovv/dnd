@@ -74,6 +74,15 @@ type Store interface {
 	// Close освобождает ресурсы (пул соединений Postgres). Для памяти — no-op.
 	Close(ctx context.Context) error
 
+	// WorldDB — доменная база, в которой живёт слой мира. Нужна воркеру
+	// мира: он пишет факты мира и читает журнал событий оттуда.
+	//
+	// Отдельным методом, а не полем интерфейса, потому что слой мира —
+	// над доменом, а журнал сессий — над сессиями. Postgres-реализация
+	// отдаёт тот же доменный слой, что и память: мир в MVP живёт в памяти
+	// и переезжает в Postgres вместе с остальным.
+	WorldDB() *store.DB
+
 	// UpsertUser сохраняет или обновляет профиль пользователя.
 	UpsertUser(ctx context.Context, u UserRecord) error
 	// UserByGoogleSub возвращает профиль по Google sub. ok=false, если не найден.
@@ -191,6 +200,10 @@ func (s *memStore) Transcript(_ context.Context, session store.SessionID) ([]Tra
 }
 
 func (s *memStore) Close(context.Context) error { return nil }
+
+// WorldDB — доменный слой мира. В памяти он и есть журнал: тот же store.DB,
+// в котором живут команды сессии.
+func (s *memStore) WorldDB() *store.DB { return s.db }
 
 func (s *memStore) UpsertUser(_ context.Context, u UserRecord) error {
 	s.mu.Lock()

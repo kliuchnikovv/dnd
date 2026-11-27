@@ -274,3 +274,16 @@ func (s Snapshot) ProjectInto(db *store.DB, caseID store.CaseID) int {
 	}
 	return n
 }
+
+// Project — the projection of every world of the worker into one canon.
+//
+// A deployment may hold several worlds; a session reads all of them, because
+// a party does not know which shard of the world it stands in. The count is
+// how many facts were written.
+func (w *Worker) Project(db *store.DB, caseID store.CaseID) int {
+	n := 0
+	for id := range w.DB.AllWorlds() {
+		n += w.Snapshot(id).ProjectInto(db, caseID)
+	}
+	return n
+}

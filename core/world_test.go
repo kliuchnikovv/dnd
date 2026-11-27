@@ -10,6 +10,7 @@ import (
 // that lives between turns — decides what the event means for the world.
 func TestAWorldEventIsRecordedButNotApplied(t *testing.T) {
 	g := testGame()
+	g.World = store.NewDB()
 
 	app, ref := g.ProposeMutation(Mutation{
 		Kind: MutWorldEvent, Target: "w", Text: "weather", Payload: "rain", Delta: 3,
@@ -17,14 +18,14 @@ func TestAWorldEventIsRecordedButNotApplied(t *testing.T) {
 	if ref.Refused() {
 		t.Fatalf("the event was refused: %s", ref.Reason)
 	}
-	if len(g.DB.WorldEvents) != 1 {
-		t.Fatalf("the event was not recorded: %d", len(g.DB.WorldEvents))
+	if len(g.World.WorldEvents) != 1 {
+		t.Fatalf("the event was not recorded: %d", len(g.World.WorldEvents))
 	}
-	ev := g.DB.WorldEvents[0]
+	ev := g.World.WorldEvents[0]
 	if ev.WorldID != "w" || ev.Topic != "weather" || ev.Text != "rain" || ev.At != 3 {
 		t.Errorf("the event carries %+v", ev)
 	}
-	if _, ok := g.DB.WorldFact(store.WorldKey{WorldID: "w", Topic: "weather"}); ok {
+	if _, ok := g.World.WorldFact(store.WorldKey{WorldID: "w", Topic: "weather"}); ok {
 		t.Error("the core applied the event — that is the worker's job")
 	}
 	if app.Kind != MutWorldEvent || app.Target != "w" {
@@ -36,6 +37,7 @@ func TestAWorldEventIsRecordedButNotApplied(t *testing.T) {
 // nobody can look up and nobody can read.
 func TestAnIncompleteWorldEventIsRefused(t *testing.T) {
 	g := testGame()
+	g.World = store.NewDB()
 	cases := []struct {
 		name string
 		m    Mutation
@@ -50,8 +52,8 @@ func TestAnIncompleteWorldEventIsRefused(t *testing.T) {
 			t.Errorf("%s: the event was accepted", c.name)
 		}
 	}
-	if len(g.DB.WorldEvents) != 0 {
-		t.Errorf("a refused event was recorded: %d", len(g.DB.WorldEvents))
+	if len(g.World.WorldEvents) != 0 {
+		t.Errorf("a refused event was recorded: %d", len(g.World.WorldEvents))
 	}
 }
 
@@ -60,6 +62,7 @@ func TestAnIncompleteWorldEventIsRefused(t *testing.T) {
 // way to hand it out, and the guard on fact_holders would be bypassed.
 func TestAWorldEventAboutACaseFactIsRefused(t *testing.T) {
 	g := testGame()
+	g.World = store.NewDB()
 	g.DB.Facts["f_body_found"] = store.Fact{
 		ID: "f_body_found", Key: "Тело сборщика податей Халдена найдено на складе у пристани",
 	}
@@ -74,8 +77,8 @@ func TestAWorldEventAboutACaseFactIsRefused(t *testing.T) {
 			t.Errorf("the event about %q was accepted", topic)
 		}
 	}
-	if len(g.DB.WorldEvents) != 0 {
-		t.Errorf("a refused event was recorded: %d", len(g.DB.WorldEvents))
+	if len(g.World.WorldEvents) != 0 {
+		t.Errorf("a refused event was recorded: %d", len(g.World.WorldEvents))
 	}
 }
 
@@ -83,11 +86,12 @@ func TestAWorldEventAboutACaseFactIsRefused(t *testing.T) {
 // and its publication must not diverge.
 func TestAWorldEventGoesToTheOutbox(t *testing.T) {
 	g := testGame()
+	g.World = store.NewDB()
 	g.ProposeMutation(Mutation{
 		Kind: MutWorldEvent, Target: "w", Text: "weather", Payload: "rain",
 	})
 
-	pending := g.DB.PendingOutbox()
+	pending := g.World.PendingOutbox()
 	if len(pending) != 1 {
 		t.Fatalf("the outbox holds %d messages, expected one", len(pending))
 	}
@@ -101,11 +105,12 @@ func TestAWorldEventGoesToTheOutbox(t *testing.T) {
 // second event.
 func TestTheWorldEventTopicIsNormalised(t *testing.T) {
 	g := testGame()
+	g.World = store.NewDB()
 	g.ProposeMutation(Mutation{
 		Kind: MutWorldEvent, Target: "w", Text: "  The   Weather  ", Payload: "rain",
 	})
 
-	ev := g.DB.WorldEvents[0]
+	ev := g.World.WorldEvents[0]
 	if ev.Topic != "the weather" {
 		t.Errorf("the topic is %q, expected the normalised %q", ev.Topic, "the weather")
 	}

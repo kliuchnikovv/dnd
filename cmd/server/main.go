@@ -108,7 +108,10 @@ func buildManager(casesDir string) (*server.Manager, func()) {
 	dsn := os.Getenv("DATABASE_URL")
 	if dsn == "" {
 		log.Printf("journal: in memory (DATABASE_URL is not set)")
-		return server.NewManager(casesDir).WithNarrator(narrator).WithInterpreter(parser).WithVignetteJudge(vjudge).WithSceneGenerator(sceneGen), func() {}
+		mgr := server.NewManager(casesDir).WithNarrator(narrator).WithInterpreter(parser).
+			WithVignetteJudge(vjudge).WithSceneGenerator(sceneGen).
+			WithWorldLayer()
+		return mgr, func() {}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -116,7 +119,9 @@ func buildManager(casesDir string) (*server.Manager, func()) {
 	if err != nil {
 		log.Fatalf("journal: Postgres: %v", err)
 	}
-	mgr := server.NewManagerWithStore(casesDir, st).WithNarrator(narrator).WithInterpreter(parser).WithVignetteJudge(vjudge).WithSceneGenerator(sceneGen)
+	mgr := server.NewManagerWithStore(casesDir, st).WithNarrator(narrator).WithInterpreter(parser).
+		WithVignetteJudge(vjudge).WithSceneGenerator(sceneGen).
+		WithWorldLayer()
 	if err := mgr.WarmCache(ctx); err != nil {
 		log.Fatalf("warming the session cache: %v", err)
 	}

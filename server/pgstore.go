@@ -27,6 +27,8 @@ var migration0003 string
 // гонок за seq внутри сессии нет.
 type pgStore struct {
 	pool *pgxpool.Pool
+	// world — доменный слой мира в памяти процесса.
+	world *store.DB
 }
 
 // NewPgStore подключается к Postgres по DSN и накатывает миграции. Ошибка —
@@ -40,7 +42,7 @@ func NewPgStore(ctx context.Context, dsn string) (Store, error) {
 		pool.Close()
 		return nil, fmt.Errorf("Postgres does not answer: %w", err)
 	}
-	s := &pgStore{pool: pool}
+	s := &pgStore{pool: pool, world: store.NewDB()}
 	if err := s.migrate(ctx); err != nil {
 		pool.Close()
 		return nil, err
@@ -242,6 +244,14 @@ func (s *pgStore) Close(context.Context) error {
 	s.pool.Close()
 	return nil
 }
+
+// WorldDB — доменный слой мира.
+//
+// В Postgres-реализации мира ещё нет: журнал мира переедет вместе с
+// остальным доменным слоем, и до тех пор мир живёт в памяти процесса. То
+// есть сервер с Postgres-журналом поднимает мир на памяти — осознанно, и
+// комментарий здесь, чтобы это не выглядело забывчивостью.
+func (s *pgStore) WorldDB() *store.DB { return s.world }
 
 // scanOne читает одну команду по запросу; ok=false, если строки нет.
 func scanOne(ctx context.Context, tx pgx.Tx, sql string, args ...any) (store.CommandLogEntry, bool, error) {
