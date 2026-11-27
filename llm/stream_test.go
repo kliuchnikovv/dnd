@@ -92,7 +92,7 @@ func TestStreamBudgetAdmitBlocks(t *testing.T) {
 type completeOnly struct{ inner *Fake }
 
 func (c completeOnly) Name() string       { return "complete-only" }
-func (c completeOnly) StrictOutput() bool  { return true }
+func (c completeOnly) StrictOutput() bool { return true }
 func (c completeOnly) Complete(ctx context.Context, model string, r Request) (Response, error) {
 	return c.inner.Complete(ctx, model, r)
 }

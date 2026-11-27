@@ -58,16 +58,16 @@ func (m *Master) Options(ctx context.Context, w World, opts []Option,
 	}
 
 	var b strings.Builder
-	b.WriteString("Варианты, которым нужны слова:\n")
+	b.WriteString("The options that need words:\n")
 	for _, o := range opts {
-		kind := "ДЕЙСТВИЕ"
+		kind := "ACTION"
 		if o.Reply {
-			kind = "РЕПЛИКА"
+			kind = "REPLY"
 		}
 		b.WriteString("  " + kind + ": " + o.Text + "\n")
 	}
 	w.render(&b)
-	b.WriteString(fmt.Sprintf("\nВерни РОВНО %d строк, по одной на вариант, в том же порядке.\n",
+	b.WriteString(fmt.Sprintf("\nReturn EXACTLY %d lines, one per option, in the same order.\n",
 		len(opts)))
 	req.Input = b.String()
 
@@ -86,7 +86,7 @@ func (m *Master) Options(ctx context.Context, w World, opts []Option,
 		// Всё или ничего. Приложить что пришло к первым вариантам значило бы
 		// подписать одну строку под другой интент, и выбор игрока сделал бы
 		// не то, что он прочёл.
-		return nil, fmt.Errorf("master: строк %d на %d вариантов", len(lines), len(opts))
+		return nil, fmt.Errorf("master: %d lines for %d options", len(lines), len(opts))
 	}
 	return lines, nil
 }

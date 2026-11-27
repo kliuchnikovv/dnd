@@ -156,7 +156,7 @@ func TestPromptsForbidCaseContent(t *testing.T) {
 
 	for i, call := range f.Calls() {
 		sys := strings.ToLower(call.System)
-		if !strings.Contains(sys, "дел") || !strings.Contains(sys, "автор") {
+		if !strings.Contains(sys, "case") || !strings.Contains(sys, "author") {
 			t.Errorf("вызов %d: в промпте нет границы дела:\n%s", i, call.System)
 		}
 	}
@@ -192,10 +192,10 @@ func TestNarrateTellsSceneFromOutcome(t *testing.T) {
 	m.Narrate(context.Background(), KindOutcome, "рамка", World{},
 		[]string{"исход: успех"}, "", nil, llm.Request{})
 
-	if got := f.Calls()[0].Input; !strings.Contains(got, "ОПИСАНИЕ МЕСТА") {
+	if got := f.Calls()[0].Input; !strings.Contains(got, "DESCRIPTION OF THE PLACE") {
 		t.Errorf("сцена не помечена как описание места:\n%s", got)
 	}
-	if got := f.Calls()[1].Input; !strings.Contains(got, "ИСХОД") {
+	if got := f.Calls()[1].Input; !strings.Contains(got, "OUTCOME") {
 		t.Errorf("исход не помечен как исход:\n%s", got)
 	}
 }
@@ -209,10 +209,10 @@ func TestNarrateDoesNotSpeakForTheOneAboutToAnswer(t *testing.T) {
 		[]string{"исход: успех"}, "Берн, стражник", nil, llm.Request{})
 
 	in := f.Calls()[0].Input
-	if !strings.Contains(in, "СЕЙЧАС ОТВЕТИТ Берн, стражник") {
+	if !strings.Contains(in, "YOU ANSWER NOW Берн, стражник") {
 		t.Errorf("Мастеру не сказано, кто сейчас заговорит:\n%s", in)
 	}
-	if !strings.Contains(in, "Не говори за него") {
+	if !strings.Contains(in, "Do not speak for him") {
 		t.Errorf("Мастеру не запрещено говорить за него:\n%s", in)
 	}
 }
@@ -236,13 +236,13 @@ func TestReplyVoicesTheCharacter(t *testing.T) {
 		[]string{"исход: провал"}, "Берн", nil, llm.Request{})
 
 	call := f.Calls()[0]
-	if !strings.Contains(call.Input, "РЕПЛИКА") || !strings.Contains(call.Input, "ты Берн") {
+	if !strings.Contains(call.Input, "REPLY") || !strings.Contains(call.Input, "you Берн") {
 		t.Errorf("reply-тело не велит говорить за персонажа:\n%s", call.Input)
 	}
 	if strings.Contains(call.Input, "Не говори за него") {
 		t.Errorf("в реплике не должно быть запрета озвучивать персонажа:\n%s", call.Input)
 	}
-	if !strings.Contains(call.System, "прямой речью") {
+	if !strings.Contains(call.System, "direct speech") {
 		t.Errorf("система реплики не про прямую речь:\n%s", call.System)
 	}
 }
@@ -277,7 +277,7 @@ func TestReplyCarriesSpeakerCard(t *testing.T) {
 		"стражник у ворот",
 		"сух, коротко",
 		"смена от колокола",
-		"настороженно",
+		"wary",
 		"обещание проверить обход",
 		"чтобы отстали",
 		"второй стражник третий день не выходит",
@@ -288,7 +288,7 @@ func TestReplyCarriesSpeakerCard(t *testing.T) {
 			t.Errorf("карточка не доехала до промпта: не нашёл %q\n%s", want, in)
 		}
 	}
-	if !strings.Contains(f.Calls()[0].System, "НЕ повторяй тему последнего круга") {
+	if !strings.Contains(f.Calls()[0].System, "do NOT repeat the topic of the last turn") {
 		t.Errorf("система реплики не запрещает повтор темы прошлого круга:\n%s", f.Calls()[0].System)
 	}
 	// Живой прогон: разрешённый «штрих телом» модель превратила в отдельный
@@ -296,10 +296,10 @@ func TestReplyCarriesSpeakerCard(t *testing.T) {
 	// абзац упал в бабл NPC — сервер обрамление Мастера на разговорном ходу
 	// не рисует. Система обязана требовать один абзац и первое лицо.
 	sys := f.Calls()[0].System
-	if !strings.Contains(sys, "ОДНИМ абзацем") {
+	if !strings.Contains(sys, "ONE paragraph") {
 		t.Errorf("система реплики не требует одного абзаца:\n%s", sys)
 	}
-	if !strings.Contains(sys, "первого лица") {
+	if !strings.Contains(sys, "first person") {
 		t.Errorf("система реплики не запрещает третье лицо в штрихе:\n%s", sys)
 	}
 }
@@ -338,7 +338,7 @@ func TestClarifyNarratesDiegetically(t *testing.T) {
 	m.Narrate(context.Background(), KindClarify, "слова повисли без ответа", World{},
 		nil, "", nil, llm.Request{})
 	in := f.Calls()[0].Input
-	if !strings.Contains(in, "НЕЯСНОЕ ОБРАЩЕНИЕ") {
+	if !strings.Contains(in, "UNCLEAR ADDRESS") {
 		t.Errorf("clarify-тело не про неясное обращение:\n%s", in)
 	}
 	if strings.Contains(in, "уточни,") {
@@ -351,7 +351,7 @@ func TestClarifyNarratesDiegetically(t *testing.T) {
 func TestNarratePinsTheFormOfAddress(t *testing.T) {
 	m, f := masterWith(t, "проза")
 	m.Narrate(context.Background(), KindPlace, "рамка", World{}, nil, "", nil, llm.Request{})
-	if sys := f.Calls()[0].System; !strings.Contains(sys, "«вы»") {
+	if sys := f.Calls()[0].System; !strings.Contains(sys, "\"you\"") {
 		t.Errorf("форма обращения не закреплена:\n%s", sys)
 	}
 }
@@ -431,7 +431,7 @@ func TestBriefingPromptForbidsAddingCaseContent(t *testing.T) {
 		t.Fatal("брифинг не рассказан")
 	}
 	system := strings.ToLower(f.Calls()[0].System)
-	for _, must := range []string{"не добавляй", "имён", "чисел"} {
+	for _, must := range []string{"add nothing", "names", "numbers"} {
 		if !strings.Contains(system, must) {
 			t.Errorf("в промпте брифинга нет запрета про %q:\n%s", must, system)
 		}
@@ -467,10 +467,10 @@ func TestProbeProseIsForbiddenToConclude(t *testing.T) {
 		t.Fatal(err)
 	}
 	in := f.Calls()[0].Input
-	if !strings.Contains(in, "СВОБОДНАЯ ПРОБА") {
+	if !strings.Contains(in, "FREE PROBE") {
 		t.Errorf("проба подана Мастеру не как проба:\n%s", in)
 	}
-	if !strings.Contains(in, "Ничем НЕ кончай") {
+	if !strings.Contains(in, "End with NOTHING") {
 		t.Errorf("Мастеру не запрещено доводить пробу до исхода:\n%s", in)
 	}
 	if !strings.Contains(in, "ковыряет ворох сетей") {

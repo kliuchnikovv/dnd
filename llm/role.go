@@ -1,10 +1,10 @@
-// Package llm — шлюз к языковым моделям: роутинг по ролям, лимиты расхода,
-// учёт стоимости. Домен (core, rules, store, cases, dice) о нём не знает —
-// граница проверяется архитектурными тестами.
+// Package llm — gateway to language models: routing by role, spending limits,
+// cost accounting. The domain (core, rules, store, cases, dice) knows nothing
+// about it — the boundary is checked by architecture tests.
 //
-// Шлюз существует раньше любой роли намеренно: без потолков расхода один
-// цикл регенерации превращает счёт в порядок величины. Лимиты — не
-// оптимизация, а условие включения моделей.
+// The gateway exists before any role deliberately: without spending limits a
+// single regeneration loop turns the bill into an order of magnitude. Limits
+// are not an optimisation but a condition for enabling models at all.
 package llm
 
 import (
@@ -12,8 +12,8 @@ import (
 	"errors"
 )
 
-// Role — за что вызывается модель. Роутинг и тиринг идут по роли, а не по
-// месту вызова: так модель меняется в одном месте.
+// Role — what the model is called for. Routing and tiering follow the role,
+// not the call site: that way the model changes in one place.
 type Role string
 
 const (
@@ -23,27 +23,30 @@ const (
 	RoleCanonGuard   Role = "canon_guard"
 	RoleModeration   Role = "moderation"
 	RoleWorldsmith   Role = "worldsmith"
-	// RoleChatMaster — один вызов, который и разбирает фразу игрока, и
-	// отвечает ему репликой Мастера. Роль своя, а не RoleIntentParser,
-	// потому что роутинг и тиринг идут по роли: разбор со речью стоит
-	// иначе, чем разбор молча, и выбирать модель для них надо отдельно.
+	// RoleChatMaster — one call that both parses the player's phrase and
+	// answers with the Master's voice. It is a role of its own, not
+	// RoleIntentParser, because routing and tiering follow the role: parsing
+	// with speech costs differently from parsing silently, so the model for
+	// them must be chosen separately.
 	RoleChatMaster Role = "chat_master"
-	// RoleOptions — слова для набора вариантов. Роль своя, потому что роутинг
-	// и тиринг идут по роли: назвать четыре строки словами игрока стоит иначе,
-	// чем описать сцену, и выбирать модель для этого надо отдельно.
+	// RoleOptions — words for the set of options. It is a role of its own,
+	// because routing and tiering follow the role: naming four lines in the
+	// player's words costs differently from describing a scene, and the model
+	// for that must be chosen separately.
 	RoleOptions Role = "options"
-	// RoleRubricJudge — судья мягких пунктов Эталона Мастера
-	// (docs/design/2026-09-02-master-reference-standard.md, A1, B5-B7,
-	// C8-C12). Роль своя, потому что scope у неё узкий и статичный: она
-	// НЕ читает правду дела и НЕ предлагает ядру изменений — только
-	// оценивает чужую прозу по рубрике.
+	// RoleRubricJudge — judge of the soft items of the Master's Reference
+	// Standard (docs/design/2026-09-02-master-reference-standard.md, A1, B5-B7,
+	// C8-C12). It is a role of its own, because its scope is narrow and
+	// static: it does NOT read the case truth and does NOT propose changes to
+	// the core — it only judges someone else's prose against the rubric.
 	RoleRubricJudge Role = "rubric_judge"
 )
 
-// AllRoles — все объявленные роли в стабильном порядке. Нужен, чтобы
-// проводка проверялась исчерпывающе: роль, объявленную и вызываемую, но не
-// зароученную, шлюз отдаёт как ErrNoProvider, а откат надстройки молчит — и
-// это уже дважды выглядело как плохая модель вместо ненастроенного маршрута.
+// AllRoles — all declared roles in a stable order. Needed so that wiring is
+// checked exhaustively: a role that is declared and called but not routed is
+// handed back by the gateway as ErrNoProvider, and the overlay's fallback is
+// silent — and that has twice looked like a bad model instead of a
+// misconfigured route.
 func AllRoles() []Role {
 	return []Role{
 		RoleIntentParser,
@@ -58,23 +61,24 @@ func AllRoles() []Role {
 	}
 }
 
-// RequiresStrictOutput сообщает, допустимы ли для роли только провайдеры с
-// гарантией соответствия схеме. Ответ ВЫВОДИТСЯ из реестра капабилити, а не
-// задаётся списком: список ролей отставал бы от полномочий.
+// RequiresStrictOutput reports whether only providers with a schema guarantee
+// are acceptable for the role. The answer is DERIVED from the capability
+// registry, not given as a list: a list of roles would drift away from the
+// permissions.
 //
-// Правило: роль что-то предлагает ядру — значит, её выход дойдёт до
-// состояния, и разобранный «почти валидный» JSON мутирует канон. Совет
-// (guard, moderation) и просто речь (актёр) строгого провайдера не требуют:
-// плохой разбор стоит там бледной реплики, а не порчи состояния.
+// The rule: a role proposes something to the core — then its output reaches
+// state, and a parsed "almost valid" JSON mutates canon. Advice (guard,
+// moderation) and plain speech (actor) do not require a strict provider: a
+// bad parse there costs a pale remark, not corrupted state.
 func RequiresStrictOutput(r Role) bool {
 	return len(Capabilities[r].Proposes) > 0
 }
 
-// MutatesState — прежнее имя того же вопроса.
+// MutatesState — the former name of the same question.
 //
-// Deprecated: зовите RequiresStrictOutput. Оставлено обёрткой, потому что
-// «мутирует» — уже неправда: роль ничего не мутирует, она предлагает, а
-// применяет ядро (ADR-0001).
+// Deprecated: call RequiresStrictOutput. Kept as a wrapper because
+// "mutates" is no longer true: a role mutates nothing, it proposes, and the
+// core applies (ADR-0001).
 func (r Role) MutatesState() bool { return RequiresStrictOutput(r) }
 
 type Usage struct {
@@ -82,10 +86,10 @@ type Usage struct {
 	OutputTokens int
 }
 
-// Tier — уровень действия, а не роли. Ход, не меняющий мир, не должен стоить
-// как ход, который его меняет: приветствие и прощание идут дешёвой моделью с
-// коротким выводом. Уровень известен ДО вызова — иначе выбирать было бы
-// поздно.
+// Tier — the level of the action, not of the role. A turn that does not change
+// the world must not cost like a turn that does: greetings and farewells go
+// through a cheap model with a short output. The level is known BEFORE the
+// call — otherwise choosing it would be too late.
 type Tier string
 
 const (
@@ -100,13 +104,13 @@ type Request struct {
 	Input     string
 	MaxTokens int
 
-	// Кто платит. Пустые поля означают «лимит этого уровня не применяется»,
-	// кроме глобального — он применяется всегда.
+	// Who pays. Empty fields mean "this level's limit does not apply", except
+	// for the global one — it always applies.
 	UserID  string
 	PartyID string
 	TurnID  string
 
-	// Schema непуста, если выход обязан соответствовать схеме.
+	// Schema is non-empty when the output must match a schema.
 	Schema string
 }
 
@@ -115,14 +119,15 @@ type Response struct {
 	Model     string
 	Provider  string
 	Usage     Usage
-	CostMicro int64 // микродоллары, целые
+	CostMicro int64 // microdollars, whole
 }
 
-// Provider — один поставщик моделей. Реализации живут в этом же пакете.
+// Provider — one supplier of models. Implementations live in this same package.
 type Provider interface {
 	Name() string
-	// StrictOutput — гарантирует ли провайдер, что выход соответствует схеме.
-	// Провайдер без гарантии не допускается к ролям, мутирующим состояние.
+	// StrictOutput — whether the provider guarantees the output matches the
+	// schema. A provider without the guarantee is not admitted to roles that
+	// mutate state.
 	StrictOutput() bool
 	Complete(ctx context.Context, model string, r Request) (Response, error)
 }
@@ -137,18 +142,18 @@ var (
 	ErrUnknownModel = errors.New("llm: model has no price in the table")
 )
 
-// turnKey — ключ хода в контексте. Потолок вызовов на ход защищает от цикла
-// регенерации, но только если ход вообще опознан. Передавать его через все
-// интерфейсы было бы шумом, поэтому он едет в контексте, а шлюз подхватывает
-// его сам.
+// turnKey — the turn key in the context. The per-turn call limit guards
+// against a regeneration loop, but only if the turn is recognised at all.
+// Passing it through every interface would be noise, so it rides in the
+// context and the gateway picks it up itself.
 type turnKey struct{}
 
-// WithTurnID помечает контекст идентификатором хода.
+// WithTurnID marks the context with a turn identifier.
 func WithTurnID(ctx context.Context, id string) context.Context {
 	return context.WithValue(ctx, turnKey{}, id)
 }
 
-// TurnIDFrom возвращает идентификатор хода из контекста, если он там есть.
+// TurnIDFrom returns the turn identifier from the context, if it is there.
 func TurnIDFrom(ctx context.Context) string {
 	id, _ := ctx.Value(turnKey{}).(string)
 	return id

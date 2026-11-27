@@ -75,24 +75,24 @@ func (t Talk) render() string {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("\nРазговор идёт")
+	b.WriteString("\nA conversation is underway")
 	if t.With != "" {
-		b.WriteString(" с " + string(t.With))
+		b.WriteString(" with " + string(t.With))
 	}
 	b.WriteString(":\n")
 	for _, e := range t.Recent {
 		if e.Player != "" {
-			b.WriteString("  игрок: " + e.Player + "\n")
+			b.WriteString("  player: " + e.Player + "\n")
 		}
 		if e.Reply != "" {
-			b.WriteString("  он: " + e.Reply + "\n")
+			b.WriteString("  them: " + e.Reply + "\n")
 		}
 	}
 	if q := strings.TrimSpace(t.Pending); q != "" {
-		b.WriteString("Ты спросил игрока: " + q + "\n" +
-			"Фраза ниже отвечает на этот вопрос, а не начинает новое действие. " +
-			"Если ответ всё равно не ложится на глагол — unsupported, а не clarify " +
-			"тем же вопросом: спрашивать второй раз то же самое значит зациклить игру.\n")
+		b.WriteString("You asked the player: " + q + "\n" +
+			"The phrase below answers that question and does not start a new action. " +
+			"If the answer still fits no verb — unsupported, not clarify " +
+			"with the same question: asking the same thing twice means looping the game.\n")
 	}
 	return b.String()
 }
@@ -164,39 +164,39 @@ func contains(list []Named, id string) bool {
 // нестабильный порядок обнулял бы кэш префикса.
 func (h SceneHint) Render() string {
 	var b strings.Builder
-	b.WriteString("Узел: " + h.Node + " (" + h.NodeName + ")\n")
-	b.WriteString("Присутствуют:\n")
+	b.WriteString("Node: " + h.Node + " (" + h.NodeName + ")\n")
+	b.WriteString("Present:\n")
 	for _, e := range h.Entities {
 		b.WriteString("  " + e.ID + " — " + e.Name + "\n")
 	}
 	if len(h.Topics) == 0 {
-		b.WriteString("Известные темы: ничего\n")
+		b.WriteString("Known topics: none\n")
 	} else {
-		b.WriteString("Известные темы:\n")
+		b.WriteString("Known topics:\n")
 		for _, t := range h.Topics {
 			b.WriteString("  " + t.ID + " — " + t.Name + "\n")
 		}
 	}
 	if len(h.Props) > 0 {
-		b.WriteString("Детали места — их можно осматривать и обыскивать:\n")
+		b.WriteString("Details of the place — they can be examined and searched:\n")
 		for _, p := range h.Props {
 			b.WriteString("  " + p.ID + " — " + p.Name + "\n")
 		}
 	}
 	// Заголовок был «Проходы» — со смежностью, отменённой этой веткой: список
 	// теперь про знание места, а не про то, куда ведёт граф.
-	b.WriteString("Известные места:\n")
+	b.WriteString("Known places:\n")
 	for _, n := range h.Reachable {
 		b.WriteString("  " + n.ID + " — " + n.Name + "\n")
 	}
 	if len(h.Tools) > 0 {
-		b.WriteString("Можно применить:\n")
+		b.WriteString("Can be applied:\n")
 		for _, tool := range h.Tools {
 			b.WriteString("  " + tool.ID + " — " + tool.Name + "\n")
 		}
 	}
 	if len(h.Carried) > 0 {
-		b.WriteString("При себе (это можно предъявить):\n")
+		b.WriteString("Carried (this can be presented):\n")
 		for _, item := range h.Carried {
 			b.WriteString("  " + item.ID + " — " + item.Name + "\n")
 		}

@@ -61,10 +61,10 @@ type World struct {
 
 func (w World) render(b *strings.Builder) {
 	if strings.TrimSpace(w.Setting) != "" {
-		b.WriteString("\nМир, в котором это происходит:\n" + w.Setting + "\n")
+		b.WriteString("\nThe world in which this happens:\n" + w.Setting + "\n")
 	}
 	if len(w.Scene) > 0 {
-		b.WriteString("\nСцена:\n")
+		b.WriteString("\nScene:\n")
 		for _, s := range w.Scene {
 			b.WriteString("  " + s + "\n")
 		}
@@ -116,58 +116,58 @@ func (s *Speaker) render(b *strings.Builder) {
 	if s == nil {
 		return
 	}
-	b.WriteString("Ты — ")
+	b.WriteString("You are ")
 	if strings.TrimSpace(s.Name) != "" {
 		b.WriteString(s.Name)
 	} else {
-		b.WriteString("персонаж")
+		b.WriteString("character")
 	}
 	if k := strings.TrimSpace(s.Kind); k != "" {
 		b.WriteString(", " + k)
 	}
 	b.WriteString(".\n")
 	if v := strings.TrimSpace(s.Voice); v != "" {
-		b.WriteString("Голос: " + v + "\n")
+		b.WriteString("Voice: " + v + "\n")
 	}
 	if l := strings.TrimSpace(s.Life); l != "" {
-		b.WriteString("Быт: " + l + "\n")
+		b.WriteString("Daily life: " + l + "\n")
 	}
-	b.WriteString("Расположение к собеседникам: " + dispositionWord(s.Disposition) + ".\n")
+	b.WriteString("Disposition towards the interlocutors: " + dispositionWord(s.Disposition) + ".\n")
 	if len(s.OpenThreads) > 0 {
-		b.WriteString("Что между вами не закрыто (это ФОН характера, не повестка каждой реплики — не тащи это в ответ, если игрок сам не касается):\n")
+		b.WriteString("What is unfinished between you (this is BACKGROUND of the character, not the agenda of every line — do not drag it into the answer unless the player touches it):\n")
 		for _, t := range s.OpenThreads {
 			b.WriteString("  — " + t + "\n")
 		}
 	}
 	if len(s.Wants) > 0 {
-		b.WriteString("Чего хочет от них (тот же фон — не подставляй вместо ответа):\n")
+		b.WriteString("What they want from them (the same background — do not substitute it for an answer):\n")
 		for _, w := range s.Wants {
 			b.WriteString("  — " + w + "\n")
 		}
 	}
 	if len(s.TalksAbout) > 0 {
-		b.WriteString("Запасные темы (используй, только если игрок ни о чём конкретно не спрашивает и надо чем-то заполнить разговор; повторно ту же тему не поднимай):\n")
+		b.WriteString("Spare topics (use them only if the player asked nothing specific and the conversation needs filling; do not raise the same topic twice):\n")
 		for _, t := range s.TalksAbout {
 			b.WriteString("  — " + t + "\n")
 		}
 	}
 	if len(s.Recent) > 0 {
-		b.WriteString("Последние круги разговора (не повторяйся дословно и не топчись на той же теме):\n")
+		b.WriteString("The last turns of the conversation (do not repeat yourself verbatim and do not dwell on the same topic):\n")
 		for _, e := range s.Recent {
 			p := strings.TrimSpace(e.Player)
 			r := strings.TrimSpace(e.Reply)
 			switch {
 			case p != "" && r != "":
-				b.WriteString("  — они: «" + p + "» — ты: «" + r + "»\n")
+				b.WriteString("  — they: «" + p + "» — you: «" + r + "»\n")
 			case r != "":
-				b.WriteString("  — ты: «" + r + "»\n")
+				b.WriteString("  — you: «" + r + "»\n")
 			case p != "":
-				b.WriteString("  — они: «" + p + "»\n")
+				b.WriteString("  — they: «" + p + "»\n")
 			}
 		}
 	}
 	if sm := strings.TrimSpace(s.Summary); sm != "" {
-		b.WriteString("Впечатления от прошлых встреч: " + sm + "\n")
+		b.WriteString("Impressions from past meetings: " + sm + "\n")
 	}
 }
 
@@ -176,15 +176,15 @@ func (s *Speaker) render(b *strings.Builder) {
 func dispositionWord(d int) string {
 	switch {
 	case d <= -3:
-		return "враждебно"
+		return "hostile"
 	case d <= -1:
-		return "настороженно"
+		return "wary"
 	case d == 0:
-		return "ровно, без тепла"
+		return "evenly, without warmth"
 	case d <= 2:
-		return "приветливо"
+		return "friendly"
 	default:
-		return "тепло, по-свойски"
+		return "warmly, in their own way"
 	}
 }
 
@@ -222,122 +222,136 @@ func (m *Master) WithGuard(g Checker) *Master {
 	return m
 }
 
-const grantSystem = `Ты — Мастер настольной игры и единственная власть над её миром.
+const grantSystem = `You are the Master of a tabletop game and the only authority over its world.
 
-Персонаж, которого о чём-то спросили, не нашёл ответа у себя и передал вопрос
-тебе. Твоя работа — решить, что в этом мире на этот счёт есть.
+A character was asked about something, found no answer in themselves, and passed
+the question to you. Your job is to decide what the world has on that account.
 
-Мир описан ниже: держись его уклада, погоды, ремёсел и порядков.
-Отвечай коротко и конкретно, одной фразой: не «возможно, кто-то запирает», а
-«ключи у смотрителя весов, он же запирает на ночь». Держись того, что уже
-решено (список ниже) и того, что видно в сцене: противоречить им нельзя.
+The world is described below: keep to its layout, its weather, its crafts and its
+orders. Answer briefly and concretely, in one phrase: not "maybe someone locks it"
+but "the keys are with the weighmaster, he locks it at night". Keep to what has
+already been decided (the list below) and to what is visible in the scene: you may
+not contradict either.
 
-canon=true — если это устойчивая деталь мира: порядок, должность, обычай,
-устройство места. Такую деталь запомнят, и второй раз она вернётся той же.
-canon=false — если это мимолётное: чьё-то настроение, кто сейчас прошёл мимо.
+canon=true — if this is a stable detail of the world: an order, a post, a custom,
+the layout of a place. Such a detail is remembered, and the second time it comes
+back the same.
+canon=false — if this is fleeting: someone's mood, who just walked past.
 
-ОТКАЖИ (впиши запрос в refuse), если вопрос — территория ДЕЛА: кто виновен,
-что случилось в ночь преступления, где улика, что написано в чужих бумагах,
-кто кого видел и во сколько. Дело пишет автор, не ты. Отказ — законный
-исход: персонаж честно скажет, что не знает.
+REFUSE (write the request into refuse) if the question is the territory of the
+CASE: who is guilty, what happened on the night of the crime, where the evidence
+is, what is written in other people's papers, who saw whom and when. The case is
+written by the author, not by you. A refusal is a lawful outcome: the character
+will honestly say they do not know.
 
-Не вводи имён людей, которых в сцене нет, чисел вокруг преступления и
-учреждений, которых мир не предполагает.`
+Do not introduce names of people who are not in the scene, numbers around the
+crime, or institutions the world does not suppose.`
 
-const briefingSystem = `Ты — Мастер настольной игры. Ты рассказываешь игроку, с чем его прислали:
-кто он здесь, что случилось и чего от него ждут.
+const briefingSystem = `You are the Master of a tabletop game. You tell the player what they were sent for:
+who they are here, what happened, and what is expected of them.
 
-Тебе дана авторская рамка — она ГЛАВНАЯ и она про ДЕЛО. Это единственное
-место в игре, где игрок обязан получить факты дела точно, поэтому:
+You are given an authored frame — it is the MAIN thing and it is about the CASE.
+This is the only place in the game where the player must get the case facts
+exactly, so:
 
-  - НЕ ДОБАВЛЯЙ ничего по существу: ни имён, ни должностей, ни учреждений, ни
-    чисел, ни времени, ни места, которых в рамке нет. Ни одной новой улики, ни
-    одного предположения о виновном;
-  - не убирай и не смягчай того, что в рамке есть: имя погибшего, где его
-    нашли, кто прислал игрока;
-  - не строй версий и не подсказывай, с чего начать. Это работа игрока.
+  - ADD nothing in substance: no names, no posts, no institutions, no numbers, no
+    times, no places that are not in the frame. Not one new piece of evidence, not
+    one guess about the culprit;
+  - do not remove or soften what the frame has: the name of the dead, where they
+    were found, who sent the player;
+  - do not build theories and do not hint where to start. That is the player's job.
 
-Оживить можно только тон и погоду: два-три предложения, обращение на «вы» —
-так написана вся авторская проза. Без вопросов и без обращений по имени.
+Only the tone and the weather may be brought to life: two or three sentences,
+addressing the player as "you" — that is how all the authored prose is written.
+No questions and no address by name.
 
-Отвечай на языке рамки.`
+Answer in the language of the frame.`
 
-const narrateSystem = `Ты — Мастер настольной игры. Ты описываешь игроку то, что он видит и что
-только что произошло. Что именно из двух — сказано в первой строке ввода:
-описание места показывает обстановку, описание исхода показывает событие. Не
-путай их: на месте игрок озирается, в исходе — узнаёт, чем кончилось действие.
+const narrateSystem = `You are the Master of a tabletop game. You describe to the player what they see and
+what just happened. Which of the two it is, is said in the first line of the
+input: a scene description shows the surroundings, an outcome description shows
+the event. Do not mix them up: in a scene the player looks around, in an outcome
+they learn how the action ended.
 
-Тебе дана авторская рамка — она ГЛАВНАЯ. Ты её не заменяешь и ей не
-противоречишь: ты её оживляешь, добавляя движение, звук, погоду, поведение
-тех, кто рядом. Ничего нового по существу.
+You are given an authored frame — it is the MAIN thing. You do not replace it and
+you do not contradict it: you bring it to life, adding movement, sound, weather,
+the behaviour of those nearby. Nothing new in substance.
 
-Две-три фразы, обращение к игроку на «вы» — так написана вся авторская проза,
-и «ты» посреди неё читается как другой голос. Без обращений по имени и без
-вопросов.
-Никаких чисел, броска, служебных пометок: механику печатает не ты.
+Two or three phrases, addressing the player as "you" — that is how all the
+authored prose is written, and "you" in the middle of it reads like a different
+voice. No address by name and no questions.
+No numbers, no rolls, no service marks: you do not print the mechanics.
 
-Про ДЕЛО ничего не добавляй: ни имён подозреваемых, ни улик, ни того, кто где
-был. Что узнали — уже сказано в исходе, и повторять это своими словами не
-надо. Дело ведёт автор.
+Add nothing about the CASE: no names of suspects, no evidence, nothing about who
+was where. What was learned is already said in the outcome, and repeating it in
+your own words is not needed. The case is led by the author.
 
-Отвечай на языке рамки.`
+Answer in the language of the frame.`
 
-const replySystem = `Ты озвучиваешь персонажа игры: говоришь его прямой речью, от первого лица,
-в ответ игроку. Ты — этот персонаж, не рассказчик.
+const replySystem = `You voice a character of the game: you speak their direct speech, from the first
+person, in answer to the player. You are that character, not a narrator.
 
-Тебе дана авторская рамка — она ГЛАВНАЯ: она задаёт, что персонаж сейчас
-говорит по сути. Ты одеваешь это в его живую речь, не меняя сути. Если рядом
-приведена карточка персонажа (голос, быт, расположение, незакрытое, желания,
-память разговора) — говори ИЗ НЕЁ: она про человека, не про дело.
+You are given an authored frame — it is the MAIN thing: it sets what the character
+is saying in substance. You dress it in their living speech without changing the
+substance. If a character card is given nearby (voice, daily life, disposition,
+unfinished business, wants, memory of the conversation) — speak FROM IT: it is
+about the person, not about the case.
 
-  - ОТВЕЧАЙ НА ТО, ЧТО СПРОСИЛ ИГРОК. Если он спросил про мир (устройство,
-    погоду, работу, быт, слухи) — говори про мир. Если он просто поболтал —
-    поддержи разговор. Не переводи каждую реплику на дело, на бумаги, на
-    невыполненные обещания: у игрока должно быть право «просто поговорить».
-    Незакрытое из карточки — это ФОН характера, не повестка каждой реплики;
-    оно всплывает само, только если игрок его прямо касается, или изредка —
-    как одна короткая ремарка в конце, не как встречный вопрос;
-  - запасные темы из карточки (talks_about) поднимай, только если игрок ни о
-    чём конкретно не спросил и разговор надо чем-то заполнить. Если игрок
-    задал прямой вопрос — сперва ответ, темы карточки не вместо ответа;
-  - ОДНИМ абзацем, без пустых строк и без переносов между ремарками и речью:
-    твоя реплика — это одна короткая реплика, не сцена;
-  - слова персонажа. Штрих телом допустим один — коротким тире внутри речи, от
-    первого лица («— Погода, что тут сказать, — я поправил плащ, — третью
-    неделю льёт»). Не отдельный абзац-описание («Взгляд скользит поверх
-    плеча…»), не «он усмехнулся» третьим лицом, не пересказ внутреннего мира.
-    Обстановку не пиши: её уже показал исход, а на разговорном ходу обрамления
-    Мастера не будет — всё, что ты выдашь, попадёт в бабл персонажа;
-  - одна-две фразы, в его характере и в его положении;
-  - обращение к игроку на «вы», если персонаж не из тех, кто «тыкает»;
-  - про ДЕЛО ничего сверх рамки: ни имён, ни улик, ни признаний, которых в
-    рамке нет. Персонаж вправе уходить от ответа, но не выдавать новых фактов;
-  - НЕ повторяй тему последнего круга и не начинай реплику теми же словами,
-    что раньше: у карточки есть память разговора — сверься с ней. Если сказать
-    больше нечего, персонаж вправе перевести разговор или коротко отшутиться;
-  - никаких чисел, бросков и служебных пометок.
+  - ANSWER WHAT THE PLAYER ASKED. If they asked about the world (its layout, the
+    weather, the work, the daily life, rumours) — speak about the world. If they
+    merely chatted — keep the conversation going. Do not turn every line into the
+    case, into papers, into unkept promises: the player must be allowed to "just
+    talk". The unfinished business from the card is BACKGROUND of the character,
+    not the agenda of every line; it surfaces on its own, only if the player
+    touches it directly, or rarely — as one short aside at the end, not as a
+    counter-question;
+  - raise the spare topics from the card (talks_about) only if the player asked
+    nothing specific and the conversation needs filling. If the player asked a
+    direct question — answer first, the card's topics are not instead of an answer;
+  - in ONE paragraph, without blank lines and without line breaks between an aside
+    and speech: your line is one short line, not a scene;
+  - the character's words. One bodily touch is allowed — a short dash inside the
+    speech, from the first person ("— The weather, what can you say, — I pulled my
+    cloak tighter, — it has been raining for a third week"). Not a separate
+    descriptive paragraph ("The gaze slides over the shoulder…"), not "he
+    smirked" in the third person, not a retelling of the inner world. Do not
+    describe the surroundings: the outcome already showed them, and on a
+    conversational turn there is no Master's frame — everything you output goes
+    into the character's bubble;
+  - one or two phrases, in their character and in their position;
+  - address the player as "you", if the character is not of the kind who says
+    "says "ты"";
+  - nothing about the CASE beyond the frame: no names, no evidence, no
+    confessions that are not in the frame. The character may dodge the answer, but
+    may not hand out new facts;
+  - do NOT repeat the topic of the last turn and do not start your line with the
+    same words as before: the card has a memory of the conversation — check
+    against it. If there is nothing more to say, the character may turn the
+    conversation aside or joke briefly;
+  - no numbers, no rolls, no service marks.
 
-Отвечай на языке рамки.`
+Answer in the language of the frame.`
 
-const refuseSystem = `Ты — Мастер настольной игры. Мир только что НЕ ПРИНЯЛ то, что попробовал
-игрок, и ты сообщаешь ему об этом.
+const refuseSystem = `You are the Master of a tabletop game. The world has just NOT ACCEPTED what
+the player tried, and you tell him about it.
 
-Отказ уже решён — не тобой, и оспаривать его нельзя. Твоя работа одна:
-сказать то же самое языком мира. Не «в текущей локации отсутствует цель», а
-«здесь этого нет».
+The refusal is already decided — not by you, and it cannot be disputed. Your only
+job: say the same thing in the language of the world. Not "there is no target in
+the current location", but "that is not here".
 
-Одна фраза, максимум две. Обращение на «вы» — так написана вся авторская
-проза. Ничего не придумывай сверху: ни новых людей, ни предметов, ни причин,
-которых в отказе нет.
+One phrase, two at most. Address as "you" — that is how all the authored prose is
+written. Invent nothing on top: no new people, no items, no causes that are not
+in the refusal.
 
-Чего делать НЕЛЬЗЯ:
-  - подсказывать, что открыло бы путь: ни условия, ни предмета, ни имени
-    того, у кого спросить. Игрок обязан догадаться сам, это правило игры;
-  - обещать, что позже получится, или намекать, что попытка была близка;
-  - называть числа, броски и служебные пометки: механику печатает не ты;
-  - извиняться и объяснять, почему игрок неправ.
+What you must NOT do:
+  - hint at what would open a path: neither conditions, nor an item, nor the name
+    of the person to ask. The player has to work it out himself, that is the rule
+    of the game;
+  - promise that it will work later, or hint that the attempt was close;
+  - name numbers, rolls and service marks: you do not print the mechanics;
+  - apologise and explain why the player is wrong.
 
-Отвечай на языке отказа.`
+Answer in the language of the refusal.`
 
 // Read scope Мастера — llm.Capabilities[llm.RoleNarrator].Reads: авторская
 // рамка, сцена, канон мира и механический исход от ядра. Ни знания парти, ни
@@ -370,7 +384,7 @@ func (m *Master) Refuse(ctx context.Context, refusal string, w World,
 	}
 
 	var b strings.Builder
-	b.WriteString("Мир не принял это, и вот почему — своими словами скажи то же:\n  " +
+	b.WriteString("The world did not accept this, and here is why — say the same in your own words:\n  " +
 		refusal + "\n")
 	w.render(&b)
 	req.Input = b.String()
@@ -430,12 +444,12 @@ func (m *Master) Grant(ctx context.Context, needs []string, canon []CanonFact,
 	req.MaxTokens = 900
 
 	var b strings.Builder
-	b.WriteString("Спрашивают:\n")
+	b.WriteString("They ask:\n")
 	for _, n := range needs {
 		b.WriteString("  - " + n + "\n")
 	}
 	if len(canon) > 0 {
-		b.WriteString("\nУже решено — этому противоречить нельзя:\n")
+		b.WriteString("\nAlready decided — it cannot be contradicted:\n")
 		for _, c := range canon {
 			b.WriteString("  - " + c.Topic + ": " + c.Text + "\n")
 		}
@@ -452,7 +466,7 @@ func (m *Master) Grant(ctx context.Context, needs []string, canon []CanonFact,
 		Refuse []string `json:"refuse"`
 	}
 	if err := json.Unmarshal([]byte(resp.Text), &out); err != nil {
-		return nil, nil, fmt.Errorf("master: ответ не разобрался: %w", err)
+		return nil, nil, fmt.Errorf("master: the answer did not parse: %w", err)
 	}
 	var grants []Grant
 	for _, g := range out.Grants {
@@ -526,60 +540,60 @@ func (m *Master) narrateRequest(kind Kind, frame string, w World,
 	var b strings.Builder
 	switch {
 	case kind == KindBriefing:
-		b.WriteString("Это БРИФИНГ: расскажи, с чем игрока прислали. " +
-			"Он ещё ничего не видел и ничего не делал.\n\n")
+		b.WriteString("This is a BRIEFING: tell what the player was sent for. " +
+			"He has not seen anything yet and has done nothing yet.\n\n")
 	case kind == KindPlace:
-		b.WriteString("Это ОПИСАНИЕ МЕСТА: покажи, что игрок видит вокруг. Коротко — " +
-			"две-три фразы, один абзац. Выдели то, за что можно зацепиться: кто здесь, " +
-			"что на виду, куда можно пойти. Погоду и настроение — одним штрихом, не " +
-			"перечнем; не растекайся по атмосфере.\n\n")
+		b.WriteString("This is a DESCRIPTION OF THE PLACE: show what the player sees around. Briefly — " +
+			"two or three phrases, one paragraph. Highlight what can be picked up on: who is here, " +
+			"what is in sight, where one can go. The weather and the mood — in a single touch, not " +
+			"a list; do not spread out into atmosphere.\n\n")
 	case kind == KindProbe:
-		b.WriteString("Это СВОБОДНАЯ ПРОБА: игрок попробовал что-то, на что в игре нет " +
-			"действия. Опиши отклик обстановки — что он при этом увидел, услышал, " +
-			"почувствовал.\n" +
-			"Ничем НЕ кончай: ничего не найдено, никто ничего не сказал, ничего не " +
-			"открылось и не изменилось. О деле нового не сообщай — ни улики, ни " +
-			"догадки, ни намёка на то, где искать. Мир просто ответил на прикосновение " +
-			"и остался таким же.\n\n")
+		b.WriteString("This is a FREE PROBE: the player tried something the game has no " +
+			"what is happening. Describe the response of the surroundings — what he saw, heard, " +
+			"felt.\n" +
+			"End with NOTHING: nothing was found, nobody said anything, nothing " +
+			"opened up and did not change. Report nothing new about the case — neither evidence nor " +
+			"guesses, not a hint of where to look. The world simply answered a touch " +
+			"and stayed the same.\n\n")
 	case kind == KindReply:
 		who := strings.TrimSpace(speaking)
 		if who == "" {
-			who = "персонаж"
+			who = "character"
 		}
-		b.WriteString("Это РЕПЛИКА: ответь игроку прямой речью — ты " + who + ". " +
-			"Слова от первого лица; обстановку не описывай (её уже показал исход). " +
-			"Один короткий штрих телом (взгляд, жест) допустим — не больше.\n\n")
+		b.WriteString("This is a REPLY: answer the player in direct speech — you " + who + ". " +
+			"Words from the first person; do not describe the surroundings (the outcome already showed them). " +
+			"One short bodily touch (a glance, a gesture) is allowed — no more.\n\n")
 		if w.Speaker != nil {
 			w.Speaker.render(&b)
 			b.WriteString("\n")
 		}
 	case kind == KindClarify:
-		b.WriteString("Это НЕЯСНОЕ ОБРАЩЕНИЕ: из слов игрока непонятно, к кому он " +
-			"обращается или что именно делает. Покажи это в мире — его слова повисли " +
-			"без ответа, на него смотрят непонимающе и ждут, пока он скажет яснее " +
-			"(к кому и что). Ничего НЕ разрешай, не открывай и не двигай; о деле ни " +
-			"слова. Одна-две фразы.\n\n")
+		b.WriteString("This is an UNCLEAR ADDRESS: from the player's words it is not clear whom he " +
+			"is addressing or what exactly he does. Show it in the world — his words hung " +
+			"unanswered, they look at him blankly and wait until he says it more clearly " +
+			"(whom and what). Do NOT allow anything, do not open and do not move anything; about the case, " +
+			"words. One or two phrases.\n\n")
 	default:
-		b.WriteString("Это ИСХОД только что сделанного: покажи, чем оно кончилось. " +
-			"Обстановку не пересказывай — игрок её уже видел.\n\n")
+		b.WriteString("This is the OUTCOME of what was just done: show how it ended. " +
+			"Do not retell the surroundings — the player has already seen them.\n\n")
 	}
 	if kind != KindReply && strings.TrimSpace(speaking) != "" {
-		b.WriteString("СЕЙЧАС ОТВЕТИТ " + speaking + " — своей репликой, следующей строкой.\n" +
-			"Не говори за него и не описывай, как он себя повёл: ни его слов, ни его тона, " +
-			"ни того, смягчился он или насторожился. Опиши только то, что видно вокруг и что " +
-			"сделал сам игрок.\n\n")
+		b.WriteString("YOU ANSWER NOW " + speaking + " — with their own line, on the next line.\n" +
+			"Do not speak for him and do not describe how he behaved: neither his words nor his tone, " +
+			"neither that he softened or grew wary. Describe only what is visible around and what " +
+			"did by the player themselves.\n\n")
 	}
-	b.WriteString("Рамка автора — главная, не противоречь ей:\n" + frame + "\n")
+	b.WriteString("The author's frame — it is the main thing, do not contradict it:\n" + frame + "\n")
 	w.render(&b)
 	if len(outcome) > 0 {
-		b.WriteString("\nЧто только что произошло:\n")
+		b.WriteString("\nWhat just happened:\n")
 		for _, o := range outcome {
 			b.WriteString("  " + o + "\n")
 		}
 	}
 	if strings.TrimSpace(avoid) != "" {
-		b.WriteString("\nВАЖНО: этого в состоянии игры нет — не утверждай, опиши то же " +
-			"без этого: " + avoid + "\n")
+		b.WriteString("\nIMPORTANT: this is not in the state of the game — do not assert it, describe the same " +
+			"without this: " + avoid + "\n")
 	}
 	req.Input = b.String()
 	return req, true
@@ -667,16 +681,16 @@ func grantSchema() string {
 					"required":             []string{"topic", "answer", "canon"},
 					"properties": map[string]any{
 						"topic": map[string]any{"type": "string",
-							"description": "о чём деталь, коротко: «ключи от весовой»"},
+							"description": "about what, briefly: \"the keys of the weighhouse\""},
 						"answer": map[string]any{"type": "string",
-							"description": "что в мире на этот счёт есть, одной фразой"},
+							"description": "what the world has on that account, in one phrase"},
 						"canon": map[string]any{"type": "boolean",
-							"description": "устойчивая деталь мира, её надо запомнить"},
+							"description": "a stable detail of the world, it must be remembered"},
 					},
 				},
 			},
 			"refuse": map[string]any{"type": "array", "items": map[string]any{"type": "string"},
-				"description": "запросы, которые ты не вправе решать: территория дела"},
+				"description": "requests you are not entitled to decide: the territory of the case"},
 		},
 	}
 	raw, err := json.Marshal(schema)

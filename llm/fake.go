@@ -7,9 +7,9 @@ import (
 	"sync"
 )
 
-// Fake — детерминированный провайдер: тесты и офлайновые прогоны не должны
-// зависеть от сети. Токены считаются от длины текста, поэтому стоимость
-// воспроизводима, как и всё остальное в этом проекте.
+// Fake — a deterministic provider: tests and offline runs must not depend on
+// the network. Tokens are counted from the length of the text, so the cost is
+// reproducible, like everything else in this project.
 type Fake struct {
 	name   string
 	strict bool
@@ -24,7 +24,7 @@ func NewFake(name string, strict bool) *Fake {
 	return &Fake{name: name, strict: strict}
 }
 
-// FailWith заставляет провайдер отказывать — для проверки фолбэков.
+// FailWith makes the provider fail — for testing fallbacks.
 func (f *Fake) FailWith(err error) *Fake {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -32,7 +32,8 @@ func (f *Fake) FailWith(err error) *Fake {
 	return f
 }
 
-// ReplyWith задаёт ответ. По умолчанию ответ выводится из роли и ввода.
+// ReplyWith sets the answer. By default the answer is derived from the role
+// and the input.
 func (f *Fake) ReplyWith(reply func(Request) string) *Fake {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -60,8 +61,8 @@ func (f *Fake) Complete(_ context.Context, model string, r Request) (Response, e
 	if f.reply != nil {
 		text = f.reply(r)
 	}
-	// Четыре символа на токен — грубо, но стабильно, а стабильность здесь
-	// важнее точности: цена в тестах должна быть предсказуемой.
+	// Four characters per token — rough but stable, and stability matters
+	// more than accuracy here: the price in tests has to be predictable.
 	return Response{
 		Text: text,
 		Usage: Usage{
@@ -71,9 +72,9 @@ func (f *Fake) Complete(_ context.Context, model string, r Request) (Response, e
 	}, nil
 }
 
-// Stream отдаёт тот же ответ, что Complete, но дельтами по словам —
-// детерминированный стенд-ин потоковой генерации для тестов проводки. Ошибка и
-// учёт вызова — как у Complete.
+// Stream hands out the same answer as Complete, but as word-sized deltas —
+// a deterministic stand-in for streaming generation, for wiring tests. The
+// error and the call accounting are the same as in Complete.
 func (f *Fake) Stream(ctx context.Context, model string, r Request) (Stream, error) {
 	resp, err := f.Complete(ctx, model, r)
 	if err != nil {

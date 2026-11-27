@@ -11,26 +11,29 @@ import (
 	"github.com/kliuchnikovv/dnd/store"
 )
 
-// Result — исход разбора. Ровно одно из трёх: действие, свободная проба или
-// уточняющий вопрос. Исхода-тупика нет: приземляется всё (ADR-0003, T1).
+// Result — the outcome of parsing. Exactly one of three: an action, a free
+// probe, or a clarifying question. There is no dead-end outcome: everything
+// lands (ADR-0003, T1).
 type Result struct {
 	Intent *core.Intent
-	// Clarify — вопрос игроку. Парсер договаривается на границе словаря,
-	// а не отбивает ввод: отказ без предложения и есть та клетка, которой
-	// боятся в закрытом словаре.
+	// Clarify — a question to the player. The parser negotiates at the edge of
+	// the vocabulary rather than rejecting the input: a refusal without an
+	// offer is exactly the trap a closed vocabulary is afraid of.
 	Clarify string
-	// Candidate — ввод, не покрытый словарём. Кандидат в новый глагол.
-	// Игроку не показывается: это сигнал метрике о том, где словарь узок.
+	// Candidate — input not covered by the vocabulary. A candidate for a new
+	// verb. Not shown to the player: it is a signal to the metric about where
+	// the vocabulary is narrow.
 	Candidate string
-	// Probe — свободная проба: что игрок пробует, когда словарь такого не
-	// выражает. Не отказ, а приземление (ADR-0003, T1): отклик описывает
-	// Мастер, а если проба легла на авторскую цель — её резолвит ядро.
+	// Probe — a free probe: what the player tries when the vocabulary cannot
+	// express it. Not a refusal but a landing (ADR-0003, T1): the Master
+	// describes the response, and if the probe lands on an authored goal, the
+	// core resolves it.
 	Probe string
-	// Class — класс предложенного глагола, пуст если глагол не предлагался.
+	// Class — the class of the proposed verb, empty if no verb was proposed.
 	Class core.VerbClass
-	// Reply — безоценочная реплика Мастера, пришедшая тем же вызовом. Только
-	// в чат-режиме; в обычном разборе её никто не просит. Об исходе она не
-	// знает и знать не может — бросок ещё не сделан.
+	// Reply — the Master's non-committal line, arriving in the same call. Only
+	// in chat mode; in ordinary parsing nobody asks for it. It knows nothing
+	// about the outcome and cannot know it — the roll has not been made yet.
 	Reply string
 }
 
@@ -39,10 +42,10 @@ func (r Result) Accepted() bool { return r.Intent != nil }
 type Parser struct {
 	gw      *llm.Gateway
 	metrics *Metrics
-	// chat — режим одного вызова: модель разбирает фразу и тем же ответом
-	// отвечает игроку. Флаг, а не отдельный тип: разбор и проверка значений
-	// у обоих режимов одни и те же, и вторая копия validate разъехалась бы с
-	// первой молча.
+	// chat — the single-call mode: the model parses the phrase and answers the
+	// player in the same response. A flag rather than a separate type: parsing
+	// and value validation are the same in both modes, and a second copy of
+	// validate would drift from the first silently.
 	chat bool
 }
 
@@ -50,8 +53,8 @@ func NewParser(gw *llm.Gateway) *Parser {
 	return &Parser{gw: gw, metrics: NewMetrics()}
 }
 
-// NewChatParser — парсер чат-режима: один вызов даёт и разбор, и реплику
-// Мастера. Эксперимент рядом с основным путём, а не вместо него.
+// NewChatParser — the chat-mode parser: one call gives both the parse and the
+// Master's line. An experiment alongside the main path, not in place of it.
 func NewChatParser(gw *llm.Gateway) *Parser {
 	return &Parser{gw: gw, metrics: NewMetrics(), chat: true}
 }
@@ -163,7 +166,7 @@ clarify: к кому обращён вопрос, известно.
 
 Разговор идёт с e_bern
 Игрок: «достаю из кармана»
-Ответ: {"outcome":"clarify","clarify":"Что вы достаёте?"}
+Ответ: {"outcome":"clarify","clarify":"What are you taking out?"}
 Уточняют само действие (что достаёте), не адресата: собеседник известен.
 
 При себе: i_writ — Предписание магистрата; сцена: e_bern — Берн, стражник
@@ -181,9 +184,10 @@ clarify: к кому обращён вопрос, известно.
 Ответ: {"outcome":"free_probe","probe":"наваливается плечом на дверь","class":"attack"}
 Форма понятна — это возня и сила. Насколько это трудно, решает игра.`
 
-// chatAddendum — то, чем чат-режим отличается от разбора: разобрав фразу,
-// модель тем же ответом отвечает игроку. Добавка, а не свой промпт: правила
-// разбора у режимов одни, и второй их экземпляр разъехался бы с первым.
+// chatAddendum — what chat mode adds to parsing: having parsed the phrase,
+// the model answers the player in the same response. An addendum rather than a
+// prompt of its own: the parsing rules are the same in both modes, and a
+// second instance of them would drift from the first.
 const chatAddendum = `
 
 Кроме разбора ты ОТВЕЧАЕШЬ игроку — голосом Мастера, в поле reply.
@@ -205,16 +209,18 @@ const chatAddendum = `
 Одна-две фразы, на «вы», языком мира. Ни чисел, ни броска, ни служебных
 пометок: механику печатает не ты.`
 
-// Parse переводит текст в интент. Возвращает ошибку только на отказе шлюза
-// или сломанном ответе; непонятый ввод — это Result, а не ошибка.
+// Parse translates text into an intent. It returns an error only on a gateway
+// refusal or a broken response; input it did not understand is a Result, not
+// an error.
 func (p *Parser) Parse(ctx context.Context, text string, hint SceneHint, req llm.Request) (Result, error) {
 	res, repair, err := p.attempt(ctx, text, hint, req, "")
 	if err != nil {
 		return Result{}, err
 	}
-	// Один раунд починки. Слабая модель игнорирует инструкцию об обязательном
-	// поле, но исправляется, когда ей называют пропущенное. Второго раунда нет
-	// намеренно: дальше это уже не недопонимание, а неподходящий глагол.
+	// One round of repair. A weak model ignores the instruction about the
+	// required field, but corrects itself when the missing field is named.
+	// There is deliberately no second round: beyond that it is no longer a
+	// misunderstanding but an unsuitable verb.
 	if repair != "" {
 		res, _, err = p.attempt(ctx, text, hint, req, repair)
 		if err != nil {
@@ -235,13 +241,13 @@ func (p *Parser) attempt(ctx context.Context, text string, hint SceneHint,
 		req.Schema = chatSchemaJSONFor(hint)
 		req.System += chatAddendum
 	}
-	req.Input = "Сцена:\n" + hint.Render() + "\nИгрок пишет: " + text +
-		"\n\nЕсли действие направлено на кого-то или что-то из сцены — ОБЯЗАТЕЛЬНО заполни " +
-		"target его идентификатором. Игрок называет цель своими словами и в своём падеже " +
-		"(«бочки» это p_barrels); сопоставь сам."
+	req.Input = "Scene:\n" + hint.Render() + "\nThe player writes: " + text +
+		"\n\nIf the action is aimed at someone or something from the scene — you MUST fill " +
+		"target with its identifier. The player names the target in their own words and in " +
+		"(\"the barrels\" is p_barrels); match it yourself."
 	if repair != "" {
-		req.Input += "\n\nПредыдущий ответ был неполон: " + repair +
-			"\nВерни тот же глагол, заполнив пропущенное значением из сцены."
+		req.Input += "\n\nThe previous answer was incomplete: " + repair +
+			"\nReturn the same verb, filling the missing field with a value from the scene."
 	}
 
 	resp, err := p.gw.Do(ctx, req)
@@ -250,26 +256,27 @@ func (p *Parser) attempt(ctx context.Context, text string, hint SceneHint,
 	}
 	var raw reply
 	if err := json.Unmarshal([]byte(resp.Text), &raw); err != nil {
-		return Result{}, "", fmt.Errorf("intent: ответ не разобрался: %w", err)
+		return Result{}, "", fmt.Errorf("intent: reply did not parse: %w", err)
 	}
 	res, repairNext := p.validate(raw, hint, text)
-	// Реплика проверке значений не подлежит: она не ссылается на сцену, а
-	// описывает то, что игрок только что сделал. Пустая — законный исход:
-	// надстройка не должна быть условием работы хода.
+	// The reply is not subject to value validation: it does not refer to the
+	// scene but describes what the player has just done. Empty is a legitimate
+	// outcome: the overlay must not be a condition for the turn to work.
 	res.Reply = strings.TrimSpace(raw.Reply)
 	return res, repairNext, nil
 }
 
-// observe записывает метрику один раз по окончательному результату: иначе
-// раунд починки считался бы отказом дважды.
+// observe records the metric once, by the final result: otherwise a repair
+// round would be counted as a refusal twice.
 func (p *Parser) observe(res Result) {
 	p.metrics.Observe(res.Class, outcomeOf(res))
 }
 
-// outcomeOf переводит результат в исход для метрики. Три значения, а не два:
-// проба — не отказ и не принятие. Считать её непонятым вводом значило бы
-// сломать единственный сигнал о том, где словарь действительно узок, — а
-// приземляется теперь всё, и доля «непонятого» иначе поехала бы в единицу.
+// outcomeOf turns the result into an outcome for the metric. Three values, not
+// two: a probe is neither a refusal nor an acceptance. Counting it as
+// unrecognised input would break the only signal about where the vocabulary is
+// genuinely narrow — everything lands now, so the share of "unrecognised"
+// would otherwise drift to one.
 func outcomeOf(res Result) Observed {
 	switch {
 	case res.Accepted():
@@ -281,16 +288,18 @@ func outcomeOf(res Result) Observed {
 	}
 }
 
-// probeText — что игрок пробует. Доводчик берёт его собственные слова: модель
-// поле не обязана заполнять, а описывать пробу бледно лучше, чем никак.
+// probeText — what the player is trying. The advocate takes their own words:
+// the model is not obliged to fill the field, and describing the probe faintly
+// is worse than not describing it at all.
 func probeText(raw reply, text string) string {
 	return fallback(strings.TrimSpace(raw.Probe), strings.TrimSpace(text))
 }
 
-// probeClass — предложенная моделью форма свободной пробы, проверенная по
-// реестру ЯДРА. Выдуманное значение не «неизвестный класс», а отсутствие
-// подсказки: принять его на слово значило бы дать модели заводить категории в
-// домене. Ни сложности, ни легальности подсказка не несёт — их решает ядро.
+// probeClass — the model-proposed shape of a free probe, checked against the
+// CORE's registry. An invented value is not an "unknown class" but the absence
+// of a hint: taking it at face value would let the model invent categories in
+// the domain. The hint carries neither difficulty nor legality — the core
+// decides those.
 func probeClass(raw reply) core.VerbClass {
 	c, ok := core.LookupClass(strings.TrimSpace(raw.Class))
 	if !ok {
@@ -307,24 +316,24 @@ func probeClass(raw reply) core.VerbClass {
 func (p *Parser) validate(raw reply, hint SceneHint, text string) (Result, string) {
 	switch raw.Outcome {
 	case OutcomeClarify:
-		return Result{Clarify: fallback(raw.Clarify, "уточни, что именно ты делаешь")}, ""
+		return Result{Clarify: fallback(raw.Clarify, "say what exactly you are doing")}, ""
 	case OutcomeFreeProbe:
 		return Result{Probe: probeText(raw, text), Class: probeClass(raw)}, ""
 	case OutcomeUnsupported:
 		// Приземляется пробой, но сигнал о узости словаря сохраняется: метрика
 		// меряет именно его, и без него не видно, ГДЕ словарь узок.
 		return Result{Probe: probeText(raw, text), Class: probeClass(raw),
-			Candidate: fallback(raw.Reason, "словарь такого не покрывает")}, ""
+			Candidate: fallback(raw.Reason, "the dictionary does not cover that")}, ""
 	case OutcomeIntent:
 	default:
-		return Result{Clarify: "не разобрал, повтори иначе"}, ""
+		return Result{Clarify: "could not parse that, say it another way"}, ""
 	}
 
 	def, ok := core.LookupVerb(raw.Verb)
 	if !ok {
 		// Глагола нет в реестре — класс неизвестен, значит это не отказ
 		// конкретного класса, а промах модели по схеме.
-		return Result{Clarify: "не разобрал, повтори иначе"}, ""
+		return Result{Clarify: "could not parse that, say it another way"}, ""
 	}
 
 	reject := func(msg string) (Result, string) {
@@ -398,12 +407,12 @@ func (p *Parser) validate(raw reply, hint SceneHint, text string) (Result, strin
 		// попасть.
 		if need.Target && raw.Target == "" {
 			if names := targetNames(hint); names != "" {
-				msg = "к кому или к чему? здесь: " + names
+				msg = "to whom or to what? here: " + names
 			}
 		}
 		// Пропущенный обязательный аргумент — единственный случай, который
 		// стоит починить: глагол угадан, не хватает ссылки на сцену.
-		return Result{Clarify: msg, Class: def.Class}, "не заполнено обязательное поле — " + msg
+		return Result{Clarify: msg, Class: def.Class}, "required field not filled — " + msg
 	}
 	// Аргумент, которого глагол не берёт, до ядра не доходит. Модель со строгой
 	// схемой заполняет поля, потому что они в required, а не потому что они
@@ -418,17 +427,17 @@ func (p *Parser) validate(raw reply, hint SceneHint, text string) (Result, strin
 		raw.Node = ""
 	}
 	if raw.Target != "" && !hint.hasEntity(raw.Target) {
-		return reject("этого здесь нет — кого ты имеешь в виду?")
+		return reject("that is not here — whom do you mean?")
 	}
 	if raw.Topic != "" && !hint.hasTopic(raw.Topic) {
-		return reject("парти об этом ещё ничего не знает")
+		return reject("the party knows nothing about this yet")
 	}
 	if raw.Node != "" && !hint.hasNode(raw.Node) {
-		return reject("туда отсюда не пройти")
+		return reject("you cannot get there from here")
 	}
 	for _, f := range raw.Facts {
 		if !hint.hasTopic(f) {
-			return reject("такого факта парти не знает")
+			return reject("the party does not know such a fact")
 		}
 	}
 

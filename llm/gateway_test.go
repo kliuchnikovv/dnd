@@ -435,7 +435,7 @@ func TestDumpWritesExchangeInOneCall(t *testing.T) {
 	if w.writes != 1 {
 		t.Errorf("дамп обмена ушёл %d вызовами Write, ожидался 1", w.writes)
 	}
-	if !strings.Contains(w.buf.String(), "схема: {}") {
+	if !strings.Contains(w.buf.String(), "schema: {}") {
 		t.Errorf("схема пропала из дампа: %q", w.buf.String())
 	}
 }

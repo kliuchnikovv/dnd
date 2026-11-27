@@ -1,12 +1,13 @@
 package llm
 
-// Target — куда идёт роль: провайдер плюс модель.
+// Target — where a role goes: a provider plus a model.
 type Target struct {
 	Provider Provider
 	Model    string
 }
 
-// Router держит цепочку целей на роль: первая основная, остальные фолбэки.
+// Router holds a chain of targets per role: the first is primary, the rest
+// are fallbacks.
 type Router struct {
 	chains map[Role][]Target
 	cheap  map[Role][]Target
@@ -16,20 +17,20 @@ func NewRouter() *Router {
 	return &Router{chains: map[Role][]Target{}, cheap: map[Role][]Target{}}
 }
 
-// Route задаёт цепочку для роли. Порядок значим.
+// Route sets the chain for a role. The order matters.
 func (r *Router) Route(role Role, targets ...Target) *Router {
 	r.chains[role] = targets
 	return r
 }
 
-// RouteCheap задаёт цепочку для дешёвого тира этой роли. Необязательна: без
-// неё дешёвый запрос идёт основной цепочкой, а не падает.
+// RouteCheap sets the chain for the cheap tier of this role. It is optional:
+// without it a cheap request goes through the main chain rather than failing.
 func (r *Router) RouteCheap(role Role, targets ...Target) *Router {
 	r.cheap[role] = targets
 	return r
 }
 
-// ChainFor выбирает цепочку по роли и уровню действия.
+// ChainFor picks the chain by role and action tier.
 func (r *Router) ChainFor(role Role, tier Tier) []Target {
 	if tier == TierCheap && len(r.cheap[role]) > 0 {
 		return r.filter(role, r.cheap[role])
@@ -37,9 +38,10 @@ func (r *Router) ChainFor(role Role, tier Tier) []Target {
 	return r.Chain(role)
 }
 
-// Chain возвращает цепочку, отбрасывая цели, недопустимые для этой роли:
-// роль, предлагающая ядру что-либо, не пойдёт к провайдеру без гарантии
-// схемы. Пригодность решает реестр капабилити — здесь её только исполняют.
+// Chain returns the chain, dropping targets that are not admissible for this
+// role: a role that proposes something to the core will not go to a provider
+// without a schema guarantee. The capability registry decides suitability —
+// here it is only carried out.
 func (r *Router) Chain(role Role) []Target { return r.filter(role, r.chains[role]) }
 
 func (r *Router) filter(role Role, in []Target) []Target {
@@ -53,7 +55,7 @@ func (r *Router) filter(role Role, in []Target) []Target {
 	return out
 }
 
-// Declared сообщает, объявлена ли роль вообще — отдельно от того, прошла ли
-// она фильтр пригодности. Нужно, чтобы различать «не настроено» и
-// «настроено небезопасно».
+// Declared reports whether the role is declared at all — separately from
+// whether it passed the suitability filter. It is needed to tell "not
+// configured" from "configured unsafely".
 func (r *Router) Declared(role Role) bool { return len(r.chains[role]) > 0 }

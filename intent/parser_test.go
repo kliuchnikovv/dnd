@@ -127,7 +127,7 @@ func TestRejectsUnknownTopicEvenWhenModelProposesIt(t *testing.T) {
 	if got.Accepted() {
 		t.Fatal("пропущена тема вне банка знаний — защита от угадывания дырява")
 	}
-	if !strings.Contains(got.Clarify, "не знает") {
+	if !strings.Contains(got.Clarify, "knows nothing") {
 		t.Errorf("сообщение об отказе: %q", got.Clarify)
 	}
 }
@@ -200,7 +200,7 @@ func TestHintLeaksNeitherTruthNorUnknownFacts(t *testing.T) {
 			t.Errorf("подсказка содержит %q", leak)
 		}
 	}
-	if !strings.Contains(rendered, "Известные темы") {
+	if !strings.Contains(rendered, "Known topics") {
 		t.Error("подсказка не перечисляет темы — модель не сможет их выбрать")
 	}
 }
@@ -307,7 +307,7 @@ func TestVerbWithoutRequiredTargetBecomesClarify(t *testing.T) {
 	if got.Accepted() {
 		t.Fatal("talk_to без цели принят как действие")
 	}
-	if !strings.Contains(got.Clarify, "к кому") {
+	if !strings.Contains(got.Clarify, "to whom") {
 		t.Errorf("вопрос не про цель: %q", got.Clarify)
 	}
 	if got.Class != core.ClassSocial {
@@ -436,7 +436,7 @@ func containsStr(list []string, s string) bool {
 func parserRepairing(t *testing.T, first, second string) (*Parser, *llm.Fake) {
 	t.Helper()
 	f := llm.NewFake("fake", true).ReplyWith(func(r llm.Request) string {
-		if strings.Contains(r.Input, "Предыдущий ответ был неполон") {
+		if strings.Contains(r.Input, "The previous answer was incomplete") {
 			return second
 		}
 		return first
@@ -488,7 +488,7 @@ func TestRepairFiresWhenNameIsAbsentFromText(t *testing.T) {
 	if n := len(f.Calls()); n != 2 {
 		t.Errorf("вызовов %d, ожидалось 2", n)
 	}
-	if !strings.Contains(f.Calls()[1].Input, "к кому") {
+	if !strings.Contains(f.Calls()[1].Input, "to whom") {
 		t.Errorf("в починку не попало пропущенное поле")
 	}
 }
@@ -610,14 +610,14 @@ func TestPromptCarriesTheConversation(t *testing.T) {
 			{Player: "Поздороваться с Берном", Reply: "Добрый день. Что привело вас в такую погоду?", Turn: 1},
 			{Player: "приехал по заданию — расследование", Reply: "Тогда предъявите предписание.", Turn: 2},
 		},
-		Pending: "чем именно?",
+		Pending: "with what exactly?",
 	}
 
 	if _, err := p.Parse(context.Background(), "рукой", hint, llm.Request{}); err != nil {
 		t.Fatal(err)
 	}
 	in := f.Calls()[0].Input
-	for _, want := range []string{"Тогда предъявите предписание", "e_bern", "чем именно?"} {
+	for _, want := range []string{"Тогда предъявите предписание", "e_bern", "with what exactly?"} {
 		if !strings.Contains(in, want) {
 			t.Errorf("в промпте нет %q:\n%s", want, in)
 		}
@@ -646,11 +646,11 @@ func TestPromptWithoutConversationStaysClean(t *testing.T) {
 func TestPendingQuestionIsFramedAsAnAnswer(t *testing.T) {
 	p, f := parserWith(t, `{"outcome":"unsupported","reason":"предмета нет"}`)
 	hint := harbourHint(t)
-	hint.Talk = Talk{Pending: "чем именно?"}
+	hint.Talk = Talk{Pending: "with what exactly?"}
 	if _, err := p.Parse(context.Background(), "рукой", hint, llm.Request{}); err != nil {
 		t.Fatal(err)
 	}
-	if in := f.Calls()[0].Input; !strings.Contains(in, "отвечает на этот вопрос") {
+	if in := f.Calls()[0].Input; !strings.Contains(in, "answers that question") {
 		t.Errorf("ответ на вопрос не помечен как ответ:\n%s", in)
 	}
 }
