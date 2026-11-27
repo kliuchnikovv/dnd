@@ -7,10 +7,11 @@ import { useTheme } from '../theme/ThemeContext';
 import { Archetype, RulesetCreation, dnd5eCreation, rulesets, vignetteCreation } from '../mocks/app';
 import { Ruleset, useCharacters } from '../state/characters';
 
-// Создание персонажа (14a, визард) — тёплый онбординг, не «лист D&D». Теперь трёхшаговый:
-// сперва правила (thresholdCreation / dnd5eCreation из rulesets — mocks/app.ts), затем архетип
-// из каталога выбранного правила, затем имя. Сохраняем через useCharacters().add — персонаж
-// оседает в локальном сторе (zustand + async-storage), а не только в этом экране.
+// Character creation (14a, wizard) — a warm onboarding, not a "D&D sheet". Now three
+// steps: first the ruleset (thresholdCreation / dnd5eCreation from rulesets —
+// mocks/app.ts), then an archetype from the chosen ruleset's catalogue, then the name.
+// Saving goes through useCharacters().add — the character lands in the local store
+// (zustand + async-storage), not just on this screen.
 export const CharacterCreateScreen: React.FC = () => {
     const { descriptor: theme } = useTheme();
     const c = theme.colors;
@@ -22,8 +23,8 @@ export const CharacterCreateScreen: React.FC = () => {
     const [name, setName] = useState('');
     const [saving, setSaving] = useState(false);
 
-    // step выводится из выбора, а не хранится отдельно — картой нельзя провалиться
-    // в рассинхрон «шаг сам по себе, выбор сам по себе».
+    // The step is derived from the selection, not stored on its own — the map cannot
+    // fall out of sync with a "step on its own, choice on its own" split.
     const step = pickedRuleset === null ? 0 : pickedArchetype === null ? 1 : 2;
 
     const back = () => {
@@ -35,8 +36,9 @@ export const CharacterCreateScreen: React.FC = () => {
         if (!pickedRuleset || !pickedArchetype || name.trim().length === 0) return;
         setSaving(true);
         try {
-            // RulesetCreation не несёт машинный код правила (только витринное ruleName) —
-            // код выводим по ссылке на сам объект каталога, без парсинга текста.
+            // RulesetCreation carries no machine-readable ruleset code (only the display
+            // ruleName) — derive the code from the catalogue object reference, without
+            // parsing text.
             const rulesetCode: Ruleset =
                 pickedRuleset === dnd5eCreation
                     ? 'dnd5e'
@@ -64,13 +66,13 @@ export const CharacterCreateScreen: React.FC = () => {
                     ))}
                 </View>
                 <Text theme={theme} variant="mono" style={[styles.stepLabel, { color: c.inkMuted }]}>
-                    ШАГ {step + 1} ИЗ 3
+                    STEP {step + 1} OF 3
                 </Text>
 
                 {step === 0 ? (
                     <>
                         <Text theme={theme} variant="title" style={{ color: c.text }}>
-                            По каким правилам играем?
+                            Which rules do we play?
                         </Text>
                         {rulesets.map((r) => (
                             <RulesetCard key={r.ruleName} ruleset={r} onPick={() => setPickedRuleset(r)} />
@@ -81,7 +83,7 @@ export const CharacterCreateScreen: React.FC = () => {
                 {step === 1 && pickedRuleset ? (
                     <>
                         <Text theme={theme} variant="title" style={{ color: c.text }}>
-                            Кто вы в этом порту?
+                            Who are you in this port?
                         </Text>
                         {pickedRuleset.archetypes.map((a) => (
                             <ArchetypeCard
@@ -97,7 +99,7 @@ export const CharacterCreateScreen: React.FC = () => {
                 {step === 2 ? (
                     <>
                         <Text theme={theme} variant="title" style={{ color: c.text }}>
-                            Как вас звать?
+                            What is your name?
                         </Text>
                         <TextInput
                             value={name}
@@ -112,7 +114,7 @@ export const CharacterCreateScreen: React.FC = () => {
 
             {step > 0 ? (
                 <View style={[styles.footer, { backgroundColor: c.background, borderTopColor: c.hairline, paddingBottom: insets.bottom + 8 }]}>
-                    <Button theme={theme} label="назад" variant="secondary" style={styles.backBtn} onPress={back} />
+                    <Button theme={theme} label="back" variant="secondary" style={styles.backBtn} onPress={back} />
                     {step === 2 ? (
                         <Button
                             theme={theme}
@@ -140,7 +142,7 @@ const RulesetCard: React.FC<{ ruleset: RulesetCreation; onPick: () => void }> = 
                     {ruleset.ruleName}
                 </Text>
                 <Text theme={theme} variant="body" style={[styles.archBlurb, { color: c.inkSecondary }]}>
-                    {ruleset.archetypes.length} архетипа · бюджет статов {ruleset.statBudget}, максимум {ruleset.statMax}
+                    {ruleset.archetypes.length} archetypes · stat budget {ruleset.statBudget}, max {ruleset.statMax}
                 </Text>
             </Card>
         </Pressable>
