@@ -1,78 +1,78 @@
-# Дизайн-бриф: мобильный клиент DND
+# Design brief: DND mobile client
 
-Дата: 2026-08-21 · Платформа: React Native, iOS-first · Основание: ADR-0004 (turn-view), ADR-0003 (свободный диалог)
-Дизайн-система: **nomi / genie-api** (`front/src/themes/`) — переиспользуется, не изобретается заново.
-Референс-макеты: https://claude.ai/code/artifact/58819d18-46cf-411b-a3ab-0a6360d6774d
+Date: 2026-08-21 · Platform: React Native, iOS-first · Basis: ADR-0004 (turn-view), ADR-0003 (free dialogue)
+Design system: **nomi / genie-api** (`front/src/themes/`) — reused, not reinvented.
+Reference mockups: https://claude.ai/code/artifact/58819d18-46cf-411b-a3ab-0a6360d6774d
 
-## Продукт в одном абзаце
+## The product in one paragraph
 
-Текстовая RPG на механиках D&D, где мастер и персонажи — ИИ. Игрок расследует
-рукописное дело в атмосферном мрачно-фэнтезийном мире (первый кейс — «Гавань»:
-портовый посёлок, ночь, дождь, фонари). Ядро — повествование и свободный выбор:
-экран должен читаться как книга, но откликаться как игра.
+A text RPG on D&D mechanics where the game master and the characters are AI. The player investigates
+a handwritten case in an atmospheric dark-fantasy world (the first case is "The Harbour":
+a port settlement, night, rain, lanterns). The core is narration and free choice:
+the screen must read like a book, but respond like a game.
 
-## Рамка: DND — это тема и набор компонентов в системе nomi
+## Framing: DND is a theme and a set of components in the nomi system
 
-Не новый визуальный язык, а расширение существующего. Конкретно:
+Not a new visual language, but an extension of an existing one. Specifically:
 
-- **Токен-контракт nomi переиспользуется целиком** — `ThemeColors`, `ThemeEffects`
-  (стеклянные карты, `cardBorderRadius: 20`, `cardPadding: 16`, glass-фон/blur,
-  тени raised/inset), `ThemeSpacing` (xs–xxl), `ThemeRadius`, типографика из
-  `tokens.ts`. DND-экраны строятся из этих токенов, а не из своих чисел.
-- **DND добавляет новую тему** (или семейство) рядом с `tokyoNight`/`darkMinimal`.
-  Так игрок получает знакомую механику смены тем, а мы — тёмная/светлая паритетность
-  бесплатно.
-- **Чат-компоненты nomi переиспользуются** для ленты повествования и диалога
-  (стриминг реплик уже решён в nomi). Новое — только игровой интерактив-слой.
+- **The nomi token contract is reused in full** — `ThemeColors`, `ThemeEffects`
+  (glass cards, `cardBorderRadius: 20`, `cardPadding: 16`, glass background/blur,
+  raised/inset shadows), `ThemeSpacing` (xs–xxl), `ThemeRadius`, typography from
+  `tokens.ts`. DND screens are built from these tokens, not from their own numbers.
+- **DND adds a new theme** (or a family) alongside `tokyoNight`/`darkMinimal`.
+  That way the player gets the familiar theme-switching mechanic, and we get dark/light parity
+  for free.
+- **The nomi chat components are reused** for the narration feed and dialogue
+  (streaming replies is already solved in nomi). The only new thing is the gameplay interaction layer.
 
-## Что нового спроектировать (turn-view из ADR-0004)
+## What needs to be designed (turn-view from ADR-0004)
 
-Клиент рендерит типизированный `turn-view` от сервера. Дизайну нужны четыре
-экрана и один сквозной паттерн.
+The client renders a typed `turn-view` from the server. The design needs four
+screens and one cross-cutting pattern.
 
-1. **Сцена (игровой цикл)** — главный экран. Сверху: место + арт сцены
-   (плейсхолдер), «часы давления». Центр: лента повествования (проза мастера +
-   реплики NPC — компоненты nomi). Снизу — **стеклянная панель действий**: HUD
-   (раны/grit/улики) + **аффордансы-чипы** (2–4 варианта) + поле свободного ввода.
-2. **Диалог** — в стиле Divinity/BG: реплика NPC + пронумерованные варианты, среди
-   них — **опция-проверка** (`[Убеждение · Норма]`), опция-предмет («Предъявить
-   предписание»), и всегда «сказать своими словами».
-3. **Карта** — тапабельные узлы (перейти), текущее место подсвечено, неизвестные
-   в тумане. Топология — данные; арт — фон.
-4. **Лист/инвентарь** — 4 атрибута, теги, grit/раны, предметы (с действием
-   «предъявить»).
+1. **Scene (game loop)** — the main screen. Top: location + scene art
+   (placeholder), "pressure clock". Centre: narration feed (game master's prose +
+   NPC lines — nomi components). Bottom — **glass action panel**: HUD
+   (wounds/grit/clues) + **affordance chips** (2–4 options) + a free-text input field.
+2. **Dialogue** — in the style of Divinity/BG: an NPC line + numbered options, among
+   them — a **check option** (`[Persuasion · Normal]`), an item option ("Present
+   the writ"), and always "say it in your own words".
+3. **Map** — tappable nodes (go to), the current location is highlighted, unknown ones
+   are in the fog. Topology is data; art is background.
+4. **Sheet/inventory** — 4 attributes, tags, grit/wounds, items (with a
+   "present" action).
 
-**Сквозной паттерн — «объект = действие».** Любой интерактивный элемент (чип,
-узел карты, предмет, реплика) по тапу шлёт одно действие; свободный ввод —
-равноправная альтернатива снизу. Одна модель, четыре экрана.
+**Cross-cutting pattern — "an object is an action".** Any interactive element (chip,
+map node, item, line) sends one action on tap; free text is an
+equal alternative at the bottom. One model, four screens.
 
-## Тон и направление — нужно выбрать одно
+## Tone and direction — one must be chosen
 
-Два кандидата, оба как темы nomi (см. макеты):
+Two candidates, both as nomi themes (see mockups):
 
-- **Ночной детектив** (по умолчанию) — тёмная база (близко к `darkMinimal`:
-  фон `#0A0A0F`-типа), но акцент не индиго, а **тёплый фонарный янтарь** —
-  атмосфера ночной пристани. Литературный сериф для прозы поверх типографики nomi.
-- **Пергамент** — светлое, книжное, гравюрное. Тот же экран, другой тон.
+- **Night detective** (default) — dark base (close to `darkMinimal`:
+  `#0A0A0F`-type background), but the accent is not indigo but **warm lantern amber** —
+  the atmosphere of a night quay. A literary serif for prose on top of nomi typography.
+- **Parchment** — light, bookish, engraved. The same screen, a different tone.
 
-Задача дизайна №1 — выбрать направление и довести его как тему. Механика (чипы,
-HUD, карта) от выбора не зависит.
+Design task №1 — pick a direction and carry it through as a theme. The mechanics (chips,
+HUD, map) do not depend on the choice.
 
-## Ограничения
+## Constraints
 
-- Хиты не меньше 44px. Никакого фейкового iOS-статус-бара и клавиатуры — реальные
-  рендерятся поверх.
-- Тёмная и светлая паритетность — через токены темы, не двумя макетами.
-- Проза мастера стримится (текст доезжает) — предусмотреть состояние «мастер
-  думает» и плавное появление.
-- Арт, аватары, карты — асинхронные ассеты из стора (ADR-0004), в макетах —
-  размеченные плейсхолдеры; финальная генерация отдельным треком.
-- Иконки — линейные SVG в одном стиле (как в макетах), не эмодзи.
+- Touch targets no smaller than 44px. No fake iOS status bar and keyboard — real ones
+  are rendered on top.
+- Dark/light parity — through theme tokens, not two mockups.
+- The game master's prose streams in (text arrives progressively) — provide for a "the master
+  is thinking" state and a smooth appearance.
+- Art, avatars, maps — asynchronous assets from the store (ADR-0004), in the mockups —
+   marked-up placeholders; final generation is a separate track.
+- Icons — linear SVG in a single style (as in the mockups), not emoji.
 
-## Что нужно на выходе от дизайна
+## What design must deliver
 
-1. Выбранное направление как **тема nomi** (палитра под токен-контракт, тёмная+светлая).
-2. Хай-фай четырёх экранов на этих токенах.
-3. Спецификация игрового интерактив-слоя (чип действия, чип-проверка, HUD, узел
-   карты) как переиспользуемых компонентов поверх стекла/радиусов nomi.
-4. Состояния: стриминг реплики, пустой ход, недоступность модели, тап-фидбэк.
+1. The chosen direction as a **nomi theme** (palette per the token contract, dark + light).
+2. High-fidelity of the four screens on these tokens.
+3. A specification of the gameplay interaction layer (action chip, check chip, HUD, map
+   node) as reusable components on top of nomi's glass/radii.
+4. States: streaming reply, empty turn, model unavailable, tap feedback.

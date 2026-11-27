@@ -1,203 +1,222 @@
-# ADR-0002: Журнал действий и запись до обработки (WAL)
+# ADR-0002: Action journal and write-ahead log (WAL)
 
-**Статус:** Принят, реализован
-**Дата:** 2026-08-21 (принят 2026-08-21, реализован 2026-08-23)
-**Решает:** Валерий Ключников
-**Связано:** `docs/adr/0001-layered-world-trusted-core.md`;
+**Status:** Accepted, implemented
+**Date:** 2026-08-21 (accepted 2026-08-21, implemented 2026-08-23)
+**Decider:** Valeriy Klyuchnikov
+**Related:** `docs/adr/0001-layered-world-trusted-core.md`;
 `store/future.go` (`OutboxMessage`, `WorldEvent`)
 
-## Контекст
+## Context
 
-ADR-0001 сделал ядро единственной доверенной стороной и задал контракт
-воспроизводимости «`(снепшот, seed, script)` воспроизводит сессию». Но самого
-`script` как надёжной сущности нет: действие обрабатывается и нигде не
-фиксируется до обработки. Отсюда три дыры:
+ADR-0001 made the core the only trusted party and set the reproducibility
+contract "`(snapshot, seed, script)` reproduces the session". But the `script`
+itself as a reliable entity does not exist: an action is processed and is not
+recorded anywhere before processing. Hence three holes:
 
-- **Durability.** Падение посреди хода теряет ход; сессию не восстановить.
-- **Воспроизводимость.** Контракт ADR-0001 существует на бумаге — нет журнала,
-  который был бы тем самым `script`.
-- **Аудит и безопасность.** Ввод игрока и вывод модели недоверенные (ADR-0001).
-  Без записи «что предложили» против «что ядро применило» инъекцию не увидеть и
-  не разобрать постфактум.
+- **Durability.** A crash in the middle of a turn loses the turn; the session
+  cannot be restored.
+- **Reproducibility.** The ADR-0001 contract exists on paper — there is no
+  journal that would be that very `script`.
+- **Audit and safety.** Player input and model output are untrusted
+  (ADR-0001). Without a record of "what was proposed" against "what the core
+  applied", an injection cannot be seen or investigated afterwards.
 
-Ключевая сложность — **парсер интентов это недетерминированный LLM**. Значит,
-переигрывать сырой текст игрока нельзя: второй прогон через модель даст другой
-интент. Журнал обязан это учитывать в самой своей границе, иначе воспроизводимость
-мнимая.
+The key difficulty is that **the intent parser is a nondeterministic LLM**. That
+means raw player text cannot be replayed: a second run through the model gives a
+different intent. The journal must take this into account within its very
+boundary, otherwise reproducibility is illusory.
 
-## Решение
+## Decision
 
-Ввести **журнал действий с записью до обработки (write-ahead log)** и развести
-его на два потока по назначению:
+Introduce an **action journal with a write-ahead log** and split it into two
+streams by purpose:
 
-1. **Журнал команд (правда реплея).** Пишется **разобранный структурный интент
-   плюс контекст броска** (seed/позиция именованного стрима) — *после* разбора и
-   *до* резолва ядром. Это детерминированный шов: `(снепшот мира, версия ядра,
-   журнал команд)` воспроизводит сессию точно.
-2. **Аудит-поток.** Сырой ввод игрока, предложение LLM (интент/класс/реплика) и
-   вердикт ядра. Не источник правды для реплея — источник правды для разбора
-   инцидентов и обнаружения инъекций.
+1. **Command journal (the truth of the replay).** It is written with the
+   **parsed structured intent plus the roll context** (seed/position of the
+   named stream) — *after* parsing and *before* the core resolves it. This is a
+   deterministic seam: `(world snapshot, core version, command journal)`
+   reproduces the session exactly.
+2. **Audit stream.** Raw player input, the LLM's proposal (intent/class/utterance)
+   and the core's verdict. Not the source of truth for the replay — the source
+   of truth for investigating incidents and detecting injections.
 
-**Запись до обработки** буквально: команда пишется в журнал со статусом
-`pending` в одной транзакции **до** мутации ядра; ядро обрабатывает; следом
-дописываются события-эффекты и статус `applied`. Падение между «записал» и
-«применил» → на старте реплеим `pending`. Двойное применение исключает **ключ
-идемпотентности** на команде — тот же приём, что флаг `Published` в
-`OutboxMessage`.
+**Write-ahead** literally: the command is written into the journal with the
+status `pending` in one transaction **before** the core's mutation; the core
+processes it; then the effect-events and the status `applied` are appended. A
+crash between "wrote it" and "applied it" → on start we replay `pending`. Double
+application is excluded by an **idempotency key** on the command — the same
+trick as the `Published` flag in `OutboxMessage`.
 
-**Источник правды — гибрид** (по ADR-0001 слоям):
-- **сессия** — журнал команд: реплей = переисполнить детерминированное ядро
-  против снепшота и версии;
-- **мир** — журнал событий / `outbox`: реплей = переприменить эффекты, потому что
-  воркер мира асинхронный и версионно развязан.
+**The source of truth is a hybrid** (per the layers of ADR-0001):
+- **session** — the command journal: replay = re-execute the deterministic core
+  against the snapshot and the version;
+- **world** — the event journal / `outbox`: replay = re-apply the effects,
+  because the world worker is asynchronous and version-decoupled.
 
-Входящий журнал команд — зеркало исходящего `OutboxMessage`. Вместе они замыкают
-петлю: команда → ядро → события/`outbox` → воркер мира.
+The incoming command journal is a mirror of the outgoing `OutboxMessage`.
+Together they close the loop: command → core → events/`outbox` → world worker.
 
-## Рассмотренные варианты
+## Options considered
 
-### Вариант A: журнал команд как правда сессии + аудит + события для мира (принимается)
+### Option A: command journal as the truth of the session + audit + events for the world (accepted)
 
-| Измерение | Оценка |
+| Dimension | Assessment |
 |---|---|
-| Сложность | Средняя: WAL, статусы, идемпотентность, версионирование ядра |
-| Durability | Высокая: pending-реплей после падения |
-| Воспроизводимость | Высокая и тонкая: команды + seed, не сырой текст |
-| Аудит/безопасность | Высокая: отдельный поток «предложено/применено» |
+| Complexity | Medium: WAL, statuses, idempotency, core versioning |
+| Durability | High: pending-replay after a crash |
+| Reproducibility | High and thin: commands + seed, not raw text |
+| Audit/safety | High: a separate "proposed/applied" stream |
 
-**За:** ложится на контракт ADR-0001 и на существующий `outbox`; журнал худой
-(команды, не полные состояния); граница учитывает недетерминизм LLM.
-**Против:** реплей требует **версионировать ядро/ruleset** — иначе правка правил
-меняет прошлый реплей; надо честно писать версию в заголовок сессии.
+**For:** it rests on the ADR-0001 contract and on the existing `outbox`; the
+journal is lean (commands, not full states); the boundary takes the LLM's
+nondeterminism into account. **Against:** replay requires **versioning the
+core/ruleset** — otherwise a rules change alters a past replay; the version must
+be honestly written into the session header.
 
-### Вариант B: журнал событий как единственный источник правды (event sourcing)
+### Option B: event journal as the only source of truth (event sourcing)
 
-| Измерение | Оценка |
+| Dimension | Assessment |
 |---|---|
-| Сложность | Средняя-высокая |
-| Durability | Высокая |
-| Воспроизводимость | Версионно-независимая (переприменяем эффекты) |
-| Аудит/безопасность | Средняя: видно эффекты, но не «что предложил игрок/LLM» |
+| Complexity | Medium-high |
+| Durability | High |
+| Reproducibility | Version-independent (effects are re-applied) |
+| Audit/safety | Medium: effects are visible, but not "what the player/LLM proposed" |
 
-**За:** реплей не зависит от версии кода. **Против:** журнал жирнее; правда
-состояния уходит из ядра в лог; сам по себе не хранит недоверенный вход, нужен
-всё равно отдельный аудит. Для мира берём именно это (асинхронность), но как
-единственный механизм на сессию — избыточно. Отклонён как единственный.
+**For:** the replay does not depend on the code version. **Against:** the journal
+is fatter; the truth of the state moves out of the core into the log; it does not
+by itself store the untrusted input, a separate audit is needed anyway. For the
+world we take exactly this (asynchrony), but as the only mechanism for the
+session it is redundant. Rejected as the only one.
 
-### Вариант C: без журнала, только снепшоты состояния
+### Option C: no journal, only state snapshots
 
-| Измерение | Оценка |
+| Dimension | Assessment |
 |---|---|
-| Сложность | Низкая |
-| Durability | Средняя: теряется всё после последнего снепшота |
-| Воспроизводимость | Нет |
-| Аудит/безопасность | Нет |
+| Complexity | Low |
+| Durability | Medium: everything after the last snapshot is lost |
+| Reproducibility | None |
+| Audit/safety | None |
 
-**За:** дёшево. **Против:** убивает контракт ADR-0001 и аудит инъекций. Отклонён.
+**For:** cheap. **Against:** it kills the ADR-0001 contract and the audit of
+injections. Rejected.
 
-## Анализ trade-off
+## Trade-off analysis
 
-Развилка не «команды против событий», а «где чья правда». Сессия детерминирована
-ядром → её дешевле и точнее хранить командами и переисполнять. Мир асинхронен и
-переживёт правки кода → его правда — события. Аудит недоверенного входа —
-поперечный поток, нужный при любом выборе, поэтому вынесен отдельно, а не втиснут
-в реплей. Цена варианта A — дисциплина версионирования ядра; она же полезна сама
-по себе (реплей честно скажет «этот прогон снят на ядре vX»).
+The fork is not "commands versus events" but "whose truth is whose". A session
+is determined by the core → it is cheaper and more precise to store as commands
+and re-execute. The world is asynchronous and will outlive code changes → its
+truth is events. The audit of untrusted input is a cross-cutting stream, needed
+under any choice, therefore it is set apart instead of being crammed into the
+replay. The price of option A is the discipline of core versioning; it is
+useful in itself too (the replay will honestly say "this run was recorded on
+core vX").
 
-## Последствия
+## Consequences
 
-- **Проще:** восстановление после падения; баг-репорт = снепшот + версия + срез
-  журнала; разбор инцидента безопасности по аудит-потоку; контракт ADR-0001
-  становится исполнимым.
-- **Сложнее:** каждый ход — транзакция с WAL и статусами; нужен ключ
-  идемпотентности и версионирование ядра; два потока вместо одного.
-- **Пересмотреть:** ретенцию и сжатие журнала (снепшот + хвост команд);
-  глобальный порядок при многих парти; связь аудит-потока с модерацией.
+- **Simpler:** recovery after a crash; a bug report = snapshot + version + a
+  slice of the journal; investigation of a security incident via the audit
+  stream; the ADR-0001 contract becomes executable.
+- **Harder:** every turn is a transaction with a WAL and statuses; an
+  idempotency key and core versioning are needed; two streams instead of one.
+- **To reconsider:** journal retention and compaction (snapshot + command tail);
+  global ordering with many parties; the connection between the audit stream and
+  moderation.
 
 ## Action items
 
-1. [x] Схема **журнала команд**: `(session_id, seq, snapshot_id, core_version,
-       intent, dice_ctx, idempotency_key, status)`; append-only, статусы
+1. [x] The **command journal** schema: `(session_id, seq, snapshot_id, core_version,
+       intent, dice_ctx, idempotency_key, status)`; append-only, statuses
        `pending → applied`. — `store/journal.go`
-2. [x] Схема **аудит-потока**: сырой ввод, предложение LLM (роль, интент/реплика),
-       вердикт ядра; ссылка на команду по `seq`. — `store/journal.go`,
-       пишется из `cli/`
-3. [x] **Запись до обработки** в цикле хода: WAL перед мутацией ядра. —
-       `cli/repl.go`; инвариант стережёт тест с подменённой системой правил,
-       который подсматривает журнал изнутри `core.Apply`
-4. [x] **Ключ идемпотентности** на команде; переисполнение не применяет дважды.
-       — `cli/journal.go`; реплей вдобавок не дописывает журнал вовсе (см. ниже)
-5. [x] **Версионирование ядра/ruleset** в заголовке сессии; реплей сверяет
-       версию. — `core.Version`, сверка в `cli/replay.go`
-6. [x] **Реплеер**: `(снепшот, версия, журнал команд)` → состояние сессии;
-       расхождение версий — явная ошибка, не молчаливый дрейф. —
-       `cli/replay.go`, флаги `--journal`/`--replay` в `cmd/dnd`
-7. [ ] Свести входящий журнал и `outbox` к одной петле команда→события; тест
-       границы стережёт, что мир меняется только через события. — **осталось**:
-       `outbox` по-прежнему пустая заготовка, петля замкнётся серверным слоем
+2. [x] The **audit stream** schema: raw input, the LLM's proposal (role,
+       intent/utterance), the core's verdict; a reference to the command by
+       `seq`. — `store/journal.go`, written from `cli/`
+3. [x] **Write-ahead** in the turn loop: the WAL before the core's mutation. —
+       `cli/repl.go`; the invariant is guarded by a test with a substituted
+       rules system that peeks into the journal from inside `core.Apply`
+4. [x] An **idempotency key** on the command; re-execution does not apply
+       twice. — `cli/journal.go`; the replay moreover does not append to the
+       journal at all (see below)
+5. [x] **Versioning of the core/ruleset** in the session header; the replay
+       checks the version. — `core.Version`, the check in `cli/replay.go`
+6. [x] The **replayer**: `(snapshot, version, command journal)` → session state;
+       a version mismatch is an explicit error, not a silent drift. —
+       `cli/replay.go`, flags `--journal`/`--replay` in `cmd/dnd`
+7. [ ] Bring the incoming journal and `outbox` to one command→events loop; a
+       boundary test guards that the world changes only through events. —
+       **remaining**: `outbox` is still an empty stub, the loop will be closed by
+       the server layer
 
-## Как реализовано
+## How it was implemented
 
-Пять фаз, `e403e5a`…`7d6f8d9`, по спеке
-`docs/superpowers/specs/2026-08-21-action-log-design.md`. Решение выдержало
-реализацию целиком; ниже — только то, что в дизайне выглядело иначе, и почему.
+Five phases, `e403e5a`…`7d6f8d9`, per the spec
+`docs/superpowers/specs/2026-08-21-action-log-design.md`. The decision withstood
+the implementation in full; below is only what looked different in the design,
+and why.
 
-**Интент в журнале — `jsonb`, а не структура.** `store` не импортирует `core`
-(стрелка зависимостей однонаправленная, её стережёт `architecture_test`), а
-вторая копия формы интента внутри `store` разошлась бы с настоящей. Колонка
-хранит сырой JSON; контракт имён полей закреплён json-тегами на
-`core.Intent`/`Args` и тестом на них. Заодно появилась `core.Version`.
+**The intent in the journal is `jsonb`, not a structure.** `store` does not
+import `core` (the dependency arrow is one-directional, guarded by
+`architecture_test`), and a second copy of the intent form inside `store` would
+diverge from the real one. The column stores raw JSON; the contract of the field
+names is fixed by the json tags on `core.Intent`/`Args` and by a test on them.
+`core.Version` appeared along the way.
 
-**Журналируется и `compare`.** Дизайн называл действия, `accuse`, `rest` и
-`present`; сопоставление в список не попало, а оно выводит факты — то есть
-меняет состояние. Без него реплей расходится с прогоном на первом же
-дедуктивном ходу, на котором стоит прохождение «Гавани».
+**`compare` is journalled too.** The design named the actions, `accuse`, `rest`
+and `present`; the comparison did not make it into the list, and yet it derives
+facts — that is, it changes state. Without it the replay diverges from the run
+on the very first deduction turn, on which the playthrough of "Harbour" rests.
 
-**Отказ мира тоже журналируется и отмечается применённым.** Запись до обработки
-по определению не умеет знать заранее, что ядро откажет. Оставить такую команду
-в хвосте `pending` значило бы переиграть её на следующем старте.
+**A world refusal is journalled too and marked as applied.** Write-ahead by
+definition cannot know in advance that the core will refuse. Leaving such a
+command in the `pending` tail would mean replaying it at the next start.
 
-**Реплей идёт тем же путём, что живой ход, — через слой презентации.** Не
-изящно, но обязательно: перемещение живёт в `cli.afterAction` (известный шов —
-ядро резолвит бросок, презентация меняет узел), и реплей в обход презентации
-оставил бы игрока стоять на месте всю записанную сессию. Ради общего пути тела
-отдыха и сопоставления вынесены в одну функцию на команду и реплей.
+**The replay goes through the same path as a live turn — through the presentation
+layer.** Not elegant, but necessary: movement lives in `cli.afterAction` (a
+known seam — the core resolves the roll, the presentation changes the node),
+and a replay that bypassed the presentation would leave the player standing in
+place for the whole recorded session. For the sake of the common path, the
+bodies of rest and of comparison were moved into one function used by both the
+command and the replay.
 
-**Реплей журнал читает, а не пишет.** Первая версия шла через обычную запись и
-опиралась на совпадение ключа идемпотентности — и это оказалось хрупко: ключ
-считается от полезной нагрузки, любой дрейф её формы удвоил бы журнал на каждом
-прогоне. Теперь во время реплея запись команды и аудита отключена, прерванный
-ход получает только отметку «применена». Двойного применения нет по построению,
-а ключ идемпотентности остаётся тем, чем и должен быть, — защитой живой записи.
+**The replay reads the journal, it does not write it.** The first version went
+through the ordinary write and relied on a match of the idempotency key — and
+that turned out to be fragile: the key is computed from the payload, so any
+drift in its shape would double the journal on every run. Now during the replay
+the writing of commands and of the audit is disabled, and an interrupted turn
+gets only an "applied" mark. Double application is impossible by construction,
+and the idempotency key remains what it should be — protection of the live
+write.
 
-**Хвост `pending` реплеится не отдельно, а вместе со всем журналом.** Пока
-состояние нигде не снимается, в памяти после падения не остаётся ничего, к чему
-хвост можно было бы дописать, поэтому восстановление — это реплей всего
-журнала. «Снепшот плюс хвост» приходит вместе с ретенцией, то есть с серверным
-слоем.
+**The `pending` tail is replayed not separately, but together with the whole
+journal.** As long as the state is not snapshotted anywhere, after a crash
+nothing remains in memory that the tail could be appended to, so the recovery is
+a replay of the entire journal. "Snapshot plus tail" comes together with
+retention, that is, with the server layer.
 
-**Аудит-поток: строка на команду плюс строка на каждую роль.** Разбор
-(`intent_parser` или `chat_master`) и реплика персонажа (`actor`) отвечают за
-свои слова отдельно при одной команде. Ход, который до ядра не дошёл (модель
-вернула вопрос вместо интента), аудитируется с нулевым `seq` и без вердикта:
-инъекция живёт ровно на таком вводе, и оставить его без следа значит не увидеть
-её никогда. Вердикт пишется значениями данных (`refused`, `crit`, `success`,
-`partial`, `fail`, `applied`), а не строкой интерфейса.
+**The audit stream: one line per command plus one line per role.** The parsing
+(`intent_parser` or `chat_master`) and the character's utterance (`actor`) are
+each responsible for their own words under one command. A turn that never
+reached the core (the model returned a question instead of an intent) is audited
+with a zero `seq` and no verdict: an injection lives precisely on such an input,
+and leaving it without a trace means never seeing it. The verdict is written
+with data values (`refused`, `crit`, `success`, `partial`, `fail`, `applied`),
+and not with an interface string.
 
-**Файл журнала — построчный JSON.** Три вида строк на три события: заголовок
-сессии, записанная команда, отметка «применена». Отметка отдельной строкой,
-потому что статус меняется после мутации ядра; слить её с командой значило бы
-писать команду после обработки. Один документ на файл не годится по той же
-причине: запись, читаемая только после закрытия файла, не спасает от падения
-посреди хода.
+**The journal file is line-by-line JSON.** Three kinds of lines for three events:
+the session header, the recorded command, the "applied" mark. The mark is a
+separate line, because the status changes after the core's mutation; merging it
+with the command would mean writing the command after processing. One document
+per file does not work for the same reason: a record readable only after the file
+is closed does not save you from a crash in the middle of a turn.
 
-**Снепшот прототипа — хеш содержимого дела плюс seed** (`harbour@2881834e`), а
-не путь к файлу: правка дела делает журнал непереигрываемым, и узнать об этом
-надо на реплее. Имя дела в идентификаторе оставлено читаемым — снепшот попадает
-в баг-репорт.
+**The prototype's snapshot is a content hash of the case plus the seed**
+(`harbour@2881834e`), and not a path to a file: an edit of the case makes the
+journal un-replayable, and one has to learn about it at replay time. The case
+name in the identifier is left readable — the snapshot goes into a bug report.
 
-**Что реплей отбивает.** `--replay` несовместим с `-script` (журнал сам и есть
-ввод) и с `-nl`/`-chat` (правда реплея — записанный интент, второй прогон через
-модель дал бы другой). Расхождение seed, снепшота или версии ядра — ошибка с
-указанием места (`seq N: …`). Поломка записи липкая и роняет прогон ненулевым
-кодом: журнал, потерявший строку, дальше не журнал.
+**What the replay refuses.** `--replay` is incompatible with `-script` (the
+journal is itself the input) and with `-nl`/`-chat` (the truth of the replay is
+the recorded intent; a second run through the model would give a different one).
+A mismatch of the seed, the snapshot or the core version is an error with an
+indication of the place (`seq N: …`). A broken record is sticky and fails the
+run with a non-zero code: a journal that has lost a line is no longer a
+journal.

@@ -1,160 +1,174 @@
-# ADR-0003: Модель угроз, свободный диалог и не-блокирующее исследование
+# ADR-0003: Threat model, free dialogue and non-blocking exploration
 
-**Статус:** Предложен
-**Дата:** 2026-08-21
-**Решает:** Валерий Ключников
-**Связано:** `docs/adr/0001-layered-world-trusted-core.md`;
-обновляет раздел про guard в
+**Status:** Proposed
+**Date:** 2026-08-21
+**Decider:** Valeriy Klyuchnikov
+**Related:** `docs/adr/0001-layered-world-trusted-core.md`;
+updates the section about the guard in
 `docs/superpowers/specs/2026-08-21-dialogue-actor-master-authority-design.md`
 
-## Контекст
+## Context
 
-Цель — диалог и исследование как в Divinity / Baldur’s Gate: свободный ввод
-плюс пара подсказок-вариантов, и попытка игрока **никогда не рубится на корню**.
-Ранняя архитектура оптимизировала «ноль выдумки любой ценой»: закрытый набор
-ходов актёра, отказ парсера на невокабулярном вводе. Это даёт closed-vocabulary-
-ощущение и режет исследование — противоположность желаемого.
+The goal is dialogue and exploration as in Divinity / Baldur's Gate: free input
+plus a couple of hint-options, and the player's attempt is **never cut off at
+the root**. The early architecture optimised for "zero invention at any cost":
+a closed set of actor actions, a parser refusal on non-vocabulary input. That
+gives a closed-vocabulary feel and cuts exploration — the opposite of what is
+wanted.
 
-Ключевой сдвиг: **модель угроз сужается.** Реальные враги — **инъекция промптов**
-и **газлайтинг** (модель врёт игроку о каноне/состоянии, либо игрок уговаривает
-модель во лжи ради выгоды). Побочная ambient-выдумка (погода, ворона, реплика в
-характере) — **приемлема**. Это не смягчение ради удобства: узкая модель угроз
-делает систему и свободнее, и проще защищаемой.
+The key shift: **the threat model is narrowed.** The real enemies are
+**prompt injections** and **gaslighting** (the model lies to the player about
+canon/state, or the player persuades the model to lie for advantage). Side
+ambient invention (weather, a crow, a line in character) is **acceptable**. This
+is not a relaxation for convenience: a narrow threat model makes the system both
+freer and easier to defend.
 
-## Решение
+## Decision
 
-Развести **три свободы** по слоям и защищаться структурно, а не послушанием
-модели.
+Split **three freedoms** by layer and defend structurally, not by the model's
+obedience.
 
-**Три свободы:**
-- **Выражение** (как игрок формулирует, как NPC говорит) — максимум воли, слой
-  повествования.
-- **Исследование** (что игрок пробует) — обязано всегда приземляться в фикшен,
-  слой повествования.
-- **Последствие** (что становится каноном) — только через доверенное ядро.
+**Three freedoms:**
+- **Expression** (how the player formulates, how an NPC speaks) — maximum
+  freedom of speech, the narration layer.
+- **Exploration** (what the player tries) — must always land in the fiction,
+  the narration layer.
+- **Consequence** (what becomes canon) — only through the trusted core.
 
-**Посылка безопасности: нарратор — враждебный.** Не полагаемся на послушание
-модели; считаем её скомпрометированной и делаем компрометацию безвредной. Канон —
-это **данные, а не разговор**: состояние, знание, позиция, что случилось —
-в доверенном сторе, вычисляется ядром. Модель **читает** снепшот канона и
-пересказывает, **пишет** только через API мутаций. Отсюда:
+**The safety premise: the narrator is hostile.** We do not rely on the model's
+obedience; we consider it compromised and make the compromise harmless. Canon
+is **data, not conversation**: state, knowledge, position, what happened — in
+the trusted store, computed by the core. The model **reads** a snapshot of the
+canon and retells it, **writes** only through the mutation API. Hence:
 
-- **Игрок не газлайтит модель:** «ты дал мне ключ» не работает — инвентарь в
-  сторе, не в истории чата. Ядро проверяет владение.
-- **Модель не газлайтит игрока** по важному: consistency-guard сверяет
-  **проверяемые утверждения о состоянии** реплики со снепшотом и чинит
-  расхождение. Ambient-краску не трогает.
+- **The player does not gaslight the model:** "you gave me the key" does not
+  work — the inventory is in the store, not in the chat history. The core checks
+  ownership.
+- **The model does not gaslight the player** about anything important: the
+  consistency-guard compares **verifiable statements about state** in the
+  utterance against the snapshot and repairs the discrepancy. Ambient colour is
+  left alone.
 
-**Недоверенный текст — всегда данные, никогда инструкция.** Ввод игрока и
-сохранённый контент других игроков уходят в модель размеченными как «что игрок
-сказал/пробует», не в слой инструкций. Модель возвращает **типизированное
-предложение по схеме**; ядро действует по полям, не по свободному тексту.
-Инъекции некуда приложиться: у нарратора нет права мутировать (капабилити), правды
-нет в его контексте (тип `truth` несериализуем). Угнанный нарратор выдаёт максимум
-плохой абзац — его ловит guard. Обнаруженная инъекция становится **фикшеном**, не
-командой.
+**Untrusted text is always data, never an instruction.** Player input and other
+players' saved content go to the model marked as "what the player said/tries",
+not into the instruction layer. The model returns a **typed proposal according
+to a schema**; the core acts on the fields, not on free text. Injections have
+nowhere to attach: the narrator has no right to mutate (capability), the truth
+is not in its context (the `truth` type is not serializable). A hijacked
+narrator produces at worst a bad paragraph — the guard catches it. A detected
+injection becomes **fiction**, not a command.
 
-**Парсер не блокирует, а маршрутизирует.** Три зоны приземления любого ввода:
-механическое действие → ядро; речь/социалка → актёр; непонятная проба →
-**свободная проба** (Мастер описывает отклик из сцены/канона, канон не меняет).
-Тупика «так не получится» нет; худший исход — «пробуешь, не выходит» в фикшене
-или уточнение в характере.
+**The parser routes instead of blocking.** Three landing zones for any input: a
+mechanical action → the core; speech/social → the actor; an unclear attempt →
+a **free attempt** (the Master describes the response from the scene/canon, the
+canon does not change). There is no "this won't work" dead end; the worst
+outcome is "you try, it doesn't work" in the fiction or a clarification in
+character.
 
-**Диалог = свободный ввод + аффордансы.** 2–4 подсказки-варианта генерит
-доверенный слой из read-scope канона (известные темы, присутствующие NPC,
-очевидные действия, предметы при себе); свободный текст равноправен. Проверки
-в опциях (`[Убеждение]`) ложатся на классы глаголов + порог-от-позиции. Варианты
-leak-безопасны: строятся из scope актёра, не из правды дела.
+**Dialogue = free input + affordances.** 2–4 hint-options are generated by a
+trusted layer from the read-scope of the canon (known topics, NPCs present,
+obvious actions, carried items); free text is equal to them. The checks in the
+options (`[Persuasion]`) rest on verb classes + threshold-from-position. The
+options are leak-safe: they are built from the actor's scope, not from the
+case's truth.
 
-## Рассмотренные варианты
+## Options considered
 
-### Вариант A: узкая модель угроз, свобода-в-повествовании / изоляция-в-каноне (принимается)
+### Option A: a narrow threat model, freedom in narration / isolation in canon (accepted)
 
-| Измерение | Оценка |
+| Dimension | Assessment |
 |---|---|
-| Свобода/ощущение | Высокая: Divinity-подобный диалог и исследование |
-| Защита от инъекций | Высокая: структурная (нет капабилити, нет правды в контексте) |
-| Защита от газлайтинга | Высокая: канон — данные; guard по состоянию |
-| Сложность | Средняя: не-блок-парсер, consistency-guard, классификатор |
+| Freedom/feel | High: Divinity-like dialogue and exploration |
+| Protection against injections | High: structural (no capability, no truth in the context) |
+| Protection against gaslighting | High: canon is data; the guard works on state |
+| Complexity | Medium: non-blocking parser, consistency-guard, classifier |
 
-**За:** даёт желаемый геймплей и держит реальные угрозы; ambient-guard дешевле
-«ноля выдумки». **Против:** guard и классификатор — новая работа; грань
-ambient/состояние надо провести явно.
+**For:** it gives the wanted gameplay and holds the real threats; the ambient
+guard is cheaper than "zero invention". **Against:** the guard and the classifier
+are new work; the line between ambient/state has to be drawn explicitly.
 
-### Вариант B: строгий «ноль выдумки» (ранняя поза)
+### Option B: a strict "zero invention" (the early stance)
 
-**За:** максимально консервативно. **Против:** режет исследование, closed-
-vocabulary-ощущение, не тот геймплей. Отклонён как продукт.
+**For:** maximally conservative. **Against:** it cuts exploration, the
+closed-vocabulary feel, not the wanted gameplay. Rejected as a product.
 
-### Вариант C: доверять модели, держать только промптом (prompt-begging)
+### Option C: trust the model, hold it only with the prompt (prompt-begging)
 
-**За:** максимум свободы, минимум кода. **Против:** инъекция и газлайтинг не
-решены в принципе — защита зависит от доброй воли модели. Отклонён.
+**For:** maximum freedom, minimum code. **Against:** injection and gaslighting
+are not solved in principle — the defence depends on the model's good will.
+Rejected.
 
-## Грань ambient / состояние (сабрешение — что проверяет guard)
+## The ambient/state line (a sub-decision — what the guard checks)
 
-- **Ambient (свободно):** погода, сенсорная текстура, быт и болтовня NPC вне
-  дела, тон, **формулировка** чего угодно.
-- **Состояние и дело (только канон, guard проверяет):** инвентарь, ранения,
-  grit, позиция; что известно (`party_knowledge`); на что NPC реально подписался
-  (обещание/нить, ставшие механикой); удалось ли действие; факты дела и `truth`;
-  часы и мир; всё, на что в общем мире может опереться другой игрок.
+- **Ambient (free):** weather, sensory texture, daily life and NPC chatter
+  outside the case, tone, the **wording** of anything.
+- **State and case (canon only, the guard checks):** inventory, wounds, grit,
+  position; what is known (`party_knowledge`); what an NPC actually signed up
+  to (a promise/lead that became mechanics); whether an action succeeded; case
+  facts and `truth`; clocks and the world; everything another player in the
+  shared world could rely on.
 
-Guard сверяет **проверяемые утверждения реплики** с этим списком: ambient
-проходит, противоречие состоянию/делу — чинится переспросом.
+The guard compares **verifiable statements in the utterance** against this list:
+ambient passes, a contradiction of state/case is repaired by re-asking.
 
-## Последствия
+## Consequences
 
-- **Проще:** реальные угрозы закрыты структурно; guard дешевле (только состояние/
-  дело); геймплей — желаемый.
-- **Сложнее:** парсер учится не блокировать (свободная проба); guard
-  переписывается с «любой новый факт» на «противоречие состоянию/делу»;
-  появляется классификатор инъекций (`RoleModeration` наконец строится);
-  генератор аффордансов.
-- **Пересмотреть:** раздел guard в дизайне диалогового актёра (строгость
-  снимается в пользу свободы + guard); закрытый набор ходов актёра — ослабляется.
+- **Simpler:** the real threats are closed structurally; the guard is cheaper
+  (state/case only); the gameplay is the wanted one.
+- **Harder:** the parser learns not to block (free attempt); the guard is
+  rewritten from "any new fact" to "contradiction of state/case"; an injection
+  classifier appears (`RoleModeration` is finally built); an affordance
+  generator.
+- **To reconsider:** the guard section in the dialogue actor design (strictness
+  is dropped in favour of freedom + guard); the actor's closed set of actions is
+  loosened.
 
 ## Action items
 
-1. [x] **Не-блокирующий парсер:** заменить `unsupported`-тупик на маршрут в
-       «свободную пробу»; исследование всегда приземляется в фикшен.
-2. [ ] **Consistency-guard:** переписать проверку с «новый факт» на «утверждение
-       о состоянии/деле против снепшота», с переспросом-ремонтом.
-3. [x] **Генератор аффордансов:** доверенный слой отдаёт 2–4 leak-безопасных
-       варианта из read-scope + теги проверок (класс + порог-от-позиции).
-4. [ ] **Классификатор инъекций** на недоверенном вводе (живом и сохранённом
-       контенте мира) → инъекция становится фикшеном, не инструкцией (`RoleModeration`).
-5. [ ] **Кодифицировать грань ambient/состояние** как чек-лист guard’а.
-6. [ ] **Ослабить закрытый набор ходов актёра** в пользу свободного диалога,
-       опираясь на guard + капабилити, а не на грамматику ходов.
+1. [x] **Non-blocking parser:** replace the `unsupported` dead end with a route
+       to the "free attempt"; exploration always lands in the fiction.
+2. [ ] **Consistency-guard:** rewrite the check from "new fact" to "statement
+       about state/case against the snapshot", with a re-ask as the repair.
+3. [x] **Affordance generator:** a trusted layer gives 2–4 leak-safe options
+       from the read-scope + check tags (class + threshold-from-position).
+4. [ ] **Injection classifier** on untrusted input (live and saved world
+       content) → an injection becomes fiction, not an instruction
+       (`RoleModeration`).
+5. [ ] **Codify the ambient/state line** as the guard's checklist.
+6. [ ] **Loosen the actor's closed set of actions** in favour of free dialogue,
+       relying on the guard + capabilities, and not on the grammar of actions.
 
-## Как реализовано
+## How it was implemented
 
-Пункты №1 и №3 закрыты; остальные ждут. Спека —
-`docs/superpowers/specs/2026-08-21-free-dialogue-nonblocking-design.md`, плюс
-`docs/superpowers/specs/2026-08-26-dialogue-replies-design.md` (реплики в
-разговоре). Ниже — только то, что в решении выглядело иначе, и почему.
+Items №1 and №3 are closed; the rest await. The spec is
+`docs/superpowers/specs/2026-08-21-free-dialogue-nonblocking-design.md`, plus
+`docs/superpowers/specs/2026-08-26-dialogue-replies-design.md` (utterances in a
+conversation). Below is only what looked different in the decision, and why.
 
-**Порог-от-позиции в подсказке не печатается — только класс проверки.** Решение
-называет тег `[Убеждение]` как «класс глагола + порог-от-позиции». Порог живёт в
-гейте держателя, то есть в данных дела: напечатать число значило бы разметить, у
-каких целей есть авторский контент — та же карта решения, которую запрещает
-`survey` и держит камуфляжный инвариант. Класс выводится из реестра глаголов и о
-деле не знает ничего.
+**The threshold-from-position is not printed in the hint — only the check
+class.** The decision names the tag `[Persuasion]` as "verb class +
+threshold-from-position". The threshold lives in the holder's gate, that is, in
+the case's data: printing a number would mean marking which targets have
+authored content — the same map of the solution that `survey` forbids and that
+the camouflage invariant holds. The class is derived from the verb registry and
+knows nothing about the case.
 
-**Вопрос в подсказке открытый, без темы.** Решение называет источником «известные
-темы». Ядро принимает тему в вопросе только там, где цель этот факт держит, —
-значит вариант «спросить Берна про шнур» появлялся бы ровно там, где Берн про
-шнур знает, и само его появление выдавало бы авторский контент. Альтернатива —
-предлагать ход, который ядро отклонит, то есть врать меню.
+**The question in a hint is open, without a topic.** The decision names the
+source "known topics". The core accepts a topic in a question only where the
+target holds that fact — meaning the option "ask Bern about the cord" would
+appear exactly where Bern knows about the cord, and its very appearance would
+expose authored content. The alternative is to offer a move that the core will
+reject, that is, to lie to the menu.
 
-**Проба к людям не маршрутизируется.** Гейт человека стоит на вопросе, и
-«заглядываю Берну в глаза» уехало бы в допрос — механику, которой игрок не
-заявлял. Речь и обращение разбирает парсер, у них свои исходы.
+**An attempt at a person is not routed.** A person's gate stands on the
+question, and "I look Bern in the eyes" would go off to an interrogation — a
+mechanic the player never declared. Speech and address are parsed separately;
+they have their own outcomes.
 
-**Снятие отказа в вопросе усилило камуфляж сверх заявленного.** Чтобы подсказка
-с темой была leak-безопасна, ядро перестало отказывать в вопросе человеку,
-который темы не держит. Побочно закрылась утечка, которой решение не называло:
-прежде отказ приходил ровно тогда, когда держателя нет, а бросок — когда есть, и
-игрок различал «у этого человека что-то для меня есть» по одному тому, кинулась
-кость или нет. Теперь бросок одинаков в обоих случаях.
+**Removing the refusal in a question strengthened the camouflage beyond what
+was declared.** So that a hint with a topic could be leak-safe, the core
+stopped refusing a question to a person who does not hold the topic. Incidentally
+a leak closed that the decision did not name: earlier the refusal came exactly
+when there was no holder, and a roll — when there was one, and the player
+distinguished "this person has something for me" by the dice being thrown or
+not. Now the roll is the same in both cases.

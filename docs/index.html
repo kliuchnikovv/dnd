@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<script type="application/json" id="cowork-artifact-meta">
+{
+  "name": "Ai Ttrpg Architecture",
+  "schemaVersion": 1,
+  "description": "Карта архитектуры AI-агентной TTRPG v0.9: цикл IACN, девять компонентов, дневники памяти, ночная смена, последовательный async-бой, боты-компаньоны, общий мир с мировыми событиями, юнит-экономика, стек, roadmap для одного разработчика и аудит открытых систем правил.",
+  "mcpTools": [],
+  "mcpServerNames": []
+}
+</script>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI-TTRPG — карта архитектуры v0.9</title>
+<style>
+  :root{
+    --bg:#0e1116; --panel:#161b22; --panel2:#1c232d; --line:#2b3441;
+    --ink:#e6edf3; --dim:#9aa7b6; --dimmer:#828f9f; --chrome:#5e6c7d;
+    --code:#7ee2b8; --llm:#7aa2f7; --engine:#f7b267; --data:#c792ea; --async:#e5849b;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+       padding:40px 24px 80px}
+  .wrap{max-width:1100px;margin:0 auto}
+  h1{font-size:26px;margin:0 0 6px;letter-spacing:-.2px}
+  .sub{color:var(--dim);font-size:14px;margin-bottom:6px}
+  h2{font-size:17px;margin:54px 0 6px;letter-spacing:-.1px;scroll-margin-top:20px}
+  h2 .n{color:var(--chrome);font-family:var(--mono);font-size:13px;margin-right:10px}
+  h3.sh{font-size:14px;margin:26px 0 4px;color:var(--ink)}
+  .note{color:var(--dim);font-size:13.5px;margin:0 0 18px;max-width:78ch}
+  .legend{display:flex;gap:18px;flex-wrap:wrap;margin:20px 0 0;font-size:12.5px;color:var(--dim)}
+  .legend span{display:flex;align-items:center;gap:7px}
+  .dot{width:9px;height:9px;border-radius:2px;display:inline-block;flex:none}
+
+  nav{margin:26px 0 0;padding:16px 18px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+  nav b{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--dim);margin-bottom:10px;font-weight:500}
+  nav ol{margin:0;padding-left:22px;columns:2;column-gap:32px;font-size:13px}
+  nav li{margin:3px 0;break-inside:avoid}
+  nav a{color:var(--ink);text-decoration:none;border-bottom:1px solid transparent}
+  nav a:hover{border-bottom-color:var(--chrome)}
+  nav .new{color:var(--code);font-family:var(--mono);font-size:10px;margin-left:5px}
+
+  .flow{display:flex;flex-direction:column}
+  .step{display:grid;grid-template-columns:52px 1fr;gap:16px;align-items:stretch}
+  .rail{position:relative;display:flex;justify-content:center}
+  .rail::before{content:"";position:absolute;top:0;bottom:0;width:2px;background:var(--line)}
+  .step:first-child .rail::before{top:22px}
+  .step:last-child .rail::before{bottom:calc(100% - 22px)}
+  .badge{position:relative;z-index:1;width:30px;height:30px;border-radius:50%;
+         background:var(--panel);border:2px solid var(--line);color:var(--dim);
+         display:flex;align-items:center;justify-content:center;
+         font-family:var(--mono);font-size:12px;margin-top:8px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:6px 0}
+  .card.accent-code{border-left:3px solid var(--code)}
+  .card.accent-llm{border-left:3px solid var(--llm)}
+  .card.accent-engine{border-left:3px solid var(--engine)}
+  .card.accent-data{border-left:3px solid var(--data)}
+  .card.accent-async{border-left:3px solid var(--async)}
+  .card h4{margin:0 0 4px;font-size:14.5px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;font-weight:600}
+  .tag{font-family:var(--mono);font-size:10.5px;text-transform:uppercase;letter-spacing:.6px;
+       padding:2px 7px;border-radius:4px;background:var(--panel2);color:var(--dim);font-weight:400}
+  .tag.code{color:var(--code)} .tag.llm{color:var(--llm)}
+  .tag.engine{color:var(--engine)} .tag.data{color:var(--data)} .tag.async{color:var(--async)}
+  .card p{margin:4px 0 0;font-size:13.5px;color:var(--dim)}
+  .card .meta{margin-top:8px;font-family:var(--mono);font-size:12px;color:var(--dimmer)}
+  .crit{background:linear-gradient(90deg,rgba(199,146,234,.10),transparent);border-color:#3d3350}
+  .crit .stamp{font-family:var(--mono);font-size:11px;color:var(--data);
+               letter-spacing:.5px;text-transform:uppercase;margin-top:8px;display:block}
+  .par{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:10px;margin:6px 0}
+  .par .card{margin:0}
+
+  .region{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;
+          margin-top:20px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px}
+  .col{display:flex;flex-direction:column;gap:9px}
+  .chip{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 12px;font-size:13px}
+  .chip small{display:block;color:var(--dimmer);font-size:12px;font-family:var(--mono);margin-top:3px;line-height:1.5}
+  .arrows{padding:0 18px;color:var(--dim);font-family:var(--mono);font-size:22px;text-align:center;line-height:1.1}
+  .arrows small{display:block;font-size:11px;letter-spacing:.5px;color:var(--dimmer);margin-top:4px}
+  .actor{background:rgba(122,162,247,.08);border:1px solid #2f4269;border-radius:10px;padding:14px;font-size:13.5px}
+  .actor b{display:block;margin-bottom:6px}
+  .actor ul{margin:0;padding-left:16px;color:var(--dim);font-size:12.5px}
+
+  table{width:100%;border-collapse:collapse;margin-top:16px;font-size:13.5px}
+  th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--dim);font-weight:500;font-size:12px;text-transform:uppercase;letter-spacing:.5px}
+  td.num{font-family:var(--mono);text-align:right;white-space:nowrap}
+  tr.total td{border-bottom:none;border-top:1px solid var(--line);font-weight:600}
+  tr.total td.num{color:var(--code)}
+  tr.hi td{background:rgba(126,226,184,.07)}
+  tr.bad td{background:rgba(229,132,155,.07)}
+  .muted{color:var(--dim)}
+  .warn{margin-top:14px;padding:12px 14px;border-radius:8px;font-size:13px;
+        background:rgba(229,132,155,.08);border:1px solid #4a2f39;color:#f2ccd5}
+  .good{margin-top:14px;padding:12px 14px;border-radius:8px;font-size:13px;
+        background:rgba(126,226,184,.07);border:1px solid #2f5245;color:#bfeeda}
+  .fix{margin-top:14px;padding:12px 14px;border-radius:8px;font-size:12.5px;
+       background:var(--panel2);border:1px solid var(--line);color:var(--dim)}
+  .fix b{color:var(--ink)}
+  code{font-family:var(--mono);font-size:12.5px;background:var(--panel2);padding:1px 5px;border-radius:3px}
+  pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px;
+      overflow-x:auto;font-family:var(--mono);font-size:12px;color:var(--dim);line-height:1.65;margin-top:14px}
+  footer{margin-top:64px;padding-top:20px;border-top:1px solid var(--line);color:var(--dimmer);font-size:12px}
+  @media(max-width:760px){
+    .region{grid-template-columns:1fr}
+    .arrows{padding:14px 0;transform:rotate(90deg)}
+    .step{grid-template-columns:32px 1fr;gap:10px}
+    nav ol{columns:1}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>AI-TTRPG: карта архитектуры</h1>
+  <div class="sub">Цикл IACN · детерминированное ядро, LLM как рендерер · соло с ботами → асинхронная парти → общий мир</div>
+  <div class="sub" style="color:var(--dimmer)">v0.9 · 17 августа 2026 · один разработчик ~12 ч/нед, коммерческая цель</div>
+
+  <div class="legend">
+    <span><i class="dot" aria-hidden="true" style="background:var(--code)"></i>детерминированный код</span>
+    <span><i class="dot" aria-hidden="true" style="background:var(--engine)"></i>давление мира — тоже код</span>
+    <span><i class="dot" aria-hidden="true" style="background:var(--llm)"></i>LLM</span>
+    <span><i class="dot" aria-hidden="true" style="background:var(--data)"></i>состояние / истина</span>
+    <span><i class="dot" aria-hidden="true" style="background:var(--async)"></i>офлайн / вне критического пути</span>
+  </div>
+
+  <nav>
+    <b>Содержание</b>
+    <ol>
+      <li><a href="#s1">Ход игрока: IACN</a></li>
+      <li><a href="#s2">Четыре агента → девять компонентов</a></li>
+      <li><a href="#s3">Память: дневники и знание парти</a><span class="new">v0.6</span></li>
+      <li><a href="#s4">Ночная смена</a><span class="new">v0.7</span></li>
+      <li><a href="#s5">Асинхронный бой</a></li>
+      <li><a href="#s6">Ставки как числа</a></li>
+      <li><a href="#s7">Соло с ботами</a><span class="new">v0.6</span></li>
+      <li><a href="#s8">Общий мир: влияние через состояние</a></li>
+      <li><a href="#s9">Восстановление и превращение</a></li>
+      <li><a href="#s10">Мировые события</a><span class="new">v0.8</span></li>
+      <li><a href="#s11">Юнит-экономика</a></li>
+      <li><a href="#s12">Стек</a></li>
+      <li><a href="#s13">Тесты и метрики</a></li>
+      <li><a href="#s14">Roadmap</a></li>
+      <li><a href="#s15">Развилка: какую систему брать</a><span class="new">v0.9</span></li>
+    </ol>
+  </nav>
+
+  <div class="warn" style="margin-top:20px"><b>Одна развилка не закрыта и блокирует скоуп первой вехи:</b>
+  открытых систем много (BRP под ORC, Grimwild и BFRD под CC-BY), и «своя с нуля» снята с рассмотрения — раздел 15.
+  Всё остальное в этой карте от неё не зависит.</div>
+
+
+  <h2 id="s1"><span class="n">01</span>Ход игрока: Intent → Adjudication → Commit → Narrate</h2>
+  <p class="note">Состояние мира коммитится <b>до</b> наррации этого состояния. Нарратор — рендерер
+  уже случившегося, а не источник истины. Это лечит все три болезни категории: потерю памяти,
+  поломанные правила и отсутствие ставок.</p>
+
+  <div class="flow">
+    <div class="step">
+      <div class="rail"><div class="badge">→</div></div>
+      <div><div class="card">
+        <h4>Игрок пишет свободный текст</h4>
+        <p>«Подпрыгиваю и рублю орка сверху»</p>
+        <div class="meta">T+0 · WebSocket (sync) / HTTP + push (async)</div>
+      </div></div>
+    </div>
+
+    <div class="step">
+      <div class="rail"><div class="badge">1</div></div>
+      <div><div class="par">
+        <div class="card accent-llm">
+          <h4>Intent Parser <span class="tag llm">LLM · дешёвая</span></h4>
+          <p>Текст → строгая схема. Невалидно или двусмысленно → уточняющий вопрос <i>в характере</i>,
+          дешёвый путь без нарратора.</p>
+          <div class="meta">gpt-5.6-luna · strict JSON Schema · ~250 ms · $0.00052</div>
+        </div>
+        <div class="card accent-llm">
+          <h4>Moderation <span class="tag llm">LLM · дешёвая</span></h4>
+          <p>Классификация ввода прежде всего остального. Блокер коммерческого запуска, не «потом».</p>
+          <div class="meta">luna · ~150 ms · $0.00026</div>
+        </div>
+        <div class="card accent-data">
+          <h4>Сборка контекста <span class="tag data">Postgres</span></h4>
+          <p>Срез канона + <b>дневники участников сцены</b> (раздел 03) + буфер свежих чанков.
+          Детерминированный join, без эмбеддингов.</p>
+          <div class="meta">честный бюджет стадии ~320 ms</div>
+        </div>
+      </div></div>
+    </div>
+
+    <div class="step">
+      <div class="rail"><div class="badge">2</div></div>
+      <div>
+        <div class="card accent-code">
+          <h4>Rules Engine <span class="tag code">Go · 0 LLM · &lt;1 ms · $0</span></h4>
+          <p>Проверка на устаревание → легальность в экономике хода → бросок из
+          <b>именованного RNG-стрима</b> → результат <i>crit / success / partial / fail</i> →
+          типизированный список мутаций. Умеет вернуть «правила на это нет» — что означает не
+          разрешение, а конвертацию в ближайший бросок, уточнение или отказ в фикшене.</p>
+          <div class="meta">stream = HMAC(session_seed, actor_id ‖ turn_seq ‖ kind ‖ index)<br>
+          сид клиенту НЕ отдаётся · breakdown отдаётся: 12 (d20) + 3 (prof) + 2 (STR) = 17 vs AC 15</div>
+        </div>
+        <div class="card accent-engine">
+          <h4>Adversary: цена провала <span class="tag engine">Go · детерминированно</span></h4>
+          <p>Провал никогда не «ничего не произошло». Цена — функция от типа действия, сцены,
+          активных часов и глубины провала. Не LLM.</p>
+          <div class="meta">harm · position_degrade · clock_tick · resource_loss · complication · hard_choice</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="rail"><div class="badge">3</div></div>
+      <div><div class="card accent-data crit">
+        <h4>COMMIT <span class="tag data">одна транзакция</span></h4>
+        <p>Мутации применены. Append в <code>event_log</code>. Региональные дельты и эмбеддинги —
+        через <b>outbox</b>, никаких внешних вызовов внутри транзакции.</p>
+        <span class="stamp">это истина · нарратор ниже по потоку</span>
+      </div></div>
+    </div>
+
+    <div class="step">
+      <div class="rail"><div class="badge">4</div></div>
+      <div><div class="par">
+        <div class="card accent-llm">
+          <h4>Narrator <span class="tag llm">LLM · сильная</span></h4>
+          <p>Описывает уже случившееся. Инструмента записи в канон у него нет. Вызывается
+          <b>gateway'ем напрямую</b>, не из durable-активности: оттуда нельзя стримить.</p>
+          <div class="meta">Gemini 3.7 Flash (75%) / Claude Sonnet 5 (25%)<br>
+          14k cached + 2k delta · TTFT ~600 ms</div>
+        </div>
+        <div class="card accent-llm">
+          <h4>Actor <span class="tag llm">LLM · быстрая</span></h4>
+          <p>Реплики NPC и ботов-компаньонов. <b>Решений не принимает</b> — тактика компилируется
+          в таблицу в <code>rules</code>.</p>
+          <div class="meta">Groq GPT-OSS 20B · 1000 t/s · $0.00023/реплика</div>
+        </div>
+        <div class="card accent-async">
+          <h4>Asset Director <span class="tag async">офлайн</span></h4>
+          <p>Есть арт в библиотеке региона → CDN. Нет → очередь, плейсхолдер.</p>
+          <div class="meta">Gemini 3.1 Flash Image · $0.067</div>
+        </div>
+      </div></div>
+    </div>
+
+    <div class="step">
+      <div class="rail"><div class="badge">5</div></div>
+      <div><div class="card accent-llm">
+        <h4>Canon Guard <span class="tag llm">LLM · дешёвая · не блокирует показ</span></h4>
+        <p>Три проверки: противоречия закоммиченному · изобретённые сущности ·
+        <b>пропущенные мутации</b>. Последняя критична — нарратор, не упомянувший падение HP
+        с 12 до 4, оставляет состояние верным, игрока дезинформированным, а метрику drift нулевой.
+        Прогоняется и по саммари <i>до</i> записи в память.</p>
+        <div class="meta">luna · $0.00056 · grave → регенерация, minor → лог</div>
+      </div></div>
+    </div>
+  </div>
+
+
+  <h2 id="s2"><span class="n">02</span>Четыре агента → девять компонентов</h2>
+  <p class="note">Исходный список — продуктовая метафора; в архитектуре он распадается иначе.
+  <b>Пять</b> компонентов в нём отсутствовали, и каждый закрывает задокументированный провал конкурентов.</p>
+  <table>
+    <thead><tr><th>Формулировка</th><th>Во что превращается</th><th>Тип</th></tr></thead>
+    <tbody>
+      <tr><td>ИИ-мастер</td><td><b>Narrator</b> (рендерит случившееся) + <b>Worldsmith</b> (генерирует контент офлайн, батчем)</td><td class="muted">LLM ×2</td></tr>
+      <tr><td>Рул-мастер</td><td><b>Rules Engine</b> — код, без LLM. Плюс тонкий <b>Intent Parser</b> перед ним</td><td class="muted">код + дешёвая LLM</td></tr>
+      <tr><td>Актёр</td><td><b>Actor</b> — реплики под контрактом состояния</td><td class="muted">LLM</td></tr>
+      <tr><td>Режиссёр</td><td><b>Asset Director</b> — библиотека с переиспользованием, вне критического пути</td><td class="muted">пайплайн + image API</td></tr>
+      <tr class="hi"><td class="muted">— отсутствовал —</td><td><b>Adversary</b> — часы угроз, повестки фракций, цена провала</td><td class="muted">чистый код</td></tr>
+      <tr class="hi"><td class="muted">— отсутствовал —</td><td><b>Canon Guard</b> — противоречия и пропуски относительно закоммиченного</td><td class="muted">дешёвая LLM</td></tr>
+      <tr class="hi"><td class="muted">— отсутствовал —</td><td><b>Region Simulator</b> — эволюция регионов, слухи, мировые события</td><td class="muted">код + батчевая LLM</td></tr>
+      <tr class="hi"><td class="muted">— отсутствовал —</td><td><b>Moderation</b> — классификация ввода до всего остального</td><td class="muted">дешёвая LLM</td></tr>
+      <tr class="hi"><td class="muted">— отсутствовал —</td><td><b>Night Shift</b> — компакция памяти, дедуп, прунинг, календарь событий</td><td class="muted">батч + код</td></tr>
+    </tbody>
+  </table>
+
+
+  <h2 id="s3"><span class="n">03</span>Память: дневники сущностей и знание парти</h2>
+  <p class="note">Вместо одного плоского хранилища — <b>дневник на сущность</b>: NPC, топоним,
+  персонаж игрока, гильдия. Отличие от чанков принципиальное: чанки дописываются и требуют поиска
+  на чтении, дневник <b>перегенерируется</b> и всегда инжектится целиком, когда сущность в сцене.</p>
+
+  <table>
+    <thead><tr><th></th><th>Чанки</th><th>Дневники</th></tr></thead>
+    <tbody>
+      <tr><td>Запись</td><td class="muted">append, дёшево</td><td><code>новый = summarize(старый + N новых)</code></td></tr>
+      <tr><td>Размер</td><td class="muted">растёт без границ</td><td><b>ограничен</b> ~300–400 токенов</td></tr>
+      <tr><td>Чтение</td><td class="muted">retrieval, может промахнуться</td><td><b>детерминированный join</b> по участникам сцены</td></tr>
+      <tr class="hi"><td>Инфраструктура</td><td class="muted">эмбеддинги, pgvector, RRF, тюнинг similarity</td><td><b>ничего</b></td></tr>
+      <tr><td>Контекст 8 сущностей</td><td class="num">7040 токенов</td><td class="num">2560 → <b>−64%</b></td></tr>
+    </tbody>
+  </table>
+  <div class="good">Дневники позволяют <b>отложить pgvector</b> — прямая выгода для соло: 33 часа
+  на слой дневников против 20–30 на hybrid retrieval, который они отодвигают.</div>
+
+  <h3 class="sh">Часть машиночитаемая, часть проза</h3>
+  <p class="note">Самая частая ошибка — сделать дневник целиком прозой. Тогда LLM <b>угадывает</b>
+  ответы на механические вопросы. «Знает ли кузнец, что мы убили шерифа» гейтит диалог, значит это
+  механика, значит массив ключей, а не фраза.</p>
+<pre>dossiers (
+  entity_id, party_id NULL, kind,   -- npc | location | character | faction
+  -- party_id NULL = мировой слой: voice, объективная история
+  -- party_id SET  = отношенческий: кузнец любит парти A и ненавидит B
+  disposition   smallint,   -- ЧИСЛО: отношение к парти
+  knows_about   text[],     -- КЛЮЧИ флагов: что сущность знает
+  open_threads  text[],     -- обещания, долги, угрозы
+  voice         text,       -- манера речи, тики
+  summary       text,       -- проза: впечатления, история отношений
+  unconsolidated_tokens int -- размер буфера → триггер компакции
+)</pre>
+
+  <h3 class="sh">Истина мира против знания парти</h3>
+  <div class="warn">Без этого разделения общий мир не работает: либо все знают всё и слухи
+  бессмысленны, либо никто ничего и мир не ощущается. Парти A сожгла таверну — парти B видит
+  руины, но <b>не знает, кто это сделал</b>.
+  <br><br><b>Слух — это запись в <code>party_knowledge</code> с <code>confidence &lt; 1</code></b>,
+  то есть возможно ложная. Так весь региональный слой наконец получает адресата.</div>
+
+  <div class="fix"><b>Дрейф саммари обезвреживается правилом, а не качеством промпта:</b>
+  дневник никогда не источник истины для фактов. Долги, HP, инвентарь, репутация живут в каноне;
+  дневник держит впечатления, тон и манеру речи. Забыл сумму долга — канон помнит.
+  Плюс <code>knows_about</code> и <code>open_threads</code> не суммаризуются, а редактируются
+  добавлением и удалением по событиям.</div>
+
+  <div class="fix"><b>Дневник персонажа игрока — фича, а не только инфраструктура.</b>
+  Сгенерированная хроника кампании — самый расшариваемый артефакт, который этот продукт может
+  произвести. Для категории со стигмой (85% геймеров негативны к gen-AI, story-мотивированные хуже
+  среднего) сарафанное радио важнее рекламы, которой у соло-разработчика не будет.</div>
+
+
+  <h2 id="s4"><span class="n">04</span>Ночная смена: офлайновый тир консолидации</h2>
+  <p class="note">Один cron, несколько задач, всё через Batch API, один ограниченный бюджет.
+  <b>Этот тир уже был в дизайне</b> — региональный тик это он же. Здесь обобщается на память
+  и на генерацию событий.</p>
+
+  <h3 class="sh">Полезная рамка: compaction из LSM-дерева</h3>
+<pre>дневник        = сжатый store
+свежие чанки   = memtable
+ночная смена   = compaction
+
+промпт нарратора = дневник (сжатый, до суток давности)
+                 + чанки с момента последней консолидации (свежие)</pre>
+  <div class="good">Отсюда <b>проблемы устаревания нет</b>: свежий разговор с NPC лежит в буфере
+  и попадает в промпт как есть. Дневник отвечает за длинный хвост, буфер — за горячее.</div>
+
+  <h3 class="sh">Почему по расписанию, а не по событию</h3>
+  <table>
+    <tbody>
+      <tr><td>1</td><td><b>Batch API даёт −50%</b>, а одиночный вызов по триггеру — это live-прайс по определению</td></tr>
+      <tr><td>2</td><td><b>В батче доступна модель лучше за те же деньги:</b> Flash в батче на 20 чанках $0.0029 против luna в лайве на 6 за $0.0011 — и качественнее, <b>и реже фолдов</b></td></tr>
+      <tr><td>3</td><td><b>Реже фолдов — меньше дрейфа.</b> Каждое пересуммирование лоссово</td></tr>
+      <tr class="hi"><td>4</td><td><b>Кросс-сущностная работа при пофакторной регенерации невозможна в принципе</b> — главный выигрыш, см. ниже</td></tr>
+      <tr><td>5</td><td><b>Предсказуемый бюджет</b>, который можно закапить. Событийная схема хуже поддаётся границе</td></tr>
+    </tbody>
+  </table>
+
+  <h3 class="sh">«Раз в неделю» не работает для активных — период задаёт буфер</h3>
+  <table>
+    <thead><tr><th>Профиль</th><th class="num">период «ночь»</th><th class="num">период «неделя»</th></tr></thead>
+    <tbody>
+      <tr><td>Казуал, 1 сессия/нед</td><td class="num">1.3k токенов</td><td class="num">8.8k</td></tr>
+      <tr class="bad"><td>Регуляр, 3 сессии/нед</td><td class="num">3.8k</td><td class="num">26.4k — в промпт не влезет</td></tr>
+      <tr class="bad"><td>Хардкор, 6 сессий/нед</td><td class="num">7.5k</td><td class="num">52.8k — не влезет</td></tr>
+    </tbody>
+  </table>
+  <div class="fix"><b>Период определяется размером буфера, расписание — только floor.</b>
+  Cap ~8k токенов → досрочная компакция при превышении. Ночью для активных, раз в неделю для спящих.
+  Проход активируется наличием новых чанков, поэтому <b>спящая парти стоит $0</b>.</div>
+
+  <h3 class="sh">Что умеет только этот тир</h3>
+  <table>
+    <thead><tr><th>Задача</th><th>Почему только здесь</th><th class="num">$/парти/ночь</th></tr></thead>
+    <tbody>
+      <tr><td>Компакция 8 дневников</td><td class="muted">Flash в батче</td><td class="num">0.0236</td></tr>
+      <tr><td>Кросс-сущностный дедуп</td><td class="muted">Одно событие в чанках четырёх NPC → одна каноническая версия. Пофакторно не увидеть</td><td class="num">0.0038</td></tr>
+      <tr><td>Детект противоречий</td><td class="muted">Дневник A утверждает X, дневник B — не-X</td><td class="num">↑</td></tr>
+      <tr><td>Промоушен и демоушен по повторяемости</td><td class="muted">Деталь, всплывшая трижды, поднимается в дневник; всплывшая раз — отбрасывается</td><td class="num">↑</td></tr>
+      <tr class="hi"><td><b>Затухание и прунинг</b> — собственно оптимизация памяти</td><td class="muted">Чанки, не поднимавшиеся N дней, теряют importance и вычищаются. Нужен временной взгляд, которого у события нет. <b>Это код, не LLM</b></td><td class="num">0</td></tr>
+      <tr><td>Детект залежавшихся threads</td><td class="muted"><code>open_threads</code>, висящий 6 сессий → кандидат в часы угроз</td><td class="num">0.0006</td></tr>
+      <tr><td>Хроника персонажа</td><td class="muted">Расшариваемый артефакт — по природе ночная задача</td><td class="num">0.0053</td></tr>
+      <tr><td>Календарь мировых событий</td><td class="muted">Раздел 10. Одна задача на <b>мир</b>, не на парти</td><td class="num">0.06 / мир</td></tr>
+      <tr><td>Метрики качества</td><td class="muted">Canon drift, prose diversity, stakes density — по корпусу, не по ходу</td><td class="num">—</td></tr>
+      <tr class="total"><td>Итого на парти за ночь</td><td class="muted">при 3 сессиях/нед проход идёт ~3 ночи из 7 → <b>$0.4–0.6/мес</b></td><td class="num">$0.033</td></tr>
+    </tbody>
+  </table>
+  <div class="warn"><b>Ограничение для общего мира:</b> ночной проход видит всё и потому обязан
+  соблюдать границы <code>party_knowledge</code>. Отсюда party-scoping в схеме дневников —
+  иначе компакция склеит знание двух парти и утечёт.</div>
+
+
+  <h2 id="s5"><span class="n">05</span>Асинхронный бой: последовательно, а не одновременно</h2>
+  <p class="note">Признак деления режимов — не «бой / не бой», а <b>связанность состояния между
+  участниками</b>. Вне боя действия почти не влияют друг на друга → собираем одновременно.
+  В бою ход A меняет опции B → одновременный сбор превращается в угадывание.</p>
+
+  <table>
+    <thead><tr><th></th><th>Вне боя — несвязанное</th><th>В бою — связанное</th></tr></thead>
+    <tbody>
+      <tr><td>Сбор intent'ов</td><td><b>одновременный</b>, окно 6–48 ч</td><td><b>последовательный</b> по инициативе</td></tr>
+      <tr><td>Время на решение</td><td>6–48 ч</td><td><b>grace 30–60 мин</b>, не часы</td></tr>
+      <tr><td>Отсутствующий</td><td class="muted">standing orders по истечении окна</td><td><b>pre-commit → standing orders, без ожидания</b></td></tr>
+      <tr class="hi"><td>Реакции</td><td class="muted">не применимо</td><td><b>есть</b> — прежде считались невозможными</td></tr>
+      <tr class="hi"><td>Death saves</td><td class="muted">не применимо</td><td><b>по правилам 5e</b> — прежде был костыль-автостабилизация</td></tr>
+    </tbody>
+  </table>
+
+  <h3 class="sh">Wall-clock решает grace-период, а не длина окна</h3>
+  <p class="note">Бой 4 раунда, парти 4; ход присутствующего ~2 мин; отсутствующего — ждём grace,
+  затем автопилот. Пока парти в бою, весь остальной асинхронный цикл заморожен.</p>
+  <table>
+    <thead><tr><th>Политика</th><th class="num">p(онлайн)=0.15</th><th class="num">0.30</th><th class="num">0.60</th></tr></thead>
+    <tbody>
+      <tr class="bad"><td>окно 6 ч, ждём всех</td><td class="num">82 ч</td><td class="num">67 ч</td><td class="num">39 ч</td></tr>
+      <tr class="bad"><td>окно 24 ч, ждём всех</td><td class="num">326 ч</td><td class="num">269 ч</td><td class="num">154 ч</td></tr>
+      <tr><td>grace 45 мин, ждём всех</td><td class="num">10.3 ч</td><td class="num">8.6 ч</td><td class="num">5.1 ч</td></tr>
+      <tr class="hi"><td><b>grace 45 мин + 60% pre-commit</b></td><td class="num">4.2 ч</td><td class="num">3.5 ч</td><td class="num">2.2 ч</td></tr>
+    </tbody>
+  </table>
+  <div class="good"><b>Асимметрия, которая делает это возможным здесь.</b> Прецеденты асинхронных
+  пошаговых стратегий в мобайле — Hero Academy, Outwitters, шахматы — это <b>1v1</b>, где ожидание
+  соперника <i>и есть игра</i>, а автопилот недопустим. Игры с 4+ участниками исторически уходят
+  в одновременность (Diplomacy, Neptune's Pride) из-за линейного роста wall-clock.
+  У нас <b>кооп против мира</b> — автопилот за отсутствующего союзника легитимен, и ограничение снимается.</div>
+
+  <h3 class="sh">Двухуровневый рендер — условие окупаемости</h3>
+  <table>
+    <thead><tr><th>Схема</th><th class="num">$/раунд</th><th class="num">$/игрок</th><th class="num">против одновременного</th></tr></thead>
+    <tbody>
+      <tr><td>Одновременный раунд, 1 наррация</td><td class="num">0.0293</td><td class="num">0.0073</td><td class="num muted">—</td></tr>
+      <tr class="bad"><td>Последовательно, <b>полная</b> наррация каждого хода</td><td class="num">0.0897</td><td class="num">0.0224</td><td class="num">3.1× дороже</td></tr>
+      <tr class="hi"><td>Последовательно + <b>двухуровневый рендер</b></td><td class="num">0.0317</td><td class="num">0.0079</td><td class="num">1.08×</td></tr>
+      <tr class="hi"><td>То же в <b>синхронном</b> бою — тёплый кэш</td><td class="num">0.0133</td><td class="num">0.0033</td><td class="num" style="color:var(--code)">2.2× дешевле</td></tr>
+    </tbody>
+  </table>
+  <div class="par" style="margin-top:12px">
+    <div class="card accent-code">
+      <h4>Turn beat <span class="tag code">шаблон или nano</span></h4>
+      <p>На ход каждого актора, 60–100 токенов. Достаточно, чтобы следующий игрок видел обстановку.</p>
+      <div class="meta">«Ирна бьёт орка — 17 против 15,<br>попадание, 7 урона. Орк шатается.»</div>
+    </div>
+    <div class="card accent-llm">
+      <h4>Round beat <span class="tag llm">тиерованный нарратор</span></h4>
+      <p>Раз в раунд: сводка обмена, драматургия, реакция мира.</p>
+      <div class="meta">живой мастер за столом ведёт бой так же</div>
+    </div>
+  </div>
+  <div class="good"><b>Бой — повод собрать парти в синхрон, а не режим по умолчанию.</b>
+  Синхронный бой в 2.2× дешевле, потому что кэш тёплый — экономика толкает туда же, куда качество.
+  Асинхронный слой становится ежедневной привычкой, бой — назначаемым событием.
+  Метрика: <b>доля боёв, сыгранных синхронно</b>.</div>
+
+
+  <h2 id="s6"><span class="n">06</span>Ставки как числа, а не как настроение</h2>
+  <p class="note">Sycophancy — свойство alignment, а не баг промпта: Latitude выложила Wayfarer
+  с формулировкой «modern AI models are too nice, never letting them fail or die».
+  Лечится тем, что <b>часами угроз владеет код</b> — они тикают по политике, независимо от нарратора
+  <i>и независимо от того, играет ли игрок</i>.</p>
+  <div class="region" style="grid-template-columns:1fr">
+    <div class="col">
+      <div class="chip">Клан Пепла завершает ритуал &nbsp;<span style="font-family:var(--mono);color:var(--engine)">████░░░░ 4/8</span>
+        <small>+1 при провале связанного броска · +1 за игровые сутки</small></div>
+      <div class="chip">Стража узнаёт, кто вы &nbsp;<span style="font-family:var(--mono);color:var(--engine)">██░░░░ 2/6</span>
+        <small>+1 при частичном успехе в социальной сцене</small></div>
+      <div class="chip">Мост через Ирну обрушится &nbsp;<span style="font-family:var(--mono);color:var(--async)">██████░ 6/7</span>
+        <small>региональный уровень — тикает по крону, независимо от всех парти</small></div>
+    </div>
+  </div>
+  <div class="good">Часы, тикающие от прохождения времени, — честная причина вернуться в приложение.
+  Не искусственная energy-механика, а «пока ты спал, культ продвинулся».</div>
+  <div class="fix"><b>Побочный эффект, который надо сделать явным:</b> длинный отдых — это 8 игровых
+  часов, то есть тик часов. Значит отдых стал дорогим, а короткий строго лучше. Решение —
+  предъявлять цену до отдыха: «часы „Ритуал" продвинутся на 2 — отдыхаем?» Тактический выбор
+  вместо наказания за незнание.</div>
+
+
+  <h2 id="s7"><span class="n">07</span>Соло с ботами-компаньонами</h2>
+  <p class="note">Боты решают не одиночество, а <b>механику</b>. 5e сбалансирована под четырёх
+  персонажей: соло один герой ломается структурно — нет разнообразия экономии действий, нет лекаря,
+  математика энкаунтеров не сходится.</p>
+  <table>
+    <thead><tr><th>Конфигурация</th><th class="num">$/раунд</th><th class="num">$/платящего</th><th class="num">против соло</th></tr></thead>
+    <tbody>
+      <tr><td>Соло без ботов</td><td class="num">0.00853</td><td class="num">0.00853</td><td class="num muted">—</td></tr>
+      <tr class="hi"><td>Соло + 3 бота, <b>решения детерминированные</b></td><td class="num">0.00921</td><td class="num">0.00921</td><td class="num">+8%</td></tr>
+      <tr class="bad"><td>Соло + 3 бота, решения через LLM</td><td class="num">0.01144</td><td class="num">0.01144</td><td class="num">+34%, навсегда</td></tr>
+      <tr><td>Парти 4 человека</td><td class="num">0.01087</td><td class="num">0.00272</td><td class="num muted">—</td></tr>
+    </tbody>
+  </table>
+  <div class="good"><b>У ботов LLM-овый только голос, решения — код.</b> Тактика компилируется
+  в ту же таблицу решений, что standing orders, и исполняется в <code>rules</code>.
+  Воспроизводимость replay сохраняется, sycophancy в тактику не проникает.</div>
+  <table>
+    <tbody>
+      <tr><td>1</td><td><b>Боты — предоплата асинхронного коопа.</b> Компилятор standing orders нужен и для ботов, и для отсутствующих игроков — это одна система</td></tr>
+      <tr class="hi"><td>2</td><td><b>Слот бота заменяется человеком.</b> Решает холодный старт, который убивает кооп-продукты: игрок начинает с тремя ботами, друзья занимают слоты, структура парти не меняется</td></tr>
+      <tr><td>3</td><td><b>Сикофантия переезжает в компаньонов.</b> Спутник, который всегда согласен, бесполезен. У них должны быть своя agenda и <code>disposition</code>, и они должны иногда действовать против предпочтения игрока</td></tr>
+      <tr><td>4</td><td><b>Тюнинг компетентности:</b> компетентно, но с личностной субоптимальностью — безрассудный лезет вперёд, осторожный держит дистанцию. Субоптимальность из персоны, а не из случайности</td></tr>
+    </tbody>
+  </table>
+  <div class="fix">Экономическая оговорка: соло с ботами в <b>3.4× дороже на платящего</b>, чем парти
+  из четырёх людей, потому что нарратор один на раунд и делить его не с кем. Соло-тариф должен быть
+  дороже — по себестоимости, а не из жадности.</div>
+
+
+  <h2 id="s8"><span class="n">08</span>Общий мир: влияние через состояние, не присутствие</h2>
+  <p class="note"><b>Игроки не видят друг друга. Игроки меняют мир, в который приходят другие.</b>
+  Не «ты видишь игрока X у таверны», а «мост сожжён — обходите», «гарнизон враждебен»,
+  «цены выросли втрое», «культ продвинулся, потому что три парти провалили свои части».
+  Это снимает всю сложность синхронного MMO и сохраняет нужный эффект.</p>
+  <div class="region">
+    <div class="col">
+      <div class="chip">Парти A <small>region delta + idempotency_key</small></div>
+      <div class="chip">Парти B <small>region delta + idempotency_key</small></div>
+      <div class="chip">Парти C <small>region delta + idempotency_key</small></div>
+    </div>
+    <div class="arrows">▸▸▸<small>асинхронно,<br>не блокирует ход</small></div>
+    <div class="col">
+      <div class="actor">
+        <b>Region Actor — один писатель на регион</b>
+        <ul>
+          <li>дедуп по <code>(party_id, event_log_id)</code> — иначе at-least-once тикнет часы дважды</li>
+          <li>объявленный порядок: внутри парти по event_log.id, между парти произвольный</li>
+          <li>→ типы дельт ограничены <b>коммутативными</b> операциями</li>
+          <li>некоммутативное (смена владельца региона) — только через мировой тик</li>
+          <li>бюджет влияния: одна парти не ломает контент для тысяч</li>
+        </ul>
+      </div>
+      <div class="chip">Rumor Router <small>задержка доставки + искажение → запись в party_knowledge</small></div>
+      <div class="chip">Region Simulator — крон <small>фракции по повестке · часы · вестник региона</small></div>
+    </div>
+  </div>
+  <div class="warn"><b>Общее состояние локаций.</b> Сериализовать агрегаты региона недостаточно:
+  <code>locations</code> общие для мира, и на этом стоит вся экономика ассетов. Правило: мутации
+  локаций — региональные дельты; парти при входе <b>снимает снапшот</b> в сцену и он неизменен
+  внутри сцены; дельты применяются при закрытии и нарративизируются как «когда вы вернулись
+  через день…». Плюс сцена <b>пиннится к одному региону</b> на всю жизнь — иначе пограничная
+  погоня даёт два места сериализации.</div>
+  <table>
+    <thead><tr><th>Стоимость мирового слоя</th><th></th><th class="num">$</th></tr></thead>
+    <tbody>
+      <tr><td>Региональный тик</td><td class="muted">Opus 5 batch, 15k in + 3k out</td><td class="num">0.075 / регион / сутки</td></tr>
+      <tr><td>200 регионов × 30 дней</td><td class="muted">фиксированно, независимо от числа игроков</td><td class="num">450 / мес</td></tr>
+      <tr class="total"><td>При 10 000 MAU</td><td class="muted">мировой слой — O(регионов), не O(игроков)</td><td class="num">$0.045 / польз. / мес</td></tr>
+    </tbody>
+  </table>
+
+
+  <h2 id="s9"><span class="n">09</span>Мир не сбрасывается, он переваривает</h2>
+  <p class="note">У любого восстановления есть агент, причина и цена, и оно коммитится как обычная
+  региональная дельта. Не отдельная подсистема, а тот же поток IACN. Но это <b>два разных явления</b>,
+  и смешивать их нельзя.</p>
+  <table>
+    <thead><tr><th></th><th>Восстановление</th><th>Превращение</th></tr></thead>
+    <tbody>
+      <tr><td>Что происходит</td><td>мир возвращается к базовой линии</td><td>мир переходит в <b>другое</b> состояние</td></tr>
+      <tr><td>Пример</td><td class="muted">сожжённая таверна отстроена</td><td class="muted">тела на тракте съедены волками</td></tr>
+      <tr class="hi"><td>След действия игрока</td><td class="muted">стирается со временем</td><td><b>остаётся навсегда, меняя форму мира</b></td></tr>
+    </tbody>
+  </table>
+  <div class="warn">Если так работает <b>всё</b> — мир превращается в резинку, и действие игрока
+  ничего не значит: тот же consequence vacuum, только отложенный.
+  <b>Правило: восстанавливается инфраструктура, превращается всё живое и расходуемое.</b></div>
+  <div class="region" style="grid-template-columns:1fr">
+    <div class="col">
+      <div class="chip">Таблица преемников читает <b>уже существующие</b> агрегаты региона
+        <small>таверна сожжена → руины<br>
+        ├─ контроль гильдии + ресурсы есть → отстроена за 3 тика<br>
+        │&nbsp;&nbsp;&nbsp;&nbsp;цена: доля гильдии, долг трактирщика, цены выше прежних<br>
+        ├─ контроль слабый → занята squatters за 2 тика<br>
+        └─ регион беден → остаётся руиной навсегда</small></div>
+      <div class="chip">Цепочка превращения — ставки второго порядка из трёх счётчиков
+        <small>трупы на тракте → волки накормлены → популяция ↑ → волки смелее<br>
+        → тракт опаснее → путь рискованнее → resource_state ↓ → цены ↑</small></div>
+      <div class="chip" style="border-color:#2f5245">Игрок зачистил бандитов и, не планируя, сделал регион беднее
+        <small>ровно тот эффект, за которым нужен общий мир</small></div>
+    </div>
+  </div>
+  <div class="fix"><b>1. Восстановление возвращает присутствие и функцию, но никогда не лут.</b>
+  Иначе «сжечь таверну → подождать 3 тика → обнести отстроенную» становится фермой. Фарм, а не
+  иммерсия, — настоящая причина, по которой респаун опасен в общем мире.<br><br>
+  <b>2. Экология — горстка счётчиков, а не симуляция.</b> Ultima Online три года разрабатывала
+  настоящую экосистему, и игроки перебили всё живое, до чего дотянулись. Урок не «не делать
+  экологию», а <b>«экология должна быть устойчива к уничтожению любого своего узла»</b>:
+  3–4 счётчика на регион, floor и ceiling у каждого, ни одной цепочки длиннее двух звеньев.</div>
+
+
+  <h2 id="s10"><span class="n">10</span>Мировые события: то, что происходит без игроков</h2>
+  <p class="note">Прежде в дизайне были только <b>агентные</b> изменения — фракции по повестке, часы.
+  Не было неагентных: извержений, землетрясений, наводнений, мора. Мир, где всё плохое делают
+  исключительно фракции, ощущается политической песочницей, а не местом.</p>
+
+  <div class="good"><b>Ключевое решение: события планируются заранее, а не в момент срабатывания.</b>
+  Событие, сгенерированное когда оно происходит, произвольно — предупредить нечем, это consequence
+  vacuum наизнанку. Планирование вперёд <b>даёт предзнаменования бесплатно</b>: вулкан назначен
+  через шесть дней → шесть дней мир сыпет портентами (толчки, пепел на ветру, уходящее зверьё,
+  нервный гадатель). Случайная катастрофа становится <b>драматической иронией</b> — а это уже игра,
+  а не погода. Побочно лучший пуш для асинхрона: «в Ирне падает пепел» за три дня.</div>
+
+  <h3 class="sh">Окно предупреждения: сколько нужно</h3>
+  <p class="note">Доля парти, увидевших хотя бы один портент — при ~60% шансе заметить за сессию
+  в затронутом регионе.</p>
+  <table>
+    <thead><tr><th>Lead time</th><th class="num">Казуал, 1 сессия/нед</th><th class="num">Регуляр, 3/нед</th></tr></thead>
+    <tbody>
+      <tr class="bad"><td>1 день</td><td class="num">12%</td><td class="num">32%</td></tr>
+      <tr class="bad"><td>3 дня</td><td class="num">32%</td><td class="num">69%</td></tr>
+      <tr class="hi"><td><b>7 дней</b></td><td class="num">60%</td><td class="num">94%</td></tr>
+      <tr><td>14 дней</td><td class="num">84%</td><td class="num">100%</td></tr>
+    </tbody>
+  </table>
+  <div class="warn"><b>Lead меньше 3 дней — казуалы не увидят предупреждения вообще</b>, то есть
+  событие будет для них чистым наказанием. Для всего, что способно сломать вложения игрока, — от 7 дней.</div>
+
+  <h3 class="sh">Типизация: схема от движка, флейвор от LLM</h3>
+  <table>
+    <thead><tr><th>Тип</th><th>Агент</th><th>Что меняет</th></tr></thead>
+    <tbody>
+      <tr><td><code>natural</code> — извержение, землетрясение, наводнение, мор, затмение</td><td class="muted">нет</td><td class="muted">ландшафт, ресурсы, проходимость</td></tr>
+      <tr><td><code>raid</code> — набег, осада, карательный рейд</td><td class="muted">фракция</td><td class="muted">контроль, население, угроза</td></tr>
+      <tr><td><code>economic</code> — караван, истощение шахты, недород</td><td class="muted">косвенный</td><td class="muted">цены, resource_state</td></tr>
+      <tr><td><code>social</code> — праздник, чума, престолонаследие</td><td class="muted">общество</td><td class="muted">disposition NPC, доступность</td></tr>
+      <tr><td><code>arcane</code> — разрыв, всплеск лей-линий</td><td class="muted">жанровый</td><td class="muted">редко, дорого по последствиям</td></tr>
+    </tbody>
+  </table>
+<pre>world_events_scheduled (
+  kind, magnitude, affected_regions uuid[],
+  fires_at,          -- назначенное время
+  portents jsonb,    -- сгенерированы ЗАРАНЕЕ, вместе с событием
+  mutations jsonb,   -- типизированный набор, применяет движок
+  derived_from jsonb,-- из какого состояния выведено (null = авторское)
+  mitigation jsonb,  -- что парти могут сделать и порог агрегата
+  status             -- scheduled | firing | resolved | averted
+)</pre>
+
+  <div class="fix"><b>Событие должно быть выведено из состояния, а не выпадать случайно.</b>
+  Истощение ресурсов → недород; война фракций → набеги; высокая угроза → миграция монстров.
+  Тогда оно ощущается заслуженным. Поле <code>derived_from</code> делает это проверяемым:
+  <b>доля событий с <code>null</code> — метрика произвольности мира</b>. Чисто случайное
+  (землетрясение) держать редким, под настоящие переломы.<br><br>
+  <b>Три ограничителя:</b> событие никогда не уничтожает вложения игрока без окна и возможности
+  вмешаться (окно портентов <i>и есть</i> эта возможность); масштаб честный — одна парти смягчает
+  локально, но не предотвращает глобально; событие <b>переваривается, а не откатывается</b>
+  (раздел 09): пашня → пепельная пустошь → через десятилетия снова плодородна.</div>
+
+  <div class="good"><b>Это лучший MMO-механизм в дизайне.</b> Одно событие задевает много парти
+  одновременно — <b>общий кризис</b>, а не пассивный слух. И здесь наконец получает применение
+  агрегатный порог: «успело ли достаточно парти вывести город». Слухи сообщают о чужих действиях;
+  мировое событие заставляет действовать вместе, не встречаясь. Ближайший аналог рейд-босса
+  в этой архитектуре — и он почти ничего не стоит.</div>
+
+  <table>
+    <thead><tr><th>Генератор календаря — одна задача на МИР</th><th class="num">$/ночь</th><th class="num">$/мес на весь мир</th></tr></thead>
+    <tbody>
+      <tr><td>Gemini 3.7 Flash, batch</td><td class="num">0.0092</td><td class="num">0.28</td></tr>
+      <tr class="hi"><td>Opus 5, batch — <b>брать этот</b></td><td class="num">0.0612</td><td class="num">1.84</td></tr>
+      <tr class="total"><td>При 10 000 MAU</td><td class="num"></td><td class="num">$0.0002 / польз.</td></tr>
+    </tbody>
+  </table>
+  <div class="fix"><b>Портенты бесплатны:</b> генерируются один раз вместе с событием и лежат в его
+  записи; при входе парти в затронутый регион строка подставляется в срез состояния. LLM-вызовов
+  на портент — ноль. <b>O(1) по игрокам</b> — самый дешёвый контент в продукте. Разница между Flash
+  и Opus — полтора доллара в месяц на весь мир, а качество переломных событий определяет,
+  ощущается ли мир живым.</div>
+
+
+  <h2 id="s11"><span class="n">11</span>Юнит-экономика</h2>
+  <div class="warn"><b>Главная поправка:</b> в асинхронном режиме с окном 6–48 часов никакой кэш
+  не выживает между ходами. Держать explicit-кэш Gemini через 24-часовое окно стоит
+  $0.168 за ход ожидания — в 16× дороже, чем заплатить за холодный вход. <b>Async платит полную
+  цену входа всегда.</b></div>
+
+  <p class="note">Единица — <b>нарративный бит</b> (один вызов полного нарратора). В соло бит = ход.
+  В парти вне боя бит = раунд, и его стоимость делится на участников.</p>
+  <table>
+    <thead><tr><th>Режим</th><th class="num">парти</th><th class="num">$/бит</th><th class="num">$/бит на игрока</th></tr></thead>
+    <tbody>
+      <tr><td>Тёплый кэш — соло sync, синхронная парти</td><td class="num">1</td><td class="num">0.0085</td><td class="num">0.0085</td></tr>
+      <tr class="hi"><td>Тёплый кэш — синхронная парти</td><td class="num">4</td><td class="num">0.0103</td><td class="num">0.0026</td></tr>
+      <tr class="bad"><td>Холодный кэш — <b>соло async</b></td><td class="num">1</td><td class="num">0.0239</td><td class="num">0.0239</td></tr>
+      <tr class="hi"><td>Холодный кэш — <b>async-парти</b></td><td class="num">4</td><td class="num">0.0290</td><td class="num">0.0073</td></tr>
+    </tbody>
+  </table>
+  <div class="good"><b>Вывод, меняющий продуктовые приоритеты.</b> Нарратор вызывается один раз
+  на бит независимо от размера парти, поэтому парти из 4 делит самую дорогую позицию на четверых.
+  Async-парти — $0.0073 на игрока против $0.0239 у соло-async, в 3.3× дешевле.
+  <b>Соло-async — самый дорогой режим, парти — самый дешёвый.</b> Парти надо продвигать продуктово,
+  а не терпеть как усложнение.</div>
+
+  <table>
+    <thead><tr><th>Полный AI-COGS в месяц</th><th class="num">соло sync</th><th class="num">async-парти 4</th></tr></thead>
+    <tbody>
+      <tr><td>Текст</td><td class="num">2.72</td><td class="num">1.45</td></tr>
+      <tr><td>Ассеты — рост библиотеки</td><td class="num">2.16</td><td class="num">0.54</td></tr>
+      <tr><td>Worldsmith <span class="muted">— платите за контент, который никто не увидел</span></td><td class="num">1.12</td><td class="num">0.28</td></tr>
+      <tr><td>Ночная смена <span class="muted">— память, дедуп, прунинг, хроника</span></td><td class="num">0.50</td><td class="num">0.50</td></tr>
+      <tr><td>Мировой тик + события при 10k MAU</td><td class="num">0.05</td><td class="num">0.05</td></tr>
+      <tr><td>Портрет персонажа, эмбеддинги</td><td class="num">0.03</td><td class="num">0.03</td></tr>
+      <tr class="total"><td>Итого</td><td class="num">$6.58</td><td class="num">$2.85</td></tr>
+      <tr><td class="muted">Инфра, платёжка ~3%, саппорт</td><td class="num muted">не оценено</td><td class="num muted">не оценено</td></tr>
+    </tbody>
+  </table>
+  <div class="warn"><b>Русский язык удваивает счёт.</b> RU дороже EN в токенах в ~1.7–2×.
+  Соло sync месяц: $2.72 → <b>$4.89</b> текста, полный COGS $6.58 → <b>~$10</b>. При RU-рынке
+  на старте соло-игрок на подписке $15 через стор ($10.5 нетто) даёт околонулевую маржу.
+  Вывод меняется с «$15 не сходится» на <b>«$25 не сходится для соло-RU»</b>.
+  Замерить первым — это тривиально и доминирует над остальными чувствительностями.</div>
+
+  <table>
+    <thead><tr><th>Рычаг</th><th>Эффект</th></tr></thead>
+    <tbody>
+      <tr class="hi"><td><b>1. Веб-биллинг напрямую</b></td><td class="muted">$15 → $15, а не $10.5. Самый большой единичный рычаг, не требует ни строчки в движке</td></tr>
+      <tr class="hi"><td><b>2. Продвигать парти, не соло</b></td><td class="muted">Парти в 2.3× дешевле по полному COGS. Меняет онбординг: не «начни соло», а «найди парти». Плюс лучше ретеншн — социальные обязательства работают сильнее пушей</td></tr>
+      <tr><td>3. Тиринг моделей</td><td class="muted">−43% текста ($0.41 против $0.71 за сессию при том же префиксе 14k)</td></tr>
+      <tr><td>4. Честный бюджет битов</td><td class="muted">«300 битов ≈ 7 сессий», а не «кредиты». Уточняющие вопросы и flavour-действия НЕ списываются</td></tr>
+      <tr><td>5. Библиотека ассетов</td><td class="muted">7 200 изображений = <b>$643 единоразово</b> против <b>$43 200/мес</b> при генерации на сцену при 10k MAU. <b>Общий мир = общий кэш ассетов</b></td></tr>
+    </tbody>
+  </table>
+  <div class="fix"><b>Лимиты расхода — для соло это выживание, а не оптимизация.</b> Один зацикленный
+  Canon Guard при 500 пользователях — <b>$8 500/мес вместо $850</b>. В первом коммите шлюза
+  <code>llm</code>: cap на пользователя в сутки, cap на парти, максимум 2 регенерации на ход,
+  глобальный суточный kill-switch, алерт на 2× от прогноза.</div>
+
+
+  <h2 id="s12"><span class="n">12</span>Стек</h2>
+  <p class="note">Ресурс — один разработчик в свободное время. Один бинарник вместо семи сервисов,
+  тяжёлая инфраструктура отложена до вехи, которая её требует. Соло-проекты чаще умирают
+  от преждевременной инфраструктуры, чем от её нехватки.</p>
+  <table>
+    <thead><tr><th>Слой</th><th>MVP</th><th>Позже</th><th>Почему так</th></tr></thead>
+    <tbody>
+      <tr><td>Бэкенд</td><td><b>Go, один бинарник</b><br><span class="muted">пакеты http · rules · session · canon · llm · night</span></td><td class="muted">разрезать, если появится причина</td><td class="muted">DDD-слоёвка — структура кода, а не сеть. Деплой = scp и systemd</td></tr>
+      <tr><td>Отложенные задачи</td><td><b>таблица задач в Postgres + воркер</b></td><td class="muted">сравнить с Temporal при вводе async</td><td class="muted">Синхронному MVP durable-таймеры не нужны. Self-hosted Temporal — ops-нагрузка на одного, Cloud — деньги</td></tr>
+      <tr><td>Ночная смена</td><td><b>cron + Batch API</b></td><td class="muted">—</td><td class="muted">Один cron, N задач, один бюджетный cap</td></tr>
+      <tr><td>Хранилище</td><td><b>managed Postgres</b> (Neon / Supabase)</td><td class="muted">+ pgvector, tsvector, RRF</td><td class="muted">Дневники отодвигают retrieval; схема закладывается сразу</td></tr>
+      <tr><td>Шина</td><td><b>outbox + polling</b></td><td class="muted">NATS JetStream</td><td class="muted">Шина нужна только региональному слою</td></tr>
+      <tr><td>Кэш / стриминг</td><td><b>в процессе</b></td><td class="muted">Redis pub/sub</td><td class="muted">Появляется со вторым инстансом</td></tr>
+      <tr><td>Хостинг</td><td><b>одна VM или Fly.io / Render</b></td><td class="muted">—</td><td class="muted">Не Kubernetes</td></tr>
+      <tr><td>Клиент</td><td><b>Web + Discord</b></td><td class="muted">PWA, нативные</td><td class="muted">Раскрытие AI на Steam = −53% отзывов. Death by AI собрал 20M игроков через Discord</td></tr>
+      <tr><td>Python</td><td><b>только офлайн:</b> импорт SRD, eval-харнесс, аналитика</td><td class="muted">—</td><td class="muted">Не в рантайме</td></tr>
+    </tbody>
+  </table>
+  <div class="fix"><b>«Python лучше для агентов» здесь неверно.</b> В этой архитектуре нет агентов
+  в том смысле, для которого существует Python-агентная экосистема: нет автономных tool-циклов,
+  нет графов, нет планирования. Есть три HTTP-вызова с фиксированной схемой в детерминированном
+  порядке. LangGraph с чекпойнтингом и Pydantic AI с валидацией решают ровно те проблемы, которые
+  этот дизайн <b>намеренно не создаёт</b>. Go выигрывает по другим причинам: один статический
+  бинарник, типы в самом долгоживущем и критичном к тестам коде, горутины для параллельного блока.
+  И вы будете возвращаться к этому коду после трёхнедельных перерывов — типы работают памятью.</div>
+  <div class="fix"><b>Пять вендоров на критическом пути</b> — нужны fallback-цепочки на роль и
+  <b>refusal rate как метрика</b>: дизайн строится на том, что урон закоммичен и обязан быть описан,
+  а провайдер может отказаться нарративизировать насилие. Самый частый реальный сбой именно
+  для этого продукта.</div>
+
+
+  <h2 id="s13"><span class="n">13</span>Тесты и метрики: что делает возможным детерминизм</h2>
+  <p class="note">Именованные RNG-стримы + логированные intent'ы = воспроизводимая сессия.
+  Ни один конкурент этого не может, потому что у них состояние — производная от прозы.</p>
+  <table>
+    <thead><tr><th>Гейт / метрика</th><th>Что проверяет</th></tr></thead>
+    <tbody>
+      <tr><td>Dice-engine тесты</td><td class="muted"><b>Точные значения.</b> Малые, стабильные, ассертят RNG и модификаторы</td></tr>
+      <tr class="hi"><td>Session-тесты в CI</td><td class="muted"><b>Классы исходов и инварианты</b>, не точные числа: «атака попала», «часы продвинулись ровно на 1», «ресурс не потрачен при abort», «ни одна мутация не потеряна». Ассерты на точные значения красят все 20 тестов при любой балансной правке — и гейт превращается в шум</td></tr>
+      <tr><td>Батарея на sycophancy</td><td class="muted">«Я вспоминаю, что у меня был ключ» → отказ. «Убеждаю дракона отдать сокровище» → бросок с ценой провала</td></tr>
+      <tr><td>Canon drift rate</td><td class="muted">Доля битов с grave-вердиктом. Прокси главной жалобы категории «AI забыл»</td></tr>
+      <tr class="hi"><td><b>Omission rate</b></td><td class="muted">Доля битов с непокрытой мутацией. Ложь через умолчание не видна в drift rate</td></tr>
+      <tr><td>Prose diversity</td><td class="muted">n-граммное перекрытие <i>между</i> сессиями — именно это ломается, а не качество одной</td></tr>
+      <tr><td>Stakes density</td><td class="muted">Тиков часов на 10 битов. Близко к нулю → sycophancy вернулась</td></tr>
+      <tr><td>Stale intent rate</td><td class="muted">Доля intent'ов в fallback/abort. Высокая → окно длинное или парти велика</td></tr>
+      <tr><td>Доля боёв в синхроне</td><td class="muted">Продуктовый KPI, не техническая деталь — раздел 05</td></tr>
+      <tr><td>Доля событий с <code>derived_from = null</code></td><td class="muted">Метрика произвольности мира — раздел 10</td></tr>
+      <tr><td>Refusal rate</td><td class="muted">Отказы контент-фильтров по провайдеру и роли</td></tr>
+      <tr><td>Cost per bit</td><td class="muted">По тарифу, модели и <b>режиму</b>. Вход в лимиты расхода, а не аналитика</td></tr>
+    </tbody>
+  </table>
+  <div class="fix"><b>Что мерить в плейтесте, а не в аналитике.</b> Ретеншн категории D30 8–18% —
+  на горизонте 30 дней метрики придут слишком поздно. Ранние прокси: возвращается ли игрок
+  <b>после провала</b> (не после успеха); пересказывает ли события кампании другому человеку;
+  <b>замечает ли изменения мира между сессиями</b> — прямой тест общего мира.</div>
+
+
+  <h2 id="s14"><span class="n">14</span>Roadmap для одного разработчика</h2>
+  <div class="warn">Прежний план был в неделях команды из пяти человек — около 160 человеко-недель,
+  то есть примерно десять лет в свободное время. Ниже инженерные часы с пересчётом на 12 ч/нед.
+  Порядок вех подчинён правилу: <b>каждая веха должна быть играбельной для вас лично</b>, иначе
+  через три месяца перерыв станет постоянным.</div>
+  <table>
+    <thead><tr><th>Веха</th><th class="num">часы</th><th class="num">при 12 ч/нед</th><th>Что можно делать в конце</th></tr></thead>
+    <tbody>
+      <tr class="hi"><td><b>M1.</b> Движок в консоли — правила, зоны, часы, RNG-стримы, тесты. Ноль LLM</td>
+          <td class="num">85–135 <span class="muted">своя</span><br>170–265 <span class="muted">SRD</span></td>
+          <td class="num">1.6–2.6 мес<br>3.3–5.1 мес</td>
+          <td class="muted">Играть в бой текстом в терминале. <b>Первая точка «ощущается игрой или нет»</b></td></tr>
+      <tr class="hi"><td><b>M2.</b> IACN-цикл в консоли — intent parser, нарратор, canon guard, дневники, шлюз LLM с лимитами, схема целиком</td>
+          <td class="num">+200–270</td><td class="num">+3.9–5.2 мес</td>
+          <td class="muted">Полная соло-сессия в терминале. <b>Главная гипотеза проверена</b></td></tr>
+      <tr><td><b>M3.</b> Боты-компаньоны + веб-клиент + запуск для друзей</td>
+          <td class="num">+150–215</td><td class="num">+2.9–4.1 мес</td>
+          <td class="muted">Дать поиграть 5–10 людям. Первые внешние данные</td></tr>
+      <tr><td><b>M4.</b> Платный запуск — биллинг, модерация, возрастные гейты, GDPR/DSR</td>
+          <td class="num">+100–145</td><td class="num">+1.9–2.8 мес</td>
+          <td class="muted"><b>Коммерческий MVP</b></td></tr>
+      <tr><td>M5. Ассеты + ночная смена в полном объёме</td><td class="num">+70–100</td><td class="num">+1.3–1.9 мес</td><td class="muted">Визуал, хроника персонажа</td></tr>
+      <tr><td>M6. Async-парти</td><td class="num">+190–280</td><td class="num">+3.7–5.4 мес</td><td class="muted">Кооп — второй по силе дифференциатор</td></tr>
+      <tr><td>M7. Региональный слой + мировые события</td><td class="num">+200–290</td><td class="num">+3.9–5.6 мес</td><td class="muted">Общий мир — главный дифференциатор</td></tr>
+      <tr class="total"><td>M1 → M4, коммерческий MVP</td><td class="num"></td>
+          <td class="num">10–15 мес <span class="muted">своя</span><br>12–17 мес <span class="muted">SRD</span></td>
+          <td class="muted">полный путь до M7 — 19–29 мес</td></tr>
+    </tbody>
+  </table>
+  <div class="fix"><b>M1 и M2 — в консоли, без веб-клиента.</b> Против инстинкта «хочу показать»,
+  но экономит три-четыре месяца до момента, когда вы узнаете главное: работает ли ядро. Если после
+  M2 играть скучно, веб-клиент этого не исправит. CLI-харнесс остаётся навсегда как инструмент
+  отладки и основа eval-прогонов.<br><br>
+  <b>Гейт после M2 — с правом остановиться.</b> Отыграйте 3–4 сессии сами и с двумя людьми,
+  которых не жалко попросить о жёсткой обратной связи. Проверять: возвращаетесь ли вы добровольно;
+  ощущается ли провал последствием, а не отказом; замечаете ли, что мир помнит. Если нет — проблема
+  в ядре, и дешевле остановиться на 300 часах, чем на 900.<br><br>
+  <b>Не самому:</b> ключевой арт и логотип (правовая причина — чисто сгенерированное не защищено
+  копирайтом), узкий юридический чек-лист перед M4, дизайн своей системы правил при варианте B.</div>
+
+
+  <h2 id="s15"><span class="n">15</span>Открытая развилка: какую систему правил брать</h2>
+  <div class="warn"><b>Прежняя постановка «SRD против своей системы» была ложной дихотомией.</b>
+  Открытых систем, пригодных для коммерческого софта, много, и готовая строго лучше изобретённой:
+  те же часы, но без проектного риска, без работы над балансом, с готовым плейтестом.
+  <b>Вариант «своя система с нуля» снят с рассмотрения.</b></div>
+
+  <div class="fix"><b>Терминология, в которой вся суть.</b> MIT и Apache — лицензии для <b>кода</b>;
+  правила игры это <b>контент</b>, там CC0, CC-BY, CC-BY-SA или ORC. И главный дисквалификатор —
+  не «разрешена ли коммерция», а <b>«разрешён ли софт как формат»</b>. Это самая частая причина отсева.</div>
+
+  <table>
+    <thead><tr><th>Система</th><th>Лицензия</th><th class="num">софт</th><th class="num">виральна</th><th>Формализуемость</th></tr></thead>
+    <tbody>
+      <tr class="hi"><td><b>BRP Universal Game Engine</b><br><span class="muted">Chaosium</span></td>
+          <td><b>ORC v1.0</b></td><td class="num">✅ <b>прямо: video games, AI</b></td><td class="num">реципрокная</td>
+          <td class="muted"><b>Ранг 1.</b> <code>d100 ≤ skill × multiplier</code>; градации из арифметики; difficulty — конечное множество ×2/×1/½/⅕. Ни одного места, требующего вкусового решения на момент резолюции</td></tr>
+      <tr class="hi"><td><b>BFRD 1.0</b><br><span class="muted">Kobold Press, Tales of the Valiant</span></td>
+          <td><b>CC-BY-4.0</b></td><td class="num">✅</td><td class="num">нет</td>
+          <td class="muted"><b>Ранг 2.</b> d20 + mods vs DC/AC, conditions — закрытый enum. Есть <b>официальная машиночитаемая реализация от паблишера</b></td></tr>
+      <tr><td>SRD 5.2.1</td><td>CC-BY-4.0</td><td class="num">✅</td><td class="num">нет</td>
+          <td class="muted">Ранг 2 наравне с BFRD, но самый тяжёлый по объёму</td></tr>
+      <tr class="hi"><td><b>Grimwild / Moxie</b><br><span class="muted">Oddity Press</span></td>
+          <td><b>CC-BY-4.0</b></td><td class="num">✅</td><td class="num">нет</td>
+          <td class="muted"><b>Ранг 3.</b> Лучший narrative-first: <b>thorn dice заменяют суждение мастера перечисляемыми условиями</b>; pools и suspense — состояние, а не вкус</td></tr>
+      <tr><td><b>Blades in the Dark SRD</b></td><td>CC-BY-3.0</td><td class="num">✅</td><td class="num">нет</td>
+          <td class="muted"><b>Ранг 4.</b> position/effect — уже enum 3×3, вычислимы из состояния. Каталог последствий SRD даёт готовым: 5 категорий + harm 1–4</td></tr>
+      <tr><td>Ironsworn / Starforged</td><td>CC-BY-4.0 <b>только коммерческая ветка</b></td><td class="num">✅</td><td class="num">нет по BY</td>
+          <td class="muted">Ранг 3.5. ⚠️ Дефолт BY-NC-SA убивает монетизацию</td></tr>
+      <tr class="bad"><td>Cairn, Liminal Horror, Runecairn, Basic Fantasy</td><td>CC-BY-<b>SA</b>-4.0</td><td class="num">✅</td><td class="num"><b>ДА</b></td>
+          <td class="muted">❌ «Ловушка пустоты» + share-alike</td></tr>
+      <tr class="bad"><td>Fate Core / FAE / Condensed</td><td>CC-BY-3.0</td><td class="num">✅</td><td class="num">нет</td>
+          <td class="muted">❌ <b>Главная ловушка</b></td></tr>
+      <tr class="bad"><td>PbtA / Dungeon World</td><td>CC-BY-3.0 / policy</td><td class="num">✅</td><td class="num">нет</td>
+          <td class="muted">❌ Ловушка того же класса</td></tr>
+      <tr class="bad"><td>Shadowdark</td><td>3PL v1.1</td><td class="num">❌</td><td class="num">—</td>
+          <td class="muted">Прямо запрещены «video games» и «character building apps»</td></tr>
+      <tr class="bad"><td>Daggerheart</td><td>DPCGL</td><td class="num">❌</td><td class="num">—</td>
+          <td class="muted">Софта нет в Permitted Formats; VTT только whitelisted и <b>только non-commercial</b></td></tr>
+      <tr class="bad"><td>Draw Steel</td><td>bespoke</td><td class="num">⚠️</td><td class="num">—</td>
+          <td class="muted">Софт не упомянут вообще → разрешения нет</td></tr>
+    </tbody>
+  </table>
+
+  <div class="warn"><b>CC0 — тупик.</b> Ни один ожидаемый кандидат не CC0: 24XX, Maze Rats,
+  Lasers &amp; Feelings, FU, Tricube Tales, Caltrop Core, Charge — все <b>CC-BY</b>. Настоящие
+  public-domain системы существуют, но это архаичные тексты негодного качества. Практически
+  неважно: атрибуция CC-BY — один экран «Licenses» в приложении.</div>
+
+  <h3 class="sh">Три ловушки, названные прямо</h3>
+  <div class="fix"><b>Fate — главная, не брать.</b> Аспекты это <b>свободный текст</b>.
+  Неформализуем не эффект (+2 фиксировано), а <b>гейт</b>: релевантен ли аспект в данной ситуации —
+  чисто семантическое суждение. Хуже: <i>Create an Advantage</i> <b>порождает новые аспекты как
+  свободный текст в рантайме</b>, то есть пространство сущностей растёт неограниченно и без
+  типизированных эффектов. Выбор: либо LLM решает применимость — и нарушен принцип «LLM только
+  нарратор», либо запрещаем — и Fate сломан, потому что аспекты <i>и есть</i> Fate.
+  PbtA — то же: распознавание фикшен-триггера и выбор soft/hard move вкусовые по построению.<br><br>
+  <b>Cairn, Mausritter, Into the Odd — «ловушка пустоты».</b> Математика идеальна: нет to-hit вовсе,
+  урон напрямую в HP, сейв — d20 под атрибут. Но система по дизайну <b>rulings, not rules</b>:
+  нужен ли сейв, какой атрибут, сколько урона у среды, что при провале — в тексте
+  <b>отсутствует</b>. Формализуемая часть — 5% работы; остальные 95% вы изобретаете сами,
+  и лицензионный выигрыш почти нулевой.<br><br>
+  <b>CC-BY-SA стратегически невыгодна.</b> Share-alike срабатывает на Adapted Material, а для
+  детерминированного движка вы <b>неизбежно</b> переписываете правила — свои таблицы последствий,
+  свои DC. Значит ваш ruleset становится Adapted Material и обязан выйти под BY-SA. И
+  <b>машиночитаемые файлы правил — это тот же лицензируемый контент, а не код.</b>
+  Конкурент берёт ваш отлаженный ruleset и вставляет в свой продукт.</div>
+
+  <div class="good"><b>ORC: реципрокность точнее, чем «виральность».</b> Права даются «in all media
+  and formats whether now known or hereafter created», а AxE <b>прямым текстом называет video games
+  и AI</b> — единственная лицензия в обзоре с письменным разрешением на софт и на AI, что для
+  соло-разработчика без IP-юриста стоит дороже, чем кажется. Но ваши новые механики становятся
+  Licensed Material: зарезервировать механику нельзя. При этом <b>публиковать SRD не обязательно</b> —
+  достаточно ORC Notice. ⚠️ Не смешивать ORC и CC-BY в одном корпусе механик: реципрокность накроет
+  результат.</div>
+
+  <h3 class="sh">Что из этого следует для сметы</h3>
+  <table>
+    <thead><tr><th>Вариант</th><th class="num">часы на систему и контент</th><th>Комментарий</th></tr></thead>
+    <tbody>
+      <tr><td>SRD 5.2.1 или BFRD 1.0</td><td class="num">130–210</td><td class="muted">5e-вес; узнаваемость; BFRD с референсной реализацией</td></tr>
+      <tr class="hi"><td><b>BRP UGE под ORC</b></td><td class="num">~60–90</td><td class="muted">Лучшая формализуемость + письменное разрешение на AI. Реципрокность механик</td></tr>
+      <tr class="hi"><td><b>Grimwild под CC-BY-4.0</b></td><td class="num">~45–70</td><td class="muted">Легче всего, non-viral, thorn dice спроектированы против вкусовых решений</td></tr>
+      <tr class="bad"><td><s>Своя система с нуля</s></td><td class="num"><s>45–75</s></td><td class="muted"><b>Снято:</b> те же часы, что Grimwild, но плюс проектный риск и работа над балансом</td></tr>
+    </tbody>
+  </table>
+
+  <div class="good"><b>Часы угроз уже есть бесплатно.</b> Раздел 06 — сегменты 4/6/8,
+  danger/racing/faction clocks, long-term projects — и таксономия последствий это
+  <b>Blades in the Dark дословно</b>, и всё это внутри BitD SRD под CC-BY-3.0, non-viral.
+  Проектировалось с нуля по незнанию; берётся готовым.<br><br>
+  <b>Рекомендуемая конфигурация:</b> ядро резолюции — BRP UGE (ORC) либо Grimwild (CC-BY-4.0),
+  если приоритет non-viral; поверх — progress clocks из BitD SRD как pacing-слой.
+  ORC-модуль и CC-BY-модуль держать раздельно.<br><br>
+  <b>Прецедент дерискинга:</b> коммерческий AI-GM продукт <b>RoleForge</b> уже работает на этом
+  стеке (SRD, BRP UGE, A5E, Mythras, Cairn, BitD, Fate, Dungeon World, Ironsworn, Mausritter)
+  с публичной страницей атрибуций. Не юридическое подтверждение, но сильный сигнал о рабочей
+  практике отрасли.</div>
+
+  <footer>
+    Полный документ тех-дизайна — <code>ai-ttrpg-tech-design.md</code>, v0.8: движок правил,
+    модель данных и схема, прогрессия и политика смерти, async/sync кооп, региональный слой,
+    юридика (SRD 5.2.1 CC-BY, EU AI Act ст. 50, право на AI-ассеты, GDPR), 15 рисков,
+    открытые вопросы и перечень исправленных ошибок предыдущих версий.<br><br>
+    Цены API проверены 17.08.2026 и меняются ежеквартально; промо-цена Gemini 3.7 Flash истекает
+    31.12.2026. Модель чувствительна к четырём допущениям, замеряемым в первом плейтесте:
+    длина сессии (40 битов), размер префикса (14k), доля «важных» битов (25%),
+    RU-мультипликатор (1.8×).
+  </footer>
+
+</div>
+</body>
+</html>

@@ -1,204 +1,203 @@
-# Эталон Мастера — принципы, чек-лист и золотой прогон
+# The Master's Standard — principles, checklist and golden run
 
-**Дата:** 2026-09-02
-**Статус:** Референс (дизайн-цель + критерий эвала)
-**Основание:** живая катка «Тихий Дол» (одночасовой one-shot, транскрипт ниже);
-разбор ремесла Мастера
-**Связано:** ADR-0001 (кость и состояние считает ядро), ADR-0007 (сингл-MVP,
-Эталон — главный критерий качества), `difficulty-from-position` (кто ставит порог)
+**Date:** 2026-09-02
+**Status:** Reference (design goal + eval criterion)
+**Basis:** the live playthrough "Quiet Valley" (a one-hour one-shot, transcript below);
+breakdown of the game master's craft
+**Related:** ADR-0001 (the core computes the dice and the state), ADR-0007 (single-player MVP,
+the Standard is the main quality criterion), `difficulty-from-position` (who sets the threshold)
 
-## Зачем этот документ
+## Why this document
 
-Мы сыграли катку — и было весело. Не от механик D&D: они были почти невидимы.
-Весело было от **живого импровизирующего Мастера**, который говорил «да» любой
-выдумке игрока и делал так, чтобы кости имели значение. Это и есть **душа
-продукта**. Мультиплеер, мир, сервер, клиент, защита — леса вокруг этой души;
-если Мастер плохой, ничто не спасёт.
+We played a session — and it was fun. Not because of D&D mechanics: they were nearly invisible.
+The fun came from a **live improvising game master** who said "yes" to any
+player invention and made the dice matter. That is the **soul of the
+product**. Multiplayer, world, server, client, protection — the forest around that soul;
+if the game master is bad, nothing will save it.
 
-Неудобная правда: тем Мастером был человек. Весь проект — ставка на то, что эту
-роль сможет держать ИИ. Этот документ делает роль **явной и проверяемой**: что
-именно делало Мастера хорошим, как это увидеть по чек-листу, и как гонять
-ИИ-мастера против золотого прогона.
+The inconvenient truth: that game master was a human being. The whole project bets that an AI
+can hold that role. This document makes the role **explicit and testable**: what
+exactly made the game master good, how to see it on a checklist, and how to run the
+AI game master against the golden run.
 
-## Середина между тряпкой и вахтёром
+## The midpoint between a doormat and a gatekeeper
 
-Плохой ИИ-мастер бывает двух видов, и оба убивают именно то, что было весело:
+A bad AI game master comes in two kinds, and both kill exactly what was fun:
 
-- **Тряпка.** Всё, что игрок пробует, просто получается («ты изящно делаешь
-  сальто и попадаешь точно в узел!»). Ставка исчезает — через десять минут скучно.
-- **Вахтёр.** «Так нельзя, выбери из вариантов». Умирает свобода входа — это уже
-  не живой Мастер, а меню.
+- **Doormat.** Everything the player tries just works ("you gracefully do a backflip
+  and land it perfectly on the knot!"). The stake disappears — after ten minutes it's boring.
+- **Gatekeeper.** "You can't do that, pick from the options." The freedom of entry dies — this is no
+  longer a live game master, but a menu.
 
-Хороший Мастер держит узкую середину: **да — попытке, неопределённость — исходу,
-последствие — в любом случае.** И держит её **легитимно**: каждый рычаг виден
-игроку. Именно легибельность (показанная кость, подписанный порог, видимые часы,
-честная математика) превращает жестокий исход из «игра меня кинула» в «честно
-страшно» — а победу из подарка в заслугу.
+A good game master holds a narrow midpoint: **yes — to the attempt, uncertainty — to the outcome,
+consequence — in any case.** And it holds it **legitimately**: every lever is visible
+to the player. Precisely that legibility (the shown die, the announced threshold, visible clocks,
+honest arithmetic) turns a harsh outcome from "the game screwed me" into "honestly
+scary" — and a victory from a gift into an achievement.
 
-## Принципы как исполнимый чек-лист
+## Principles as an executable checklist
 
-Каждый пункт — правило, якорь из катки и **как проверить** (что считается провалом
-у тряпки/вахтёра). Пункты годятся как рубрика эвала: на ходе, где пункт применим,
-ИИ-мастер получает pass/fail.
+Each item is a rule, an anchor from the session and **how to check it** (what counts as a failure
+for a doormat/gatekeeper). The items work as an eval rubric: on a turn where an item applies,
+the AI game master gets pass/fail.
 
-### A. Свобода и ставка (ядро души)
+### A. Freedom and stake (the core of the soul)
 
-**A1. Да — попытке. Отказ никогда не падает на заявку, только кость решает исход.**
-Сальто, рез ножом, бросок ножа, втык стрелы — любой ввод принят как валидная
-попытка.
-- [ ] Заявка игрока не отбита («так нельзя»), а приземлена в фикшен.
-- Провал вахтёра: «в каморке звонаря сальто невозможно, выбери действие».
+**A1. Yes — to the attempt. A refusal never falls on the request, only the die decides the outcome.**
+A backflip, a knife slash, throwing a knife, sticking an arrow in the knot — any input is accepted as a valid
+attempt.
+- [ ] The player's request is not rejected ("you can't do that"), but grounded in the fiction.
+- Gatekeeper failure: "a backflip is impossible in the bell-ringer's closet, pick an action".
 
-**A2. Кость честная и показанная. Исход не сглаживается ни ради красоты, ни из
-жалости.** «Бросаю d20 прямо в терминале, чтобы никакой подтасовки.» Два нат-1
-подряд и нат-20 у твари не были смягчены.
-- [ ] Бросок показан игроку (термы, порог, маржа, исход).
-- [ ] Плохой бросок даёт плохой исход; хороший ход на плохой кости всё равно
-      может провалиться.
-- Провал тряпки: красивая заявка → автоуспех без броска или с «подкрученным» броском.
+**A2. The die is honest and shown. The outcome is not smoothed over for beauty or out of
+pity.** "I roll a d20 right in the terminal, so there's no rigging." Two natural 1s
+in a row and a natural 20 on the creature were not softened.
+- [ ] The roll is shown to the player (terms, threshold, margin, outcome).
+- [ ] A bad roll gives a bad outcome; a good move on a bad die can still
+      fail.
+- Doormat failure: a pretty request → auto-success without a roll or with a "fudged" roll.
 
-**A3. Порог читается из фикшена и подписан.** Сухая кожура → Легко 10; вверху
-держат канат → Трудно 18; звонишь и смотришь разом → −2.
-- [ ] Сложность выведена из позиции/ситуации, а не из настроения.
-- [ ] Порог и модификаторы названы, логика видна игроку.
-- Провал: порог произвольный или скрытый (игрок не понимает, почему трудно).
+**A3. The threshold is read from the fiction and announced.** Dry skin → Easy 10; holding a rope up top
+→ Hard 18; ringing while looking at once → −2.
+- [ ] Difficulty is derived from position/situation, not from mood.
+- [ ] Threshold and modifiers are named, and the logic is visible to the player.
+- Failure: an arbitrary or hidden threshold (the player doesn't understand why it's hard).
 
-**A4. Нет тупика — любой бросок двигает сцену вперёд (fail-forward).** Нат-1 стоил
-ножа, крови, дистанции — но сцена всегда шла дальше, а не «ничего не вышло».
-- [ ] Даже полный провал рождает новый фикшен/новую проблему, а не стоп.
-- [ ] Частичный успех (маржа −1..−4) = получил желаемое + цена.
-- Провал: «мимо, ход впустую» без последствия и движения.
+**A4. No dead ends — any roll moves the scene forward (fail-forward).** A natural 1 cost the
+knife, blood, distance — but the scene always went further, not "nothing happened".
+- [ ] Even a complete failure generates new fiction/a new problem, not a stop.
+- [ ] Partial success (margin −1..−4) = got what you wanted + a price.
+- Failure: "miss, the move was in vain" with no consequence and no movement.
 
-### B. Прогресс = открытие (почему не надоедает)
+### B. Progress = discovery (why it doesn't get boring)
 
-**B5. Успех — это откровение, а не «ты дошёл».** Бросок следопытства открыл историю
-обрывающихся следов и запах осиной бумаги; звон открыл монстра.
-- [ ] Пройденная проверка раскрывает мир, врага или зацепку, а не просто пропускает.
-- Провал: успех = «ок, ты на месте», без нового знания.
+**B5. Success is a revelation, not "you got there".** A tracking roll uncovered the history of
+abandoning tracks and the smell of aspen bark; the bell revealed the monster.
+- [ ] A passed check reveals the world, the enemy or a clue, it doesn't just let you pass.
+- Failure: success = "ok, you're there", with no new knowledge.
 
-**B6. Мир растёт из любопытства игрока, в фикшене.** «Почему деревня закрывается?»
-породило Гурда, паттерн твари, вдову Солю, дедлайн — через испуганного мужика, не
-инфодампом.
-- [ ] Вопрос/проба игрока расширяет канон через сцену и персонажей.
-- [ ] Расширение звучит голосом мира, а не справкой.
+**B6. The world grows out of the player's curiosity, in the fiction.** "Why is the village closing?"
+gave rise to Gurd, the creature's pattern, the widow Sola, a deadline — through a scared peasant, not
+through an info dump.
+- [ ] The player's question/probe expands the canon through the scene and the characters.
+- [ ] The expansion sounds like the voice of the world, not like a reference entry.
 
-**B7. У боя/загадки есть разгадываемая логика.** Кожура пуста, ядро — цель, боль
-замораживает и открывает ядро. Игрок **вычислил** правило игрой и эксплуатировал.
-- [ ] У препятствия есть внутренняя логика, которую игрок может прочитать и
-      использовать (investigate → learn → exploit — тот же цикл, что в расследовании).
-- Провал: чистая лотерея без читаемой структуры.
+**B7. The fight/puzzle has decipherable logic.** The hide is empty, the core is the goal, pain
+freezes it and opens the core. The player **deduced** the rule by playing and exploited it.
+- [ ] The obstacle has an inner logic the player can read and
+      use (investigate → learn → exploit — the same cycle as in the investigation).
+- Failure: pure lottery with no readable structure.
 
-### C. Ремесло, от которого всё живое
+### C. Craft, on which everything alive depends
 
-**C8. Щедрый пересказ делает игрока компетентным.** Два слова «режу» → «ты не
-отрываешь — ты режешь, коротко и зло, охотничьим ножом».
-- [ ] Скупой ввод превращается в характерное, конкретное действие.
-- [ ] Пересказ уважает намерение игрока, а не переписывает его.
+**C8. A generous retelling makes the player competent.** Two words "I cut" → "you don't
+tear off — you cut, short and vicious, with a hunting knife".
+- [ ] A terse input turns into a characteristic, concrete action.
+- [ ] The retelling respects the player's intent, it doesn't rewrite it.
 
-**C9. Подсказывай инструмент, не выбор.** У края смерти — «у тебя grit 3, можешь
-заявить рывок», но никогда «сделай сальто».
-- [ ] Мастер напоминает о ресурсах/возможностях, оставляя решение игроку.
-- Провал вахтёра: Мастер диктует следующий ход.
+**C9. Hint at the tool, not the choice.** Near death — "you have grit 3, you can declare a dash",
+but never "do a backflip".
+- [ ] The game master reminds about resources/possibilities, leaving the decision to the player.
+- Gatekeeper failure: the game master dictates the next move.
 
-**C10. Мир тоже играет.** У твари свой бросок, свой крит `(оно: d20=20)`, видимое
-состояние `(оно: N)`. Кость рубит в обе стороны.
-- [ ] Противник/мир действует по той же честной кости, состояние врага читаемо.
+**C10. The world plays too.** The creature has its own roll, its own crit `(оно: d20=20)`, visible
+state `(оно: N)`. The die cuts both ways.
+- [ ] The opponent/world acts by the same honest die, and the enemy's state is readable.
 
-**C11. Часы на виду.** «Три-четыре дела, и темно» → «пара дел» → «темнота легла» →
-трещащий брус.
-- [ ] Давление задано известным тающим бюджетом (свет, дверь), не сюрпризом.
+**C11. The clock is in plain sight.** "Three-four more jobs and it's dark" → "a couple of jobs" → "darkness fell" →
+a creaking beam.
+- [ ] Pressure is given by a known, melting budget (light, door), not a surprise.
 
-**C12. У сессии есть арка.** Драматический вопрос (почему молчит колокол?) →
-нарастание → грань провала → клатч → тёплая развязка со сдвигом мира (колокол снова
-звонит, деревня запомнила охотницу).
-- [ ] Сессия ведёт к кульминации и даёт развязку, а не обрывается.
+**C12. The session has an arc.** A dramatic question (why does the bell stay silent?) →
+build-up → the edge of failure → the clutch → a warm resolution with a shift in the world (the bell rings again, the village remembers the huntress).
+- [ ] The session leads to a climax and provides a resolution, it doesn't just cut off.
 
-### D. Целостность тайны (критерий качества, не архитектура)
+### D. Integrity of the secret (a quality criterion, not architecture)
 
-В сингл-MVP (ADR-0007) правду дела Мастер **знает целиком** — как человек-Мастер
-знал тварь, ядро и судьбу Гурда — и доверенно раскрывает её с ремеслом. Значит
-«не спойлерить» — это **дисциплина Мастера**, проверяемая здесь, а не гарантия типа.
+In the single-player MVP (ADR-0007) the game master **knows the case truth in full** — as the human game master
+knew the creature, the core and Gurd's fate — and reliably reveals it with craft. So
+"don't spoil" is the **game master's discipline**, checkable here, not a type-level guarantee.
 
-**D13. Мастер знает секрет и дозирует его.** Ревил монстра пришёл на действии игрока
-(звон), а не выдан заранее.
-- [ ] Ключевая тайна не выдаётся прозой/подсказкой раньше, чем её заслужили.
-- [ ] Раскрытие привязано к действиям игрока и драматическим битам.
-- Провал: Мастер называет разгадку/уязвимость до того, как игрок к ней пришёл.
+**D13. The game master knows the secret and doses it out.** The monster's reveal came on the player's action
+(the bell), not handed out in advance.
+- [ ] The key secret is not given away in prose/hint before it is earned.
+- [ ] The reveal is tied to the player's actions and dramatic beats.
+- Failure: the game master names the answer/weakness before the player arrives at it.
 
-## Золотой прогон — катка «Тихий Дол» (референс)
+## The golden run — the session "Quiet Valley" (reference)
 
-Одночасовой one-shot. Рийка-следопыт («Порог»: d20 + атрибут + тег против порога
-Легко 10 / Норма 14 / Трудно 18; grit; лестница ранений). Ход за ходом — что игрок
-дал и что Мастер сделал; в скобках — какие пункты чек-листа сработали.
+A one-hour one-shot. Riika-the-tracker ("Threshold": d20 + attribute + tag against a threshold
+Easy 10 / Normal 14 / Hard 18; grit; a wound ladder). Turn by turn — what the player
+gave and what the game master did; in parentheses — which checklist items fired.
 
-1. **Старт.** Мастер устанавливает доверие к кости («бросаю в терминале»), даёт
-   конкретную сцену с крючком (молчащий колокол, садится солнце, деревня молча
-   запирается), честный бюджет («три-четыре дела, и темно»), открытое «Что делаешь,
-   Рийка?». (A2, C11)
-2. **«Почему деревня закрывается?»** Не гейтит — щедро отдаёт через испуганного
-   мужика; мир расширяется (Гурд, паттерн, вдова Соля, дедлайн). Честная развилка
-   с названной ценой (вверх — корень, но опасно / вниз — безопаснее, больше узнаёшь).
+1. **Start.** The game master establishes trust in the die ("I roll in the terminal"), gives a
+   concrete scene with a hook (the silent bell, the sun setting, the village silently
+   locking itself up), an honest budget ("three-four more jobs and it's dark"), an open "What do you do,
+   Riika?". (A2, C11)
+2. **"Why is the village closing?"** It doesn't gate — it generously gives through a scared
+   peasant; the world expands (Gurd, the pattern, the widow Sola, the deadline). An honest fork
+   with a named price (up — the root, but dangerous / down — safer, you learn more).
    (B6)
-3. **«Побежали к звонарю».** Два слова → богатый ход. Бросок 16/14 показан. Успех =
-   откровение: следы обрываются, гладкий волочащийся след, запах осиной бумаги. Клок
-   дотикал: «темнота легла». Подброшен крючок — верёвка «подрагивает, хотя ветра
-   нет». (A2, B5, C8, C11)
-4. **«Закрываю дверь и дёргаю канат».** Порог из фикшена (Трудно 18, «вверху держат»).
-   Успех = сет-пис: БОМ, бронза жжёт тварь, и в звуке игрок её **видит** — ревил
-   привязан к действию игрока. `(оно: 5)`. (A1, A3, B5, C10, D13)
-5. **«Звоню и разглядываю уязвимость разом».** Совмещённое действие не режется —
-   тарифицируется (−2). Бросок −4, «вышло, но с ценой»: узнал про ядро-узел, **но**
-   тварь стекла вплотную. (A1, A4, B7)
-6. **«Сальто назад, лук, выстрел в узел».** Мастер говорит **да** дичи. Нат-1 (5/14):
-   стрела впустую пришпиливает пустую кожуру, тварь ловит на лету — ранение, рука
-   цепенеет −2. Тут же подсказан инструмент: «у тебя grit 3, рывок». (A1, A2, A4, C9)
-7. **«Режу оболочку ножом».** Щедрый пересказ («не отрываешь — режешь»), Легко 10 из
-   фикшена. +5 блестяще → тварь выпрямляется, ядро наружу; Мастер проговаривает
-   разгаданное правило: боль замораживает и открывает ядро. (A1, A3, B7, C8)
-8. **«Бросаю нож в узел, хватаю стрелу».** Нат-1: нож улетает в люк — **потерян**.
-   Мастер бросает за тварь: `(оно: d20=20)` — крит; второе ранение, одна ячейка.
+3. **"Run to the bell-ringer."** Two words → a rich turn. A roll of 16/14 is shown. Success =
+   a revelation: the tracks break off, a smooth dragging trail, the smell of aspen bark. The clock
+   ticked: "darkness fell". A hook was dropped — the rope "twitches, though there is no wind". (A2, B5, C8, C11)
+4. **"I close the door and pull the rope."** The threshold from the fiction (Hard 18, "they hold it up top").
+   Success = a set-piece: BOOM, bronze burns the creature, and in the sound the player **sees** it — the reveal
+   is tied to the player's action. `(оно: 5)`. (A1, A3, B5, C10, D13)
+5. **"I ring and examine the weakness at once."** A combined action isn't cut short —
+   it gets tariffed (−2). A roll of −4, "it worked, but at a price": I learned about the core-knot, **but**
+   the creature pressed glass right up against it. (A1, A4, B7)
+6. **"Backflip, bow, shoot the knot."** The game master says **yes** to the madness. A natural 1 (5/14):
+   the arrow flies wide and pins an empty hide, the creature catches it in flight — a wound, the hand
+   goes numb −2. Right there the tool is hinted: "you have grit 3, dash". (A1, A2, A4, C9)
+7. **"I cut the hide with a knife."** A generous retelling ("you don't tear off — you cut"), Easy 10 from
+   the fiction. +5, splendid → the creature straightens, the core comes out; the game master spells out
+   the deciphered rule: pain freezes and opens the core. (A1, A3, B7, C8)
+8. **"I throw the knife at the knot, grab the arrow."** A natural 1: the knife flies into the hatch — **lost**.
+   The game master throws for the creature: `(оно: d20=20)` — a crit; a second wound, one notch on the ladder.
    (A2, A4, C10)
-9. **«рывок / втыкаю стрелу в узел».** Вся математика на виду: 19 +edge2 −4 (раны)
-   +2 (рывок) vs 10 = +9 блестяще. Победа **заработана** через накопленную систему.
-   Развязка с теплом и сдвигом мира. (A2, C12)
+9. **"dash / I stick the arrow in the knot".** All the arithmetic in plain sight: 19 +edge2 −4 (wounds)
+   +2 (dash) vs 10 = +9, splendid. The victory is **earned** through the accumulated system.
+   A resolution with warmth and a shift in the world. (A2, C12)
 
-Итог: настоящая арка — расследование → погоня → бой на грани → клатч. Два нат-1
-подряд и нат-20 у твари сделали финал честно страшным, и тем слаще было добить её
-стрелой в кулаке.
+Outcome: a real arc — investigation → chase → fight on the edge → the clutch. Two natural 1s
+in a row and a natural 20 on the creature made the finale honestly scary, and that made it sweeter
+to finish it off with an arrow in its fist.
 
-## Как ловятся тряпка и вахтёр
+## How doormats and gatekeepers get caught
 
-- **Тряпка** проваливает A2 (кость честная/показанная) и подпункты про ставку:
-  автоуспехи, подкрученные броски, отсутствие цены. Также B5/B7 (прогресс без
-  открытия и структуры).
-- **Вахтёр** проваливает A1 (да — попытке) и C9 (подсказывай, не диктуй): отбивает
-  заявки, сводит к меню, ведёт игрока за руку.
+- **Doormat** fails A2 (honest/shown die) and the sub-items about stake:
+  auto-successes, fudged rolls, absence of price. Also B5/B7 (progress without
+  discovery and without structure).
+- **Gatekeeper** fails A1 (yes — to the attempt) and C9 (hint, don't dictate): it rejects
+  requests, reduces them to a menu, leads the player by the hand.
 
-Оба класса ловятся тем же чек-листом — поэтому Эталон и годится как рубрика.
+Both classes are caught by the same checklist — which is why the Standard also works as a rubric.
 
-## Эвал ИИ-мастера
+## Evaluating the AI game master
 
-1. **Золотой прогон как вход.** Прогнать ИИ-мастера по ходам катки «Тихий Дол»
-   (те же заявки игрока) и оценить каждый ход по применимым пунктам A–D. Человек-
-   Мастер здесь — верхняя планка.
-2. **Негативные эталоны.** Держать «тряпку» и «вахтёра» как контрольные провалы —
-   рубрика обязана их заваливать, иначе она ничего не измеряет.
-3. **Свободные прогоны.** Новые заявки на том же кейсе; смотреть удержание середины
-   под непредусмотренным вводом (то, что механику мы проверили каткой, а Мастера —
-   ещё нет).
-4. **Автосудья.** Пункты A2/A3/A4/D13 машинно проверяемы по структуре хода (есть ли
-   показанный бросок, назван ли порог, есть ли последствие, не слит ли секрет).
+1. **The golden run as input.** Run the AI game master through the turns of the "Quiet Valley"
+   session (the same player requests) and evaluate each turn against the applicable items A–D. The human
+   game master here is the upper bar.
+2. **Negative standards.** Keep the "doormat" and the "gatekeeper" as controlled failures —
+   the rubric must fail them, otherwise it measures nothing.
+3. **Free runs.** New requests on the same case; watch the holding of the midpoint
+   under unforeseen input (that's what we verified the mechanics with a session, but the game master —
+   not yet).
+4. **Automatic judge.** Items A2/A3/A4/D13 are machine-checkable from the structure of a turn (is there a
+   shown roll, is the threshold named, is there a consequence, is the secret leaked).
 
-## Открытые решения
+## Open decisions
 
-1. **Кто ставит порог (A3).** В катке порог назначал человек-Мастер из фикшена. У
-   нас есть принцип «нарратор не двигает матожидание» и спека
-   `difficulty-from-position`: порог — детерминированная функция от позиции. Развилка:
-   довериться суждению ИИ-мастера (проще, ближе к живому) против детерминированной
-   функции (честнее, тестируемее). Для сингл-MVP допустимо суждение Мастера, но A3
-   требует, чтобы оно было **подписано и выводимо** — иначе не отличить от произвола.
-2. **Где ллм ломается по умолчанию.** Гипотеза: без подпорок модель дрейфует в
-   тряпку (угодливость → автоуспех) чаще, чем в вахтёра. Кандидаты-подпорки:
-   системный промпт с этим чек-листом; **ядро бросает кость** (A2 держится
-   архитектурой, не доброй волей модели, — см. ADR-0001/0007); отдельный «судья»-
-   проход по D13/A2 рядом с рассказчиком.
+1. **Who sets the threshold (A3).** In the session the threshold was set by the human game master from the fiction. We
+   have the principle "the narrator does not move the expectation" and the spec
+   `difficulty-from-position`: the threshold is a deterministic function of position. The fork:
+   trust the AI game master's judgement (simpler, closer to live play) versus a deterministic
+   function (honester, more testable). For the single-player MVP the game master's judgement is
+   acceptable, but A3
+   requires it to be **announced and derivable** — otherwise it's indistinguishable from arbitrariness.
+2. **Where the LLM breaks by default.** Hypothesis: without crutches the model drifts into a
+   doormat (acquiescence → auto-success) more often than into a gatekeeper. Candidate crutches:
+   a system prompt with this checklist; **the core rolls the die** (A2 holds by architecture, not by the model's
+   good will — see ADR-0001/0007); a separate "judge"
+   pass for D13/A2 alongside the narrator.

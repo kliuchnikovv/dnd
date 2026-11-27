@@ -1,72 +1,72 @@
-# Хендофф: внедрить виньеточный движок в MVP как отдельный вид сессии
+# Handoff: fold the vignette engine into the MVP as a separate session kind
 
-**Дата:** 2026-09-09 · **Исполнитель:** локальный Claude Code (есть Go 1.26.3, компилит и гоняет тесты) · **База:** ветка `claude/core-dnd-mechanics-merge-b2e20d` (виньеточный движок уже там; MVP — её предок, 0 коммитов расхождения).
+**Date:** 2026-09-09 · **Executor:** local Claude Code (has Go 1.26.3, compiles and runs tests) · **Base:** branch `claude/core-dnd-mechanics-merge-b2e20d` (the vignette engine is already there; the MVP is its ancestor, 0 commits of divergence).
 
-## 0. Контекст и решения (не пересматривать без явного согласования)
+## 0. Context and decisions (don't revisit without explicit agreement)
 
-Продукт — сингл-MVP: доверие к ИИ, набор каток, создание персонажа, реальный RN-клиент. На ветке `b2e20d` **уже общее** и портировать НЕ надо:
+The product is a single-player MVP: trust in AI, a set of sessions, character creation, a real RN client. On branch `b2e20d` the following is **already common** and must NOT be ported:
 
-- **D&D-рулзы** — `core/ruleset.go` (`threshold` + `dnd5e`) и весь `rules/dnd5e/`. Идут через общий реестр ruleset'ов + `CreateWithRuleset`.
-- **Архитектура агентов (анти-лик Мастер+Страж)** — уже дефолтный путь основного приключения: `cmd/server/narrator.go → buildNarrator()` собирает `master.New(gw)` и оборачивает `guard.New(gw)` (`GUARD_LINES=true`), нарратив через `RoleChatMaster` + `RoleCanonGuard`.
+- **D&D rules** — `core/ruleset.go` (`threshold` + `dnd5e`) and all of `rules/dnd5e/`. They go through the common ruleset registry + `CreateWithRuleset`.
+- **The agent architecture (the anti-leak Master+Guard)** — already the default path of the main adventure: `cmd/server/narrator.go → buildNarrator()` assembles `master.New(gw)` and wraps it in `guard.New(gw)` (`GUARD_LINES=true`), narration via `RoleChatMaster` + `RoleCanonGuard`.
 
-Значит net-new к внедрению — **только виньеточный движок** (`vignette/` — свой цикл: секрет-правда + тиры + пассивная перцепция; `server/vignette_runtime.go` + `server/vignette_manager.go`; `cmd/vignette` CLI).
+So the net-new part of the integration is **only the vignette engine** (`vignette/` — its own cycle: secret truth + tiers + passive perception; `server/vignette_runtime.go` + `server/vignette_manager.go`; the `cmd/vignette` CLI).
 
-**Решение владельца (2026-09-09):** виньетка входит в MVP **отдельным видом сессии**, НЕ как `RulesetKind`, вставленный в dnd5e-рантайм. Виньеточный цикл — другая игра (детектив/мистерия против «мерки по листу персонажа»), у неё свой рантайм и свой view. Продуктовая интеграция, не слияние движков. **Стража виньетки сохраняем** — это геймплей (держит тайну хоррор-загадки до развязки), а не только security; сингл-MVP снимает защиты от инъекций, но Страж виньетки остаётся.
+**Owner's decision (2026-09-09):** the vignette enters the MVP **as a separate session kind**, NOT as a `RulesetKind` inserted into the dnd5e runtime. The vignette cycle is a different game (detective/mystery against "mercy by the character sheet"), it has its own runtime and its own view. A product integration, not an engine merge. **The vignette guard is kept** — that's gameplay (it holds the horror-mystery secret until the resolution), not just security; the single-player MVP drops injection protections, but the vignette guard stays.
 
-**Генератор — часть ядра.** `scenegen/` — core-способность (тема → сцена), а не приложение к виньеточному треку. Виньетка — её первый потребитель через `vignette.FromSpec`. В интеграции позиционировать генератор как core-уровень (доступен из продуктового create-пути, не только из CLI); НЕ прятать его в виньеточный трек как приватную деталь.
+**The generator is part of the core.** `scenegen/` is a core capability (theme → scene), not an appendage to the vignette track. The vignette is its first consumer via `vignette.FromSpec`. In the integration, position the generator as core-level (available from the product's create path, not only from the CLI); DON'T hide it inside the vignette track as a private detail.
 
-ADR к соблюдению: **ADR-0009** (виньетка — серверный трек, M1a `rules/threshold` байт-в-байт нетронут), **ADR-0008** (Мастеру уходит ТОЛЬКО revealed), **ADR-0006** (плюрализм правило×сценарий).
+ADRs to comply with: **ADR-0009** (the vignette is a server-side track, M1a's `rules/threshold` is untouched byte-for-byte), **ADR-0008** (the Master gets ONLY revealed), **ADR-0006** (pluralism of rule × scenario).
 
-## 1. Ветка
+## 1. Branch
 
-Отвести `claude/vignette-into-mvp` от `claude/core-dnd-mechanics-merge-b2e20d`. Это линейный потомок MVP (fast-forward-совместим), настоящего мержа/конфликтов нет. Вся работа ниже — на этой ветке. `go test ./...` держать зелёным на каждом шаге.
+Branch `claude/vignette-into-mvp` off `claude/core-dnd-mechanics-merge-b2e20d`. This is a linear descendant of the MVP (fast-forward compatible), there's no real merge/conflict. All the work below is on this branch. Keep `go test ./...` green at every step.
 
-## Задача 1 — серверная продуктовая обвязка (вид сессии)
+## Task 1 — server-side product wiring (session kind)
 
-**Цель:** виньетка достижима из ТОГО ЖЕ продуктового потока, что и приключение (character-create → session-select → play), а не только из `cmd/vignette`.
+**Goal:** the vignette is reachable from THE SAME product flow as the adventure (character-create → session-select → play), not only from `cmd/vignette`.
 
-1. **Discriminant вида.** Сессия несёт `kind: "adventure" | "vignette"`. Приключения → существующий `sessions`/`runtime` через `CreateWithRuleset`; виньетки → существующий `vignettes`/`vignetteRuntime` через `CreateVignetteFromCase`. Разводка по `kind` на входе создания сессии и в списке активных сессий (resume).
-2. **Витрина.** `server/catalog.go`: добавить в `CaseSummary` поле `Kind string` (`adventure` по умолчанию для обратной совместимости; `vignette` для виньеточных дел, напр. `cases/nightguest`). `GET /cases` отдаёт `Kind`, чтобы клиент показал виньеточные сценарии в session-select и знал, каким путём их поднимать.
-3. **Роутинг создания.** Выбор дела с `kind=vignette` в session-select → `CreateVignetteFromCase(caseName, seed, userID)`; `kind=adventure` → прежний `CreateWithRuleset`. Не ломать существующую совместимость персонаж↔ruleset для приключений.
-4. **Генератор из продукта (core).** Обеспечить продуктовый путь «тема → `scenegen.Generate` → repair → validate → `CreateVignette(spec,…)`», а не только CLI-путь. Генератор зовётся как core-способность; виньетка — потребитель спека. (Клиентский UI генерации — вне рамок этого хендоффа; нужен серверный эндпоинт/путь, доступный продукту.)
+1. **The kind discriminant.** A session carries `kind: "adventure" | "vignette"`. Adventures → the existing `sessions`/`runtime` via `CreateWithRuleset`; vignettes → the existing `vignettes`/`vignetteRuntime` via `CreateVignetteFromCase`. The split by `kind` happens at session creation and in the list of active sessions (resume).
+2. **The storefront.** `server/catalog.go`: add a `Kind string` field to `CaseSummary` (`adventure` by default for backward compatibility; `vignette` for vignette cases, e.g. `cases/nightguest`). `GET /cases` returns `Kind`, so the client can show the vignette scenarios in session-select and know how to launch them.
+3. **Creation routing.** Choosing a case with `kind=vignette` in session-select → `CreateVignetteFromCase(caseName, seed, userID)`; `kind=adventure` → the previous `CreateWithRuleset`. Don't break the existing character↔ruleset compatibility for adventures.
+4. **The generator from the product (core).** Provide the product path "theme → `scenegen.Generate` → repair → validate → `CreateVignette(spec,…)`", not only the CLI path. The generator is called as a core capability; the vignette is the consumer of the spec. (The client-side generation UI is out of scope for this handoff; a server-side endpoint/path accessible to the product is needed.)
 
-## Задача 2 — починить два серверных бага виньетки
+## Task 2 — fix two server-side vignette bugs
 
-Оба нашёл фронтенд-агент, подтверждено чтением кода.
+Both were found by the frontend agent, confirmed by reading the code.
 
-1. **Интро сцены не доезжает до клиента.** `server/vignette_manager.go` `CreateVignette` (~стр. 23) поднимает рантайм, но интро-прозу Мастера при создании не генерит: `snapshotFrameLocked` шлёт только `vignetteView` (scene/surfaces/revealed/state_note/beat/ended/end_text), без вступления. Игрок открывает сцену без интро.
-   **Фикс:** при создании (или на первом attach/subscribe) сгенерировать интро ТЕМ ЖЕ путём, что ход — холодный вход (только поверхности, без перцепции) → `vignette.Narrate`/Мастер → Страж → бродкаст прозой в чат-канал. Как в консоли прото (`introInput := {SceneTitle, Surface: [Intro, …surfaces]}` → render → guard → печать). Не копипастить — переиспользовать общий turn-путь.
-2. **Гонка порядка кадров.** `server/vignette_runtime.go` `applyInput` (~стр. 121): на ~стр. 151 бродкастит `OpSessionState{Ended: res.Ended, EndText: res.EndText}` РАНЬШЕ, чем ~стр. 161 `narrateLocked` шлёт финальную прозу Мастера. Клиент видит `session_state{ended:true}` и рисует занавес до развязки.
-   **Фикс:** сначала нарратив финального хода (`narrateLocked`), ПОТОМ ended-кадр `OpSessionState`. Либо не выставлять `ended` в промежуточном `session_state` до отправки финальной прозы. Порядок кадров: [бросок?] → проза Мастера (после стража) → session_state{ended,end_text}.
+1. **The scene intro doesn't reach the client.** `server/vignette_manager.go`'s `CreateVignette` (~line 23) brings up the runtime, but doesn't generate the game master's intro prose at creation: `snapshotFrameLocked` sends only `vignetteView` (scene/surfaces/revealed/state_note/beat/ended/end_text), with no introduction. The player opens the scene without an intro.
+   **Fix:** at creation (or on the first attach/subscribe) generate the intro via THE SAME path as a turn — a cold entry (only surfaces, no perception) → `vignette.Narrate`/the Master → the Guard → broadcast the prose to the chat channel. As in the prototype console (`introInput := {SceneTitle, Surface: [Intro, …surfaces]}` → render → guard → print). Don't copy-paste — reuse the common turn path.
+2. **A frame-order race.** `server/vignette_runtime.go`'s `applyInput` (~line 121): at ~line 151 it broadcasts `OpSessionState{Ended: res.Ended, EndText: res.EndText}` EARLIER, than at ~line 161 `narrateLocked` sends the final prose of the game master. The client sees `session_state{ended:true}` and draws the curtain before the resolution.
+   **Fix:** first the narration of the final turn (`narrateLocked`), THEN the ended frame `OpSessionState`. Or don't set `ended` in the intermediate `session_state` before the final prose is sent. Frame order: [roll?] → the game master's prose (after the guard) → session_state{ended,end_text}.
 
-**Тест на регресс:** добавить/расширить `server/vignette_e2e_test.go` — (a) после Create приходит интро-кадр прозой до первого ввода; (b) на завершающем ходу финальная проза приходит СТРОГО раньше `session_state{ended:true}`.
+**Regression test:** add to/extend `server/vignette_e2e_test.go` — (a) after Create an intro frame with prose arrives before the first input; (b) on the final turn the final prose arrives STRICTLY before `session_state{ended:true}`.
 
-## Задача 3 — клиент: рендер виньетки по виду сессии
+## Task 3 — client: render the vignette by session kind
 
-Фронтенд-агент оставил каркас (сейчас неотслеживаемыми файлами в рабочем дереве — усыновить или переписать под проверку компиляцией/тестами):
+The frontend agent left a skeleton (currently as untracked files in the working tree — adopt them or rewrite them under compilation/test verification):
 
-- `client/src/vignette/types.ts` — форма `vignetteView`.
-- `client/src/net/vignetteNetSource.ts` — источник кадров виньетки (WS/in-proc).
-- `client/src/vignette/useVignetteView.ts` — хук состояния виньетки из кадров.
-- `client/src/net/socketToken.ts` — токен сокета.
-- `client/src/screens/session/sessionKind.ts` (+ `__tests__/sessionKind.test.ts`) — discriminant вида на клиенте.
-- `client/src/components/vignette/VignetteScreen.tsx` — экран виньетки (scene → surfaces → revealed → state_note → beat → занавес по ended+end_text).
+- `client/src/vignette/types.ts` — the `vignetteView` shape.
+- `client/src/net/vignetteNetSource.ts` — the source of vignette frames (WS/in-proc).
+- `client/src/vignette/useVignetteView.ts` — the vignette state hook from the frames.
+- `client/src/net/socketToken.ts` — the socket token.
+- `client/src/screens/session/sessionKind.ts` (+ `__tests__/sessionKind.test.ts`) — the kind discriminant on the client.
+- `client/src/components/vignette/VignetteScreen.tsx` — the vignette screen (scene → surfaces → revealed → state_note → beat → the curtain on ended+end_text).
 
-**Требования:**
-1. Session-select показывает виньеточные сценарии (по `Kind` из `GET /cases`) рядом с приключениями; выбор виньетки поднимает виньеточную сессию.
-2. `SessionScreen`/роутер по `kind` рендерит: `adventure` → существующий turnview; `vignette` → `VignetteScreen`. Не втискивать `vignetteView` в turnview (Task-B вердикт `docs/handoff/2026-09-06-vignette-turnview-projection.md` — «своя тонкая вью»).
-3. Интро показывается первым; занавес — только после финальной прозы (обратная сторона багфиксов 2.1/2.2).
-4. Клиентские тесты (jest/RTL) зелёные; `sessionKind` покрыт.
+**Requirements:**
+1. Session-select shows the vignette scenarios (by `Kind` from `GET /cases`) next to the adventures; choosing a vignette launches a vignette session.
+2. `SessionScreen`/the router render by `kind`: `adventure` → the existing turnview; `vignette` → `VignetteScreen`. Don't squeeze `vignetteView` into the turnview (the Task-B verdict `docs/handoff/2026-09-06-vignette-turnview-projection.md` — "its own thin view").
+3. The intro is shown first; the curtain — only after the final prose (the other side of the bug fixes 2.1/2.2).
+4. The client tests (jest/RTL) are green; `sessionKind` is covered.
 
-## Приёмка (всё обязательно)
+## Acceptance (all mandatory)
 
-- `go test ./...` зелёный на `claude/vignette-into-mvp`; клиентские тесты зелёные.
-- M1a нетронут: `git diff b2e20d..HEAD -- rules/threshold` пуст.
-- Офлайн-прогон через ПРОДУКТОВЫЙ поток: session-select → виньеточный сценарий (`nightguest`) → играется до занавеса; интро на входе; занавес не мелькает раньше финальной прозы.
-- Виньетка и приключение поднимаются по `kind` из одного session-select; приключение (dnd5e) не сломано.
-- Генератор доступен из core-пути (тема → сцена → CreateVignette), не заперт в CLI.
-- CLI `cmd/vignette` остаётся рабочим (не удалять — это инструмент калибровки/Ф6).
+- `go test ./...` is green on `claude/vignette-into-mvp`; the client tests are green.
+- M1a is untouched: `git diff b2e20d..HEAD -- rules/threshold` is empty.
+- An offline run through the PRODUCT flow: session-select → a vignette scenario (`nightguest`) → playable to the curtain; the intro on entry; the curtain doesn't flash before the final prose.
+- The vignette and the adventure are launched by `kind` from one session-select; the adventure (dnd5e) isn't broken.
+- The generator is reachable from the core path (theme → scene → CreateVignette), not locked in the CLI.
+- The CLI `cmd/vignette` keeps working (don't delete it — it's the calibration/F6 tool).
 
-## Вне рамок
+## Out of scope
 
-Слияние виньеточных механик в dnd5e-цикл (владелец выбрал отдельный вид сессии). Киберпанк-мир (бэклог). Клиентский UI генератора сцен (нужен серверный путь; экран — позже). Реальный WS-транспорт Ф6 (гоняем отдельно: CLI + ключ + корпус инъекций).
+Merging the vignette mechanics into the dnd5e cycle (the owner chose a separate session kind). The cyberpunk world (backlog). The client-side scene generator UI (a server path is needed; the screen comes later). The real WS transport for F6 (we run that separately: the CLI + a key + the injection corpus).

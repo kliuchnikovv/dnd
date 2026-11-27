@@ -1,108 +1,116 @@
-# Архитектурные решения (ADR)
+# Architectural Decision Records (ADR)
 
-Индекс решений по проекту. ADR фиксирует **выбор с последствиями**: контекст,
-рассмотренные варианты, принятый и почему. Спеки и планы — это уже *как* делать
-принятое; они сгруппированы под своими ADR ниже.
+An index of the project's decisions. An ADR records **a choice with
+consequences**: the context, the options considered, what was chosen and why.
+Specs and plans are about *how* to implement what was chosen; they are grouped
+under their ADRs below.
 
-Статусы: **Предложен** — на подпись · **Принят** — действует · **Заменён** —
-перекрыт более поздним · **Отложен** — вне текущего охвата (MVP), вернётся позже ·
-**Устарел** — снят.
+Statuses: **Proposed** — awaiting signature · **Accepted** — in force ·
+**Superseded** — overridden by a later one · **Deferred** — outside the current
+scope (MVP), to return later · **Obsolete** — withdrawn.
 
-## Решения
+## Decisions
 
-| # | Решение | Статус | Суть в одной строке |
+| # | Decision | Status | Essence in one line |
 |---|---|---|---|
-| [0001](0001-layered-world-trusted-core.md) | Слои мир/окружение/сессия и доверенное ядро | **Принят** | Ядро владеет костью и состоянием; в MVP — ради честности игры (ADR-0007), не как монитор против враждебной модели |
-| [0002](0002-action-log-write-ahead.md) | Журнал действий и запись до обработки (WAL) | **Принят** | Команда пишется до мутации; правда реплея — интент+бросок; в MVP держит возобновление сессии |
-| [0003](0003-threat-model-free-dialogue.md) | Модель угроз, свободный диалог и не-блокирующее исследование | **Заменён** (ADR-0007, для MVP) | Threat-model отложена до мультиплеера; не-блокирующий парсер и leak-безопасные подсказки сохранены под Эталон |
-| [0004](0004-client-and-turn-view.md) | Тонкий клиент, протокол turn-view и асс-стор как канон мира | **Предложен** | Тонкий RN-клиент; интерактив = объект→интент; ассеты — канон мира в сторе |
-| [0005](0005-multiplayer-shared-world.md) | Мультиплеер — асинхронный общий мир и барьер между пати | **Отложен** (post-MVP) | Async мир и барьер пати — вне охвата сингл-MVP; вернётся после играбельного одиночного |
-| [0006](0006-pluggable-rules-and-scenario.md) | Две оси пластичности — правило и сценарий, дескрипторы | **Принят** (в коде) | Ось правил (`threshold`+`dnd5e`) и ось сценария (`deduction`+`adventure`) за швами; правило у героя |
-| [0007](0007-mvp-single-player-trust.md) | MVP — одиночная игра, доверие к ИИ, набор каток | **Принят** (п.2 заменён ADR-0008) | Сингл + доверие к ИИ (снимаем защиту от инъекций/газлайтинга) + набор каток; Эталон Мастера — критерий качества |
-| [0008](0008-three-role-anti-leak.md) | Трёхролевая анти-утечка — ядро владеет правдой, Мастер её не получает | **Принят** | Разворот п.2 ADR-0007: правда НЕ уходит Мастеру (прото это доказал); судья слеп, страж-редактор держит правду и вычитает утечку |
-| [0009](0009-vignette-track-m1a-untouched.md) | Виньетка отдельным треком; M1a не трогаем | **Принят** | Чистый вариант A: измерительный M1a откатан к pivot; хоррор-виньетка — самодостаточный движок (свои DC-константы), подключён к серверу треком за идеей регистрации ADR-0006; idle/делимитер — в судье виньетки как робастность, анти-лик конструкцией на оба трека |
-| [0010](0010-view-ruleset-registry.md) | view-ось правила плюральна через реестр | **Принят** | Достройка ADR-0006 по view-оси: реестр `RulesetKind → view.Ruleset`, сервер берёт правило сессии вместо хардкода `cli.RefRuleset{}`; фундамент под dnd5e-меры и киберпанк (Humanity/Heat); M1a не тронут |
+| [0001](0001-layered-world-trusted-core.md) | Layers world/environment/session and a trusted core | **Accepted** | The core owns the dice and the state; in the MVP — for the honesty of the game (ADR-0007), not as a monitor against a hostile model |
+| [0002](0002-action-log-write-ahead.md) | Action journal and write-ahead log (WAL) | **Accepted** | A command is written before the mutation; the truth of the replay is intent+roll; in the MVP it holds session resumption |
+| [0003](0003-threat-model-free-dialogue.md) | Threat model, free dialogue and non-blocking exploration | **Superseded** (ADR-0007, for the MVP) | The threat model is deferred until multiplayer; the non-blocking parser and leak-safe hints are kept under the Reference |
+| [0004](0004-client-and-turn-view.md) | Thin client, turn-view protocol and asset store as world canon | **Proposed** | A thin RN client; interactive = object→intent; assets are world canon in the store |
+| [0005](0005-multiplayer-shared-world.md) | Multiplayer — an async shared world and a barrier between parties | **Deferred** (post-MVP) | The async world and the party barrier are outside the scope of the single-player MVP; they return after a playable solo one |
+| [0006](0006-pluggable-rules-and-scenario.md) | Two axes of plasticity — rule and scenario, descriptors | **Accepted** (in code) | The rule axis (`threshold`+`dnd5e`) and the scenario axis (`deduction`+`adventure`) sit behind seams; the rule belongs to the hero |
+| [0007](0007-mvp-single-player-trust.md) | MVP — single-player game, trust in AI, a set of cases | **Accepted** (point 2 superseded by ADR-0008) | Single + trust in AI (we drop the protection against injections/gaslighting) + a set of cases; the Master's Reference is the quality criterion |
+| [0008](0008-three-role-anti-leak.md) | Three-role anti-leak — the core owns the truth, the Master does not receive it | **Accepted** | A reversal of ADR-0007 point 2: the truth does NOT go to the Master (the prototype proved it); the judge is blind, the guard-editor holds the truth and subtracts the leak |
+| [0009](0009-vignette-track-m1a-untouched.md) | Vignette as a separate track; M1a untouched | **Accepted** | Clean option A: the measuring M1a was rolled back to the pivot; the horror vignette is a self-contained engine (its own DC constants), hooked to the server as a track by the idea of the registry of ADR-0006; idle/delimiter — in the vignette's judge as robustness, anti-leak by construction on both tracks |
+| [0010](0010-view-ruleset-registry.md) | The view axis of the rule is plural via a registry | **Accepted** | An extension of ADR-0006 along the view axis: a registry `RulesetKind → view.Ruleset`, the server takes the session's rule instead of hardcoding `cli.RefRuleset{}`; a foundation for dnd5e meters and cyberpunk (Humanity/Heat); M1a untouched |
 
-## Критерий качества MVP
+## MVP quality criterion
 
-- **Эталон Мастера** — `../design/2026-09-02-master-reference-standard.md`. Принципы
-  хорошего Мастера как исполнимый чек-лист + золотой прогон (катка «Тихий Дол») +
-  рубрика эвала. По ADR-0007 это **главный критерий качества**: душа продукта важнее
-  лесов, и именно её проверяем.
+- **The Master's Reference** — `../design/2026-09-02-master-reference-standard.md`.
+  The principles of a good Master as an executable checklist + a golden run (the
+  case "Quiet Valley") + an evaluation rubric. Under ADR-0007 this is the
+  **main quality criterion**: the soul of the product matters more than the
+  forests, and it is exactly what we check.
 
-## Работы под решениями
+## Work under the decisions
 
-Спека — дизайн, план — пофазный бриф для локального Claude Code. Живут в
-`docs/superpowers/specs/` и `docs/superpowers/plans/`.
+A spec is the design, a plan is a phased brief for local Claude Code. They live
+in `docs/superpowers/specs/` and `docs/superpowers/plans/`.
 
-### Фундамент (до ADR)
+### Foundation (before the ADRs)
 
-- **M1a — консольный детектив**: [спека](../superpowers/specs/2026-08-18-m1a-console-detective-design.md) ·
-  [план](../superpowers/plans/2026-08-18-m1a-console-detective.md) ·
-  [статус](../m1a-status.md). Ядро, «Порог», два дела, CLI, тесты.
+- **M1a — console detective**: [spec](../superpowers/specs/2026-08-18-m1a-console-detective-design.md) ·
+  [plan](../superpowers/plans/2026-08-18-m1a-console-detective.md) ·
+  [status](../m1a-status.md). Core, "Threshold", two cases, CLI, tests.
 
-### Под ADR-0001 (слои и доверенное ядро)
+### Under ADR-0001 (layers and trusted core)
 
-- **Капабилити-таблица ролей**: [спека](../superpowers/specs/2026-08-21-role-capabilities-design.md) ·
-  [план](../superpowers/plans/2026-08-21-role-capabilities-plan.md).
-- **API мутаций ядра** (линчпин): [спека](../superpowers/specs/2026-08-21-core-mutation-api-design.md) ·
-  [план](../superpowers/plans/2026-08-21-core-mutation-api-plan.md).
-- **Диалоговый актёр + Мастер-власть**: [спека](../superpowers/specs/2026-08-21-dialogue-actor-master-authority-design.md) ·
-  [план](../superpowers/plans/2026-08-21-dialogue-actor-master-plan.md).
-- **Порог от позиции**: [спека](../superpowers/specs/2026-08-21-difficulty-from-position-design.md) ·
-  [план](../superpowers/plans/2026-08-21-difficulty-from-position-plan.md).
-  Ядро ставит сложность несудимого действия функцией от позиции. Держит пункт A3
-  Эталона (порог подписан и выводим).
-- **Инвентарь и предъявление**: [спека](../superpowers/specs/2026-08-21-inventory-and-present-design.md) ·
-  [план](../superpowers/plans/2026-08-21-inventory-plan.md).
+- **Role capabilities table**: [spec](../superpowers/specs/2026-08-21-role-capabilities-design.md) ·
+  [plan](../superpowers/plans/2026-08-21-role-capabilities-plan.md).
+- **Core mutation API** (keystone): [spec](../superpowers/specs/2026-08-21-core-mutation-api-design.md) ·
+  [plan](../superpowers/plans/2026-08-21-core-mutation-api-plan.md).
+- **Dialogue actor + Master authority**: [spec](../superpowers/specs/2026-08-21-dialogue-actor-master-authority-design.md) ·
+  [plan](../superpowers/plans/2026-08-21-dialogue-actor-master-plan.md).
+- **Threshold from position**: [spec](../superpowers/specs/2026-08-21-difficulty-from-position-design.md) ·
+  [plan](../superpowers/plans/2026-08-21-difficulty-from-position-plan.md).
+  The core sets the difficulty of an unadjudicated action as a function of
+  position. It holds point A3 of the Reference (the threshold is annotated and
+  derivable).
+- **Inventory and presenting**: [spec](../superpowers/specs/2026-08-21-inventory-and-present-design.md) ·
+  [plan](../superpowers/plans/2026-08-21-inventory-plan.md).
 
-### Под ADR-0002 (журнал действий)
+### Under ADR-0002 (action journal)
 
-- **Журнал действий и WAL**: [спека](../superpowers/specs/2026-08-21-action-log-design.md) ·
-  [план](../superpowers/plans/2026-08-21-action-log-plan.md).
+- **Action journal and WAL**: [spec](../superpowers/specs/2026-08-21-action-log-design.md) ·
+  [plan](../superpowers/plans/2026-08-21-action-log-plan.md).
 
-### Под ADR-0003 (свободный диалог)
+### Under ADR-0003 (free dialogue)
 
-- **Свободный диалог и не-блокирующее исследование**: [спека](../superpowers/specs/2026-08-21-free-dialogue-nonblocking-design.md) ·
-  [план](../superpowers/plans/2026-08-21-free-dialogue-nonblocking-plan.md).
-  Реализовано и **сохраняется** при пивоте: невокабулярный ввод приземляется
-  свободной пробой (Эталон A4). Из 0003 в MVP переезжает только это + leak-безопасные
-  подсказки; consistency-guard и classifier инъекций — отложены (ADR-0007).
+- **Free dialogue and non-blocking exploration**: [spec](../superpowers/specs/2026-08-21-free-dialogue-nonblocking-design.md) ·
+  [plan](../superpowers/plans/2026-08-21-free-dialogue-nonblocking-plan.md).
+  Implemented and **kept** through the pivot: a non-vocabulary input lands as a
+  free attempt (Reference A4). From 0003 only this + leak-safe hints move into
+  the MVP; the consistency-guard and the injection classifier are deferred
+  (ADR-0007).
 
-### Под ADR-0004 (клиент и turn-view)
+### Under ADR-0004 (client and turn-view)
 
-- **Протокол turn-view** (ред.2, дескрипторный): [спека](../superpowers/specs/2026-08-21-turn-view-design.md) ·
-  [план](../superpowers/plans/2026-08-21-turn-view-plan.md). Реализован в `view/`.
-- **Серверный слой и деплой Railway** (ред.2, WS Frame): [спека](../superpowers/specs/2026-08-21-server-railway-design.md) ·
-  [план](../superpowers/plans/2026-08-21-server-railway-plan.md). Реализован
-  (`server/`, `cmd/server/`, Postgres-журнал, реконнект/возобновление, Dockerfile,
+- **turn-view protocol** (rev.2, descriptor-based): [spec](../superpowers/specs/2026-08-21-turn-view-design.md) ·
+  [plan](../superpowers/plans/2026-08-21-turn-view-plan.md). Implemented in `view/`.
+- **Server layer and Railway deploy** (rev.2, WS frame): [spec](../superpowers/specs/2026-08-21-server-railway-design.md) ·
+  [plan](../superpowers/plans/2026-08-21-server-railway-plan.md). Implemented
+  (`server/`, `cmd/server/`, Postgres journal, reconnect/resumption, Dockerfile,
   railway.toml).
-- Дизайн-брифы экранов — `../design/2026-08-21-*.md` (мобильный тон, досье-панель,
-  карта, диалог, док, дом, создание персонажа, лента мира).
-- Хендофф RN-разработчику — `../handoff/2026-08-21-rn-client.md`.
+- Screen design briefs — `../design/2026-08-21-*.md` (mobile feel, dossier panel,
+  map, dialogue, dock, home, character creation, world feed).
+- Handoff to the RN developer — `../handoff/2026-08-21-rn-client.md`.
 
-### Под ADR-0006 (две оси пластичности)
+### Under ADR-0006 (two axes of plasticity)
 
-- **Consistency-guard**: [спека](../superpowers/specs/2026-08-21-consistency-guard-design.md) ·
-  [план](../superpowers/plans/2026-08-21-consistency-guard-plan.md). Реализован
-  (`core/digest.go`, `guard/`), но по ADR-0007 в игровой петле MVP — **advisory/off**.
+- **Consistency-guard**: [spec](../superpowers/specs/2026-08-21-consistency-guard-design.md) ·
+  [plan](../superpowers/plans/2026-08-21-consistency-guard-plan.md). Implemented
+  (`core/digest.go`, `guard/`), but under ADR-0007 in the MVP game loop it is
+  **advisory/off**.
 
-## Открытые action items (по ADR)
+## Open action items (per ADR)
 
-**ADR-0001:** снепшот+проекция окружения · куратор окружения (propose-validate) —
-в объёме сингла.
+**ADR-0001:** snapshot+environment projection · environment curator
+(propose-validate) — within the scope of the single-player game.
 
-**ADR-0007 (MVP):** consistency-guard в advisory/off · свободный текст игрока —
-прямой путь в Мастера · Мастер получает полное дело (снять type-isolation правды) ·
-не строить classifier инъекций · сохранить не-блокирующий парсер и ядро-механику.
+**ADR-0007 (MVP):** consistency-guard advisory/off · free player text — a
+direct path to the Master · the Master receives the whole case (drop the
+type-isolation of the truth) · do not build an injection classifier · keep the
+non-blocking parser and the core mechanics.
 
-**Отложено (post-MVP):** всё из ADR-0005 (барьер пати, воркер мира, канал `user`,
-verdict/truth); classifier инъекций и consistency-guard как защита (ADR-0003).
+**Deferred (post-MVP):** everything from ADR-0005 (party barrier, world worker,
+`user` channel, verdict/truth); the injection classifier and the consistency-guard
+as protection (ADR-0003).
 
-## Находки живой катки (Эталон + бэклог механики)
+## Findings of a live case (Reference + mechanics backlog)
 
-Ремесло Мастера вынесено в **Эталон Мастера** (`../design/2026-09-02-master-reference-standard.md`).
-Механические находки в бэклоге: импровизированный реестр глаголов · called-shot и
-части цели · дистанция и досягаемость оружия · sustain/длящиеся действия ·
-совмещённые действия (тариф за раздвоение) · расход и потеря предметов. Порог от
-позиции — фундамент под первые два.
+The craft of the Master has been moved into the **Master's Reference**
+(`../design/2026-09-02-master-reference-standard.md`). Mechanical findings are in
+the backlog: an improvised registry of verbs · called shots and part targets ·
+the distance and reachability of weapons · sustain/lasting actions · combined
+actions (a tariff for splitting) · spending and losing items. The threshold from
+position is the foundation for the first two.

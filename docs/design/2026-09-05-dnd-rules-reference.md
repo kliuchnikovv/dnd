@@ -1,46 +1,45 @@
-# Правила D&D как референс для DND-прототипа
+# D&D rules as a reference for the DND prototype
 
-**Дата:** 2026-09-05
-**Статус:** живой справочник — сверяемся при каждом решении по механике
-**Зачем:** не изобретать колесо. D&D 5e (и её открытая часть — SRD) уже решила
-почти все вопросы, к которым мы приходим на ощупь: как кидать, какой DC, что
-делать с провалом, как не дать заспамить проверку, как заметить скрытое. Наша
-задача — не придумывать свою систему, а **переложить готовую механику на
-компьютер**, отступая осознанно и только там, где текстовый ИИ-формат этого
-требует. Этот документ — таблица соответствий: правило D&D → что у нас сейчас →
-что переносим.
+**Date:** 2026-09-05
+**Status:** a living reference — we check against it on every mechanics decision
+**Why:** don't reinvent the wheel. D&D 5e (and its open part — the SRD) has already solved
+almost all the questions we approach by feel: how to roll, what DC, what to
+do with a failure, how to avoid spamming a check, how to notice something hidden. Our
+task is not to invent our own system, but to **port a ready-made mechanic to a
+computer**, stepping away deliberately and only where the text-based AI format requires
+it. This document is a mapping table: D&D rule → what we have now →
+what we port.
 
-Источники (открытые, юридически чистые) — в конце. Всё правило-специфичное
-помечено ссылкой на SRD; гайдовые вещи из DMG (не входят в SRD) помечены `[DMG]`
-и пересказаны.
-
----
-
-## 0. Как читать таблицы
-
-Колонки: **D&D** (что говорит правило) · **У нас** (текущее ядро прото) ·
-**Перенос** (adopt — берём как есть; adapt — берём, но упрощаем; skip — пока не
-нужно) + приоритет P0/P1/P2.
+Sources (open, legally clean) — at the end. Everything rule-specific
+is marked with an SRD reference; guidebook material from the DMG (not part of the SRD) is marked `[DMG]`
+and paraphrased.
 
 ---
 
-## 1. Ядро броска: d20 + модификатор против DC
+## 0. How to read the tables
 
-**D&D.** «Roll a d20 and add the relevant ability modifier… compare the total to
-the DC.» Успех — total ≥ DC. ([SRD: Ability Checks])
-
-**У нас.** Ровно это: `roll(mod, dc)` в `core.go`, честный `d20 = rng.Intn(20)+1`,
-`total = d20 + mod`, `margin = total - dc`. Кость в ядре, Мастер её не касается.
-
-**Перенос.** adopt — уже сделано. Совпадает один-в-один. **P0 (done).**
+Columns: **D&D** (what the rule says) · **Ours** (the current prototype core) ·
+**Port** (adopt — take as is; adapt — take, but simplify; skip — not needed for now) + priority P0/P1/P2.
 
 ---
 
-## 2. Шкала сложности (DC)
+## 1. The core of the roll: d20 + modifier against DC
 
-**D&D.** Единая таблица ([SRD: Ability Checks]):
+**D&D.** "Roll a d20 and add the relevant ability modifier… compare the total to
+the DC." Success is total ≥ DC. ([SRD: Ability Checks])
 
-| Задача | DC |
+**Ours.** Exactly this: `roll(mod, dc)` in `core.go`, an honest `d20 = rng.Intn(20)+1`,
+`total = d20 + mod`, `margin = total - dc`. The die is in the core, the game master never touches it.
+
+**Port.** adopt — already done. Matches one-to-one. **P0 (done).**
+
+---
+
+## 2. The difficulty scale (DC)
+
+**D&D.** A single table ([SRD: Ability Checks]):
+
+| Task | DC |
 |---|---|
 | Very easy | 5 |
 | Easy | 10 |
@@ -49,284 +48,283 @@ the DC.» Успех — total ≥ DC. ([SRD: Ability Checks])
 | Very hard | 25 |
 | Nearly impossible | 30 |
 
-**У нас.** Судья возвращает band → DC: trivial 8 · easy 10 · medium 14 · hard 18 ·
-extreme 22 (`dcFromBand` в `judge.go`).
+**Ours.** The judge returns a band → DC: trivial 8 · easy 10 · medium 14 · hard 18 ·
+extreme 22 (`dcFromBand` in `judge.go`).
 
-**Перенос.** adapt → **привести к каноничной шкале.** Наши числа занижены и
-съезжают. Предлагаю: trivial→5, easy→10, medium→15, hard→20, very_hard→25,
-impossible→30. Это не косметика: при пассивном пороге 10+Edge (см. §5) medium=15
-означает, что средний персонаж (Edge=+2 → passive 12) medium-задачу пассивно
-**не берёт**, а берёт активным броском — ровно то расслоение «гарантированное
-против рискованного», которое мы и хотим. **P1.**
+**Port.** adapt → **bring it in line with the canonical scale.** Our numbers are too low and
+slip. Proposed: trivial→5, easy→10, medium→15, hard→20, very_hard→25,
+impossible→30. This is not cosmetics: with a passive threshold of 10+Edge (see §5) medium=15
+means that an average character (Edge=+2 → passive 12) passively
+**does not get** a medium task, but gets it with an active roll — exactly the stratification "guaranteed
+versus risky" that we want. **P1.**
 
 ---
 
-## 3. Характеристики и модификаторы
+## 3. Abilities and modifiers
 
-**D&D.** Шесть характеристик: Strength, Dexterity, Constitution, Intelligence,
-Wisdom, Charisma. Модификатор = таблица ([SRD: Ability Scores]): 10–11 → +0,
-12–13 → +1, 14–15 → +2, 16–17 → +3, 18–19 → +4, каждые +2 очка → +1 мод.
-Формула: `mod = floor((score - 10) / 2)`.
+**D&D.** Six abilities: Strength, Dexterity, Constitution, Intelligence,
+Wisdom, Charisma. Modifier = table ([SRD: Ability Scores]): 10–11 → +0,
+12–13 → +1, 14–15 → +2, 16–17 → +3, 18–19 → +4, every +2 points → +1 mod.
+Formula: `mod = floor((score - 10) / 2)`.
 
-**У нас.** Две оси: `Edge` (ловкость/внимание) и `Body` (сила/стойкость), сразу
-как модификаторы (Edge=2, Body=0), без «очков характеристики».
+**Ours.** Two axes: `Edge` (dexterity/attention) and `Body` (strength/endurance), straight
+as modifiers (Edge=2, Body=0), without "ability points".
 
-**Перенос.** adapt — наше упрощение осознанное и достаточное для ван-шота, но
-маппинг стоит зафиксировать, чтобы генератор говорил на языке D&D:
+**Port.** adapt — our simplification is deliberate and sufficient for a one-shot, but the
+mapping is worth pinning down so the generator speaks the language of D&D:
 
-| D&D | У нас |
+| D&D | Ours |
 |---|---|
 | Dexterity, Wisdom (Perception/Insight) | **Edge** |
 | Strength, Constitution | **Body** |
-| Intelligence, Charisma | пока нет (см. §4, §11) |
+| Intelligence, Charisma | not yet (see §4, §11) |
 
-Держать Edge/Body как **модификаторы** (−5…+5), а не как очки — правильно; очки
-характеристики нам не нужны, пока нет роста персонажа. **P2** (маппинг —
-документально; расширять оси пока не надо).
+Keeping Edge/Body as **modifiers** (−5…+5), rather than points, is right; ability
+points aren't needed for us while there's no character growth. **P2** (the mapping is
+documentary; no need to expand the axes yet).
 
 ---
 
-## 4. Навыки → наши интенты
+## 4. Skills → our intents
 
-**D&D.** Навык привязан к характеристике ([SRD: Ability Scores]). Ключевые для нас:
+**D&D.** A skill is tied to an ability ([SRD: Ability Scores]). The key ones for us:
 
-| Навык | Хар-ка | Для чего |
+| Skill | Ability | What for |
 |---|---|---|
-| Perception | Wis | «spot, hear, otherwise detect the presence of something» — заметить/услышать |
-| Investigation | Int | «look around for clues and make deductions» — обыскать, вывести из улик |
-| Insight | Wis | «determine the true intentions of a creature… searching out a lie» — раскусить ложь |
-| Stealth | Dex | прятаться |
-| Athletics | Str | лезть, тянуть, удержаться |
-| Persuasion/Deception/Intimidation | Cha | социалка |
+| Perception | Wis | "spot, hear, otherwise detect the presence of something" — notice/hear |
+| Investigation | Int | "look around for clues and make deductions" — search, deduce from clues |
+| Insight | Wis | "determine the true intentions of a creature… searching out a lie" — see through a lie |
+| Stealth | Dex | hide |
+| Athletics | Str | climb, pull, hold on |
+| Persuasion/Deception/Intimidation | Cha | social stuff |
 
-**У нас.** Судья даёт `kind`: look/listen/search/move_on/move_off/call/interact/recall.
+**Ours.** The judge gives `kind`: look/listen/search/move_on/move_off/call/interact/recall.
 
-**Перенос.** adapt — соответствие уже почти есть, стоит развести две вещи, которые
-D&D различает, а мы смешиваем:
+**Port.** adapt — the correspondence is almost already there, it's worth separating two things that
+D&D distinguishes and we mix up:
 
-- look/listen = **Perception (Wis/Edge)** — заметить. ✔ есть.
-- search = формально **Investigation (Int)** — «обыскать и вывести». У нас
-  search идёт тем же Edge и как перцепция. Для ван-шота ок, но пометить: обыск —
-  это Int-работа с уликами, не то же, что «услышать».
-- move_on/move_off/climb = **Athletics (Str/Body)**. ✔ есть (`attemptClimb` телом).
-- call = сейчас заглушка. Настоящая социалка — **Cha**; раскусить, врёт ли гость,
-  — **Insight (Wis)**. См. §11: «Гость» просится на Insight-контест.
+- look/listen = **Perception (Wis/Edge)** — notice. ✔ present.
+- search = formally **Investigation (Int)** — "search and deduce". For us
+  search goes on the same Edge and acts as perception. For a one-shot that's fine, but note it: searching is
+  Int work with clues, not the same as "hearing".
+- move_on/move_off/climb = **Athletics (Str/Body)**. ✔ present (`attemptClimb` in the body).
+- call = currently a stub. Real social play is **Cha**; seeing through the guest's lie
+  is **Insight (Wis)**. See §11: "The Guest" is begging for an Insight contest.
 
-**P1** для развода look↔search семантики в судье; **P2** для Cha/Insight-осей.
-
----
-
-## 5. Пассивные проверки (мы их только что взяли)
-
-**D&D.** «A passive check is… 10 + all modifiers that normally apply to the check.
-If the character has advantage on the check, add 5. For disadvantage, subtract 5.»
-Passive Perception — стандартный способ DM решить, замечает ли персонаж скрытое,
-**без броска и без спама** ([SRD: Ability Checks]).
-
-**У нас.** Ровно это: `passiveScore = 10 + Edge`; тир помечается `Passive:
-<порог>`, при осмотре открывается детерминированно, если `passiveScore ≥ порог` —
-без кости, без нат-1, без лока. Ключевой tell гарантирован осмотром; глубокий
-флейвор остаётся активным (по броску).
-
-**Перенос.** adopt — **сделано** (коммит `5e913e5`). Прямой порт passive
-perception. Совпадает с формулой. Осталось привести пороги под каноничный DC
-(§2) и добавить ±5 за advantage/disadvantage (§6). **P0 (done)** + хвост в §6.
+**P1** for separating the look↔search semantics in the judge; **P2** for the Cha/Insight axes.
 
 ---
 
-## 6. Advantage / Disadvantage — недостающий рычаг ситуации
+## 5. Passive checks (we just adopted them)
 
-**D&D.** «Roll a second d20… use the higher [advantage] / lower [disadvantage].»
-Не стакается (много источников = всё равно один лишнийد20); advantage+disadvantage
-= гасят друг друга, кидаешь один. На пассив — ±5. ([SRD: Ability Scores])
+**D&D.** "A passive check is… 10 + all modifiers that normally apply to the check.
+If the character has advantage on the check, add 5. For disadvantage, subtract 5."
+Passive Perception is the standard way for the DM to decide whether a character notices something hidden,
+**without a roll and without spam** ([SRD: Ability Checks]).
 
-**У нас.** Нет. Ситуацию (туман, темнота, рычащий рядом пёс подсказывает)
-судья вынужден выражать **сдвигом DC** — что мутит шкалу и путает `reason`.
+**Ours.** Exactly this: `passiveScore = 10 + Edge`; a tier is marked `Passive:
+<threshold>`, on inspection it opens deterministically, if `passiveScore ≥ threshold` —
+without a die, without a natural 1, without a lock. The key tell is guaranteed by inspection; deeper
+flavour stays active (via the roll).
 
-**Перенос.** adopt → **добавить как основной способ учитывать обстоятельства.**
-Это ключевая идея D&D: сложность задачи (DC) — от задачи, а помехи/подмога
-окружения — через advantage/disadvantage, **не** через кручение DC. Ложится на нас
-чисто: `roll` умеет кинуть 2d20 и взять больше/меньше; на пассивный порог — ±5.
-Судья тогда отдаёт `{kind, dc_by_task, adv|disadv|none}` — DC чистый, а «туман» и
-«темнота» уходят в disadvantage. **P1 — важно, чинит замусоренные `reason` и
-даёт честную шкалу.**
-
----
-
-## 7. Когда вообще кидать
-
-**D&D `[DMG]`.** Кость — только когда исход **не предрешён** и у провала есть
-**последствие**. Если провал невозможен или ничем не грозит и время есть — не
-кидай: персонаж либо просто справляется, либо пробует, пока не выйдет (см. §9).
-(«The Role of Dice», DMG — не в SRD, пересказ.)
-
-**У нас.** Кидаем почти всегда, когда действие «проверяемое». Из-за этого — абсурд
-вроде «кинь кость на инвентарь» (уже вылечено `recall` без броска) и «кинь
-восприятие там, где промах ничего не стоит».
-
-**Перенос.** adopt-принцип → **правило судьи: нет ставки — нет броска.** Формально:
-если у аспекта только пассивные tells и нет опасной зоны/таймера — не катить, отдать
-пассив. Мы к этому уже пришли (§5), стоит поднять до явного правила в промпте
-судьи: «оценивай не только трудность, но и ЕСТЬ ЛИ ЦЕНА У ПРОВАЛА; нет цены —
-kind=recall/пассив, без DC». **P1.**
+**Port.** adopt — **done** (commit `5e913e5`). A direct port of passive
+perception. Matches the formula. Left to do: bring the thresholds in line with the canonical DC
+(§2) and add ±5 for advantage/disadvantage (§6). **P0 (done)** + a tail in §6.
 
 ---
 
-## 8. Провал = fail-forward (в RAW, не хоумрул!)
+## 6. Advantage / Disadvantage — the missing situational lever
 
-**D&D.** Дословно: провал — это «no progress toward the objective **or** makes
-progress combined with a setback determined by the GM». То есть «провалил → ничего
-не происходит» — это **обеднённое** чтение правила; канон уже включает «продвинулся,
-но с осложнением». ([SRD: Ability Checks])
+**D&D.** "Roll a second d20… use the higher [advantage] / lower [disadvantage]."
+It does not stack (many sources = still just one extra d20); advantage+disadvantage
+cancel each other out, you roll one. On passive — ±5. ([SRD: Ability Scores])
 
-**У нас.** В опасных сценах — да (сошёл с гати → тонешь глубже; не выбрался →
-глубже; нат-1 → соскальзываешь). В безопасных — провал часто «ничего», что теперь
-смягчено пассивным полом (§5).
+**Ours.** None. The situation (fog, darkness, a growling dog nearby hints) is
+something the judge is forced to express as a **DC shift** — which muddies the scale and confuses `reason`.
 
-**Перенос.** adopt — направление верное, держать как принцип: **у каждого провала
-либо цена, либо пассивный пол.** «Ничего не произошло» — запрещённый исход
-(нарушает и D&D, и наш темп). **P1 — доводить до правила в адъюдикации.**
-
----
-
-## 9. Повтор проверки: Take 10 / Take 20
-
-**D&D (3.5 SRD — в 5e принцип остался в руках DM).**
-- **Take 10:** «not in immediate danger or distracted» → считай, что выпало 10.
-  (Наш пассив 10+mod — это буквально institutionalized Take 10.)
-- **Take 20:** «plenty of time, no threats or distractions, no penalties for
-  failure» → считай, что выпало 20, **потому что ты пробуешь, пока не выйдет**;
-  «takes 20 times as long». ([d20 SRD / PF: Taking 10 and 20])
-
-**Смысл для нас.** Это прямой ответ на наш спор о локе. Правило говорит:
-бесстоимостная проверка без таймера при повторе **всё равно пройдёт** — вопрос
-только времени. Значит:
-- «лочить провал навсегда» — **против** D&D (Take 20 сказал бы «в итоге получится»);
-- честная модель — **повтор открыт, цена = время**.
-
-**У нас (коммит `5e913e5`).** Успех лочит аспект (глубже не докопаешься без смены
-ситуации). Провал **не** лочит — вернуться можно позже. В таймерных сценах (hold)
-повтор ест ход = самокостится (наш «Take 20 через время»). В бестаймерных —
-повтор даёт только базу (крит-тир по-прежнему с одного хорошего броска).
-
-**Перенос.** adopt — **сделано**, ровно по духу Take 10/20. Хвост: если захотим
-закрыть фишинг и в бестаймерных сценах — ввести явную «цену времени» (тик ambient-
-давления на каждый повтор), как 20×time у Take 20. **P0 (done)** + опциональный P2.
+**Port.** adopt → **add it as the primary way to account for circumstances.**
+This is D&D's key idea: the difficulty of a task (DC) — comes from the task, while interference/aid from
+the environment goes through advantage/disadvantage, **not** through twisting the DC. It lands on us
+cleanly: `roll` can roll 2d20 and take the higher/lower; on the passive threshold — ±5.
+The judge then returns `{kind, dc_by_task, adv|disadv|none}` — the DC is clean, while "fog" and
+"darkness" move into disadvantage. **P1 — important, it fixes muddled `reason` and
+gives an honest scale.**
 
 ---
 
-## 10. Нат-1 / нат-20 на проверках характеристик
+## 7. When to roll at all
 
-**D&D.** RAW: натуральные 1 и 20 особые **только для атак и спасбросков от
-смерти**, а на **ability checks — нет**. Крит-успех/провал на проверке навыка —
-популярный хоумрул, но не правило. (Широко известно; в SRD спец-правил для
-check-ов нет — только для attack rolls / death saves.)
+**D&D `[DMG]`.** A die — only when the outcome is **not predetermined** and a failure has a
+**consequence**. If failure is impossible or threatens nothing and there's time — don't
+roll: the character either simply copes, or tries until they do (see §9).
+("The Role of Dice", DMG — not in the SRD, paraphrase.)
 
-**У нас.** `maybeFumble`: нат-1 в опасной сцене роняет в топь. Это **осознанный
-хоумрул**, отступление от RAW.
+**Ours.** We roll almost always when the action is "checkable". Because of this — absurdity
+like "roll a die on the inventory" (already cured by `recall` without a roll) and "roll
+perception where a miss costs nothing".
 
-**Перенос.** decide — не «баг», но пометить как отступление. Он даёт вес провалу
-(наша цель из §8), но D&D-way тот же эффект достигается через **fail-forward от
-маржи** (сильный промах → setback), а не через магию числа 1. Вариант: заменить
-«нат-1 кусает» на «margin ≤ −5 (или −10) → setback» — тогда цена провала масштабна
-и не завязана на суеверие. **P1 — решить: оставить хоумрул или перейти на маржу.**
-
----
-
-## 11. Контесты (встречные проверки) — «скрытое» и «ложь»
-
-**D&D.** Не всё против фиксированного DC. **Contest** — обе стороны кидают, выше
-total выигрывает ([SRD: Ability Checks]). Два наших случая прямо сюда:
-- **Скрытая тварь / прячется:** Dexterity (Stealth) существа **против passive
-  Perception** игрока — так DM решает, замечена ли угроза.
-- **Ложь гостя / истинная природа:** Insight (Wis) игрока **против Deception (Cha)
-  существа — раскусить.
-
-**У нас.** Моделируем это гейтнутыми тирами: «истина» лежит тиром за проверкой/
-пассивом. По сути у нас already контест, но односторонний — есть только порог
-игрока, у твари нет «Deception DC».
-
-**Перенос.** adapt → дать объекту-обманщику **свой класс сокрытия**: тир-правда
-открывается, если `passivePerception/Insight игрока ≥ DeceptionDC твари`. Это тот
-же наш `Passive: порог`, но осмысленный как «сложность обмана существа», и его
-может выставлять генератор. Динамический счётчик давления (наш будущий hold-движок,
-§13) — это, по сути, растущий во времени контест: чем дольше стоишь, тем выше твой
-эффективный Insight. **P2 — красивая унификация, но после MVP.**
+**Port.** adopt-the-principle → **a rule of the judge: no stake — no roll.** Formally:
+if an aspect has only passive tells and no danger zone/timer — don't roll, hand out the
+passive. We already arrived at this (§5), it's worth lifting into an explicit rule in the judge's
+prompt: "assess not only the difficulty but also WHETHER THERE IS A PRICE FOR FAILURE; no price —
+kind=recall/passive, no DC". **P1.**
 
 ---
 
-## 12. Степени успеха / успех с ценой
+## 8. Failure = fail-forward (in RAW, not a house rule!)
 
-**D&D.** RAW-степеней (как в PbtA 6−/7−9/10+) в ядре нет, но fail-forward (§8) и
-DMG-guidance «success at a cost» дают то же: маржа → насколько чисто вышло. `[DMG]`
+**D&D.** Verbatim: failure is "no progress toward the objective **or** makes
+progress combined with a setback determined by the GM". That is, "failed → nothing
+happens" is an **impoverished** reading of the rule; the canon already includes "you advanced,
+but with a complication". ([SRD: Ability Checks])
 
-**У нас.** `depthFromMargin`: <0 ничего · 0–4 один тир · ≥5 глубже. Это наша
-самодельная лестница степеней, и она хорошая — bandwidth = маржа.
+**Ours.** In dangerous scenarios — yes (stepped off the gully → you sink deeper; didn't get out →
+deeper; a natural 1 → you slip). In safe ones — failure is often "nothing", which is now
+softened by the passive floor (§5).
 
-**Перенос.** keep — совпадает по духу с «success at a cost». Возможно завязать
-пороги на каноничный DC-разрыв (например ≥10 над DC → крит-тир). **P2.**
-
----
-
-## 13. Что D&D покрывает, а мы пока НЕ трогаем (осознанный skip для MVP)
-
-Не тащим в ван-шот, но знаем, что это есть и куда встанет:
-
-- **HP / урон / спасброски от смерти.** Наши сцены — бинарные (перешёл/утонул,
-  достоял/впустил), без полосы здоровья. Когда появятся стычки — брать death saves
-  и HP как есть.
-- **Инициатива и бой по раундам.** Целый подпласт SRD; для наших сцен-загадок не
-  нужен. Появится с боёвкой.
-- **Состояния** (frightened, grappled, restrained…). «Тебя затянуло по локоть» —
-  это фактически `restrained`; позже можно назвать вещи их именами.
-- **Exhaustion** (уровни истощения). Естественная модель для долгого hold/дороги.
-- **Заклинания, отдых (short/long rest), inspiration.** Вне MVP.
-
-**Перенос.** skip сейчас, но каждый пункт — готовая механика на будущее. Приоритет
-подключения определит геймплей, не этот док.
+**Port.** adopt — the direction is right, keep it as a principle: **every failure has
+either a price or a passive floor.** "Nothing happened" is a forbidden outcome
+(it breaks both D&D and our pacing). **P1 — carry it through into adjudication.**
 
 ---
 
-## Итог: что переносить в ядро (по приоритету)
+## 9. Repeating a check: Take 10 / Take 20
 
-- **P0 — сделано** (коммит `5e913e5`): d20-ядро (§1), пассив 10+mod (§5),
-  лок-на-успехе / Take-20-дух (§9).
-- **P1 — сделано** (коммит `8d3fdf3`):
-  1. ✅ Каноничная шкала DC 5/10/15/20/25/30 (§2); `climbDC` и keyword-резерв подтянуты.
-  2. ✅ **Advantage/Disadvantage** — судья отдаёт `vantage` отдельным полем,
-     `rollMode` кидает 2d20, на пассив ±5 (§6).
-  3. ✅ Правило судьи «нет цены провала — нет броска» в промпте (§7).
-  4. ✅ Развод look/listen (Perception) ↔ search (Investigation) в kind-определениях
-     судьи (§4). *Оси Int пока нет — search всё ещё катится Edge (хвост в P2).*
-  5. ✅ Нат-1-хоумрул → fail-forward по марже: `margin ≤ -10` в опасной сцене
-     роняет в топь (§10).
-- **P2 — после MVP:** Cha/Insight-оси и контест обмана — своя Deception-DC у твари
-  (§4, §11); тик-цена повтора в бестаймерных сценах (§9); пороги степеней успеха
-  от DC-разрыва (§12); подгон пассивных порогов под каноничную шкалу, если на
-  живых прогонах ключевые tells окажутся слишком легки/трудны (§2, §5).
+**D&D (3.5 SRD — in 5e the principle stays in the DM's hands).**
+- **Take 10:** "not in immediate danger or distracted" → treat it as a 10.
+  (Our passive 10+mod is literally an institutionalized Take 10.)
+- **Take 20:** "plenty of time, no threats or distractions, no penalties for
+  failure" → treat it as a 20, **because you keep trying until you succeed**;
+  "takes 20 times as long". ([d20 SRD / PF: Taking 10 and 20])
 
-Общий принцип, к которому всё сводится: **DC — от задачи; обстоятельства — через
-advantage/disadvantage; заметность — через пассив; провал — через fail-forward;
-повтор — через цену времени.** Это пять готовых кирпичей D&D под ровно те дыры,
-которые мы латали руками.
+**The meaning for us.** This is a direct answer to our argument about locks. The rule says:
+a costless check without a timer **will pass anyway** on a repeat — the only
+question is time. So:
+- "locking a failure forever" is **against** D&D (Take 20 would say "it'll work out in the end");
+- the honest model is — **a repeat is open, the price = time**.
+
+**Ours (commit `5e913e5`).** Success locks an aspect (you can't dig deeper without the situation
+changing). A failure **does not** lock — you can come back later. In timer scenarios (hold)
+a repeat eats a turn = self-costing (our "Take 20 via time"). In timer-less scenarios —
+a repeat gives only the base (a crit tier still comes from one good roll).
+
+**Port.** adopt — **done**, exactly in the spirit of Take 10/20. Tail: if we ever want to
+close the fishing hole in timer-less scenarios — introduce an explicit "price of time" (an ambient-
+pressure tick per repeat), like Take 20's 20×time. **P0 (done)** + optional P2.
 
 ---
 
-## Источники
+## 10. Natural 1 / natural 20 on ability checks
 
-- [SRD: Ability Checks] — d20 + mod vs DC, таблица DC, контесты, пассивные проверки,
-  групповые проверки, определение провала: https://5thsrd.org/rules/abilities/ability_checks/
-- [SRD: Ability Scores] — таблица модификаторов, список навыков по характеристикам,
+**D&D.** RAW: natural 1s and 20s are special **only for attacks and death saving
+throws**, and on **ability checks — no**. A critical success/failure on a skill check is a
+popular house rule, but not a rule. (Widely known; the SRD has no special rules for
+checks — only for attack rolls / death saves.)
+
+**Ours.** `maybeFumble`: a natural 1 in a dangerous scene drops you into the swamp. This is a **deliberate
+house rule**, a deviation from RAW.
+
+**Port.** decide — not a "bug", but mark it as a deviation. It gives weight to failure
+(our goal from §8), but the D&D-way to achieve the same effect is **fail-forward by
+margin** (a strong miss → setback), not the magic of the number 1. Option: replace
+"a natural 1 bites" with "margin ≤ −5 (or −10) → setback" — then the price of failure scales
+and isn't tied to superstition. **P1 — decide: keep the house rule or switch to margin.**
+
+---
+
+## 11. Contests (opposed checks) — "hidden" and "lies"
+
+**D&D.** Not everything is against a fixed DC. A **contest** — both sides roll, the higher
+total wins ([SRD: Ability Checks]). Two of our cases point straight here:
+- **A hidden creature / hiding:** the creature's Dexterity (Stealth) **against the player's passive
+  Perception** — this is how the DM decides whether the threat is noticed.
+- **The guest's lie / true nature:** the player's Insight (Wis) **against the creature's Deception (Cha)
+  — see through it.
+
+**Ours.** We model this with gated tiers: the "truth" sits behind a check/
+passive. In essence we already have a contest, but a one-sided one — there is only the player's
+threshold, the creature has no "Deception DC".
+
+**Port.** adapt → give the deceiving object **its own concealment class**: the truth-tier
+opens if `passivePerception/Insight of the player ≥ DeceptionDC of the creature`. This is the
+same `Passive: threshold` of ours, but meaningful as "the difficulty of the creature's deception", and it
+can be set by the generator. A dynamic pressure counter (our future hold engine,
+§13) is, in essence, a contest that grows over time: the longer you stand, the higher your effective Insight. **P2 — a beautiful unification, but after the MVP.**
+
+---
+
+## 12. Degrees of success / success with a price
+
+**D&D.** RAW degrees (as in PbtA 6−/7−9/10+) don't exist in the core, but fail-forward (§8) and
+DMG guidance "success at a cost" give the same thing: margin → how cleanly it came out. `[DMG]`
+
+**Ours.** `depthFromMargin`: <0 nothing · 0–4 one tier · ≥5 deeper. This is our
+home-made ladder of degrees, and it's a good one — bandwidth = margin.
+
+**Port.** keep — matches the spirit of "success at a cost". It might be worth tying the
+thresholds to the canonical DC gap (for example ≥10 over DC → crit tier). **P2.**
+
+---
+
+## 13. What D&D covers that we don't touch yet (a deliberate skip for the MVP)
+
+We don't drag this into the one-shot, but we know it exists and where it will slot in:
+
+- **HP / damage / death saves.** Our scenes are binary (crossed/sank,
+  held out/let in), without a health bar. When clashes appear — take death saves
+  and HP as is.
+- **Initiative and round-based combat.** A whole sub-layer of the SRD; not needed for our
+  puzzle scenes. It'll come with the combat.
+- **Conditions** (frightened, grappled, restrained…). "It grabbed you up to the elbow" —
+  is effectively `restrained`; later we can call things by their names.
+- **Exhaustion** (levels of exhaustion). A natural model for a long hold/journey.
+- **Spells, rests (short/long rest), inspiration.** Outside the MVP.
+
+**Port.** skip for now, but each item is a ready-made mechanic for the future. The gameplay
+will determine the order of hooking them up, not this document.
+
+---
+
+## Summary: what to port into the core (by priority)
+
+- **P0 — done** (commit `5e913e5`): the d20 core (§1), passive 10+mod (§5),
+  lock-on-success / Take-20 spirit (§9).
+- **P1 — done** (commit `8d3fdf3`):
+  1. ✅ The canonical DC scale 5/10/15/20/25/30 (§2); `climbDC` and the keyword reserve were brought up.
+  2. ✅ **Advantage/Disadvantage** — the judge returns `vantage` as a separate field,
+     `rollMode` rolls 2d20, ±5 on passive (§6).
+  3. ✅ The judge rule "no price for failure — no roll" in the prompt (§7).
+  4. ✅ Separation of look/listen (Perception) ↔ search (Investigation) in the kind definitions
+     of the judge (§4). *The Int axis doesn't exist yet — search still rolls Edge (a tail in P2).*
+  5. ✅ Natural-1 house rule → fail-forward by margin: `margin ≤ -10` in a dangerous scene
+     drops you into the swamp (§10).
+- **P2 — after the MVP:** the Cha/Insight axes and the deception contest — the creature's own Deception-DC
+  (§4, §11); the repeat price tick in timer-less scenarios (§9); success degree thresholds
+  from the DC gap (§12); fitting the passive thresholds to the canonical scale, if on live runs the
+  key tells turn out too easy/hard (§2, §5).
+
+The general principle it all comes down to: **the DC — from the task; circumstances — through
+advantage/disadvantage; noticeability — through passive; failure — through fail-forward;
+a repeat — through the price of time.** These are five ready-made D&D bricks for exactly those holes
+we were patching by hand.
+
+---
+
+## Sources
+
+- [SRD: Ability Checks] — d20 + mod vs DC, the DC table, contests, passive checks,
+  group checks, the definition of failure: https://5thsrd.org/rules/abilities/ability_checks/
+- [SRD: Ability Scores] — the modifier table, the list of skills by abilities,
   advantage/disadvantage, Perception/Investigation/Insight: https://www.5esrd.com/using-ability-scores/
-- [d20 SRD / PF: Taking 10 and 20] — Take 10 / Take 20, повтор и цена времени:
+- [d20 SRD / PF: Taking 10 and 20] — Take 10 / Take 20, repeats and the price of time:
   https://roll20.net/compendium/pathfinder/Taking%2010%20and%20Taking%2020
-- Полный SRD 5.1 (первоисточник, CC-BY-4.0) — официальная выкладка Wizards:
+- The full SRD 5.1 (primary source, CC-BY-4.0) — Wizards' official publication:
   https://dnd.wizards.com/resources/systems-reference-document
-- `[DMG]` — «The Role of Dice» / «success at a cost»: Dungeon Master's Guide,
-  «Using Ability Scores» (не входит в SRD; пересказано по памяти, сверить по книге).
+- `[DMG]` — "The Role of Dice" / "success at a cost": Dungeon Master's Guide,
+  "Using Ability Scores" (not part of the SRD; paraphrased from memory, check against the book).
 
-> Замечание по природе источников: 5thsrd.org и 5esrd.com — вычитки открытого
-> System Reference Document (Creative Commons), не пиратские копии PHB. Для точных
-> формулировок первоисточник — официальный PDF SRD от Wizards (ссылка выше). DMG-
-> гайд (когда кидать, success at a cost) в SRD не входит — эти пункты помечены `[DMG]`
-> и требуют сверки по самой книге, если будем цитировать дословно.
+> A note on the nature of the sources: 5thsrd.org and 5esrd.com are transcriptions of the open
+> System Reference Document (Creative Commons), not pirated PHB copies. For exact
+> wording, the primary source is Wizards' official SRD PDF (link above). The DMG
+> guide (when to roll, success at a cost) is not part of the SRD — these items are marked `[DMG]`
+> and require checking against the book itself if we quote them verbatim.
