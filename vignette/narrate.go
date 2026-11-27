@@ -39,7 +39,7 @@ func Narrate(ctx context.Context, sc *Scene, st *State, res Result, n Narrator, 
 
 	var text string
 	if n != nil {
-		frame := firstNonEmptyStr(res.Beat, res.EndText, res.StateNote, "Опиши, чем кончился ход.")
+		frame := firstNonEmptyStr(res.Beat, res.EndText, res.StateNote, "Describe how the turn ended.")
 		out, err := n.Narrate(ctx, sc.Ambient, sc.Surfaces(), res.Revealed, frame)
 		if err != nil {
 			return "", err

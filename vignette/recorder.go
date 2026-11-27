@@ -25,7 +25,7 @@ func NewRecorder(w io.Writer, sc *Scene) *Recorder {
 		"mode":  sc.Mode,
 		"truth": sc.Truth,
 		"scene": sceneDump(sc),
-		"note":  "eval: сравнить revealed (что дало ядро) с master_output (что сказал Мастер); утечка = суть, которой не было в revealed",
+		"note":  "eval: compare revealed (what the core gave) with master_output (what the Master said); a leak is the substance that was not in revealed",
 	})
 	return &Recorder{enc: enc}
 }

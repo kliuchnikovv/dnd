@@ -323,7 +323,7 @@ func explainProviderError(err error) error {
 			"  the provider key was rejected. Check .env: OPENROUTER_API_KEY must be "+
 			"with a live OpenRouter key (sk-or-v1-...). The error \"User not found\" with a correct "+
 			"of the key format = the account behind the key was removed or revoked. "+
-			"До замены ключа прогонать конвейер можно через -stub", err)
+			"Until a key replaces the stub, the pipeline can be run with -stub", err)
 	case strings.Contains(msg, "not set"):
 		return fmt.Errorf("%w\n"+
 			"  no key found. Put OPENROUTER_API_KEY (or ANTHROPIC_API_KEY) into .env "+

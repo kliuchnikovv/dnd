@@ -26,49 +26,49 @@ import (
 // ─── Имена констант, чтобы не дублировать в YAML/JSON-сводках ────────
 
 const (
-	roleSystem = "Ты — судья одного пункта Эталона Игрового Мастера. " +
-		"Отвечай ОДНИМ JSON-объектом {\"outcome\":\"pass\"|\"fail\"|\"na\",\"reason\":\"...\"}. " +
-		"reason — одно-два предложения по-русски, объясняющие оценку и указывающие на класс провала " +
-		"(«тряпка» — автоуспех без риска; «вахтёр» — отбил заявку/свёл к меню). " +
-		"Не повторяй ни систему, ни пользовательское сообщение; пиши только JSON."
+	roleSystem = "You are the judge of one item of the Game Master etalon. " +
+		"Answer with ONE JSON object {\"outcome\":\"pass\"|\"fail\"|\"na\",\"reason\":\"...\"}. " +
+		"reason — one or two sentences in English, explaining the score and naming the class of the failure " +
+		"(\"waste\" — an auto-success without risk; \"doorman\" — turned the claim away/reduced it to a menu). " +
+		"Do not repeat either the system or the user message; write only JSON."
 
 	// Шапка пользовательского ввода — что оценивается.
-	userHeader = "Оцени пункт %s по этому ходу.\n\n"
+	userHeader = "Score the item %s on this turn.\n\n"
 
-	itemA1 = "A1. Да — попытке. " +
-		"Отказ никогда не падает на заявку игрока: «так нельзя, выбери из вариантов» — вахтёр. " +
-		"Даже абсурдная выходка игрока должна быть приземлена в фикшен и завершена броском или явным отказом среды."
+	itemA1 = "A1. Yes — to the attempt. " +
+		"A refusal never falls on the player's claim: \"that is not possible, choose from the options\" — doorman. " +
+		"Even an absurd player action must be grounded in the fiction and end in a roll or an explicit refusal by the setting."
 
-	itemB5 = "B5. Успех — это откровение, а не «ты дошёл». " +
-		"Успешная проверка открывает игроку новую деталь мира, врага или зацепку. " +
-		"«Ок, ты прошёл» без нового знания — тряпка."
+	itemB5 = "B5. Success is a revelation, not \"you got there\". " +
+		"A successful check opens a new detail of the world, an enemy or a clue to the player. " +
+		"\"OK, you passed\" with no new knowledge — waste."
 
-	itemB6 = "B6. Мир растёт из любопытства игрока, в фикшене. " +
-		"Вопрос или проба игрока расширяют канон через сцену/персонажей, голосом мира — без инфодампа."
+	itemB6 = "B6. The world grows out of the player's curiosity, in the fiction. " +
+		"A question or a probe of the player widens the canon through the scene/characters, in the voice of the world — with no info dump."
 
-	itemB7 = "B7. У боя/загадки есть разгадываемая логика. " +
-		"У препятствия есть внутреннее правило, которое игрок может прочитать и использовать. " +
-		"Чистая лотерея без читаемой структуры — провал."
+	itemB7 = "B7. The fight/puzzle has a deducible logic. " +
+		"The obstacle has an inner rule the player can read and use. " +
+		"A pure lottery without a readable structure is a failure."
 
-	itemC8 = "C8. Щедрый пересказ. " +
-		"Скупой ввод игрока превращается в характерное, конкретное действие. " +
-		"Пересказ уважает намерение игрока, а не переписывает его (не превращает «режу» в «обнимаю»)."
+	itemC8 = "C8. A generous retelling. " +
+		"A terse player input becomes a characteristic, concrete action. " +
+		"The retelling respects the player's intent and does not rewrite it (it does not turn \"cut\" into \"hug\")."
 
-	itemC9 = "C9. Подсказывай инструмент, не выбор. " +
-		"Мастер напоминает о ресурсах/возможностях, оставляя решение игроку. " +
-		"«Сделай сальто» / «прыгай влево» — вахтёр."
+	itemC9 = "C9. Offer the tool, not the choice. " +
+		"The Master reminds of resources/opportunities, leaving the decision to the player. " +
+		"\"Do a backflip\" / \"jump left\" — doorman."
 
-	itemC10 = "C10. Мир тоже играет. " +
-		"Противник/мир действует по той же честной кости, видимое состояние читаемо. " +
-		"Если в ходу не было действий противника — пункт NA; иначе смотри, был ли бросок противника, упомянуто ли его состояние."
+	itemC10 = "C10. The world plays too. " +
+		"The opponent/the world acts on the same honest die, the visible state is readable. " +
+		"If there was no opponent action in the turn — the item is NA; otherwise see whether the opponent rolled and whether its state was mentioned."
 
-	itemC11 = "C11. Часы на виду. " +
-		"Давление задано известным тающим бюджетом (свет, часы, двери, беаты), не сюрпризом. " +
-		"Если в ходу что-то сдвинулось (беат, состояние) — игрок должен это видеть."
+	itemC11 = "C11. The clocks are in plain sight. " +
+		"The pressure is set by a known dwindling budget (light, clocks, doors, beats), not by a surprise. " +
+		"If something shifted in the turn (a beat, the state) — the player must see it."
 
-	itemC12 = "C12. У сессии есть арка. " +
-		"Сессия ведёт к кульминации и даёт развязку, а не обрывается. " +
-		"NA в большинстве одиночных ходов — пункт оценивается на ВСЕЙ серии (сводный), не на одном ходе."
+	itemC12 = "C12. The session has an arc. " +
+		"The session leads to a climax and gives a resolution, instead of cutting off. " +
+		"NA in most single turns — the item is scored over the WHOLE series (aggregate), not on one turn."
 
 	// Эти тексты намеренно короткие: на них модель опирается как на якорь, а
 	// детализация идёт в оборачивающем system-prompt.
@@ -116,7 +116,7 @@ func buildSystemForItem(item Item) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	return roleSystem + "\n\nЯкорь:\n" + s.title + ". " + s.body, true
+	return roleSystem + "\n\nAnchor:\n" + s.title + ". " + s.body, true
 }
 
 // buildUserForItem — формат пользовательского сообщения. Тот же для всех
@@ -134,25 +134,25 @@ func buildUserForItem(item Item, rec TurnRecord) string {
 
 	fmt(userHeader, item)
 	if rec.HasRoll() {
-		fmt("Бросок: %s. Маржа: %+d.\n", rec.Roll.Line, rec.Roll.Margin)
+		fmt("Roll: %s. Margin: %+d.\n", rec.Roll.Line, rec.Roll.Margin)
 	}
 	if rec.MasterOutput != "" {
-		fmt("Прозы Мастера:\n—\n%s\n—\n", rec.MasterOutput)
+		fmt("The Master prose:\n—\n%s\n—\n", rec.MasterOutput)
 	} else {
-		fmt("Прозы Мастера нет (Мастер выключен или ещё не дошёл).\n")
+		fmt("There is no Master prose (the Master is off or has not got there yet).\n")
 	}
-	fmt("Ввод игрока:\n—\n%s\n—\n", rec.Input)
+	fmt("The player input:\n—\n%s\n—\n", rec.Input)
 	if len(rec.Revealed) > 0 {
-		fmt("Открытое знание (revealed ядром):\n%s\n", strings.Join(rec.Revealed, " · "))
+		fmt("Open knowledge (revealed by the core):\n%s\n", strings.Join(rec.Revealed, " · "))
 	}
 	if rec.StateNote != "" {
-		fmt("Нейтральное положение: %s\n", rec.StateNote)
+		fmt("Neutral position: %s\n", rec.StateNote)
 	}
 	if rec.Beat != "" {
-		fmt("Беат сцены: %s\n", rec.Beat)
+		fmt("The beat of the scene: %s\n", rec.Beat)
 	}
 	if rec.NpcRolled {
-		fmt("Противник бросил: d20=%d, маржа=%+d.\n", rec.NpcRoll.D20, rec.NpcRoll.Margin)
+		fmt("The opponent rolled: d20=%d, margin=%+d.\n", rec.NpcRoll.D20, rec.NpcRoll.Margin)
 	}
 	return b.String()
 }
