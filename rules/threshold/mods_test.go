@@ -38,7 +38,7 @@ func TestSituationalCountsFactorsAndClamps(t *testing.T) {
 		{"темнота", core.Intent{}, core.SceneView{NodeTags: []string{"dark"}}, -2},
 		{"темнота и дождь считаются один раз", core.Intent{},
 			core.SceneView{NodeTags: []string{"dark", "rain"}}, -2},
-		{"ранения", core.Intent{}, core.SceneView{Harm: 2}, -4},
+		{"wounds", core.Intent{}, core.SceneView{Harm: 2}, -4},
 		{"tier выше", core.Intent{}, core.SceneView{ActorTier: 2, TargetTier: 1}, 2},
 		{"tier ниже", core.Intent{}, core.SceneView{ActorTier: 1, TargetTier: 2}, -2},
 		{"инструмент отменяет штраф среды", core.Intent{},

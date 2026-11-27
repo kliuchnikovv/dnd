@@ -2,33 +2,35 @@ package threshold
 
 import "github.com/kliuchnikovv/dnd/core"
 
-// Сложность — закрытое множество из трёх ступеней. Больше ступеней не нужно:
-// порог задаёт КЛАСС задачи, а тонкую настройку позиции делает ситуативное
-// слагаемое.
+// Difficulty — a closed set of three steps. More steps are not needed:
+// the threshold sets the CLASS of the task, while the situational term does
+// the fine tuning of the position.
 const (
 	DifficultyEasy   = "easy"
 	DifficultyNormal = "normal"
 	DifficultyHard   = "hard"
 )
 
-// DifficultyFor назначает сложность действию. Функция чистая: одна и та же
-// позиция даёт один и тот же порог, всегда.
+// DifficultyFor assigns a difficulty to an action. The function is pure: the
+// same position always gives the same threshold.
 //
-// Существует ради несудимого действия. Раньше порог у него был только один —
-// «Норма», — и позиция входила в бросок лишь слагаемым: удар по открытой в
-// упор цели и та же попытка против сопротивляющегося противника получали одну
-// базовую сложность. Живой Мастер закрывал эту дыру на глаз, то есть двигал
-// матожидание броска прозой, — ровно то, что запрещает ADR-0001.
+// It exists for the unrolled action. It used to have a single threshold —
+// "Normal" — and the position entered the roll only as a term: a strike at
+// a target's open flank and the same attempt against a resisting opponent
+// got one and the same base difficulty. A live Game Master closed that hole
+// by eye, that is, by moving the roll expectation in prose — exactly what
+// ADR-0001 forbids.
 //
-// Интент в подписи есть, но НИ ОДНО его поле сюда не входит, и это не
-// недоделка, а само правило: как бы действие ни сформулировали и какой бы
-// класс ни предложил парсер по свободному тексту, порог решает позиция.
-// Подсказка формы над костью бесправна — иначе свободный ввод стал бы способом
-// торговаться за сложность.
+// The intent is in the signature, but NOT ONE of its fields takes part here,
+// and that is not an unfinished job but the rule itself: however the action
+// is phrased and whatever class the parser proposes from free text, the
+// position decides the threshold. A hint of shape above the die has no
+// authority — otherwise free-form input would become a way to bargain over
+// the difficulty.
 func DifficultyFor(_ core.Intent, view core.SceneView) string {
-	// Авторский гейт сильнее формулы. Автор дела знает про своё дело больше,
-	// чем закрытый список сигналов, и это сохранённое расхождение из M1a, а не
-	// временный костыль.
+	// The author's gate is stronger than the formula. The case author knows
+	// their business better than a closed list of signals, and this is the
+	// divergence preserved from M1a, not a temporary crutch.
 	if view.GateThreshold != "" {
 		return view.GateThreshold
 	}

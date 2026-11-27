@@ -38,7 +38,7 @@ func resolveViewRuleset(k core.RulesetKind) view.Ruleset {
 	if rs, ok := view.LookupRuleset(k); ok {
 		return rs
 	}
-	log.Printf("server: неизвестное view-правило %q — фолбэк на %q", k, core.RulesetThreshold)
+	log.Printf("server: unknown view rule %q — falling back to %q", k, core.RulesetThreshold)
 	rs, _ := view.LookupRuleset(core.RulesetThreshold)
 	return rs
 }
@@ -133,7 +133,7 @@ func (rt *sessionRuntime) applyIntentLocked(ctx context.Context, frameID int, in
 	turn := rt.turn + 1
 	payload, err := json.Marshal(intent)
 	if err != nil {
-		return false, "интент не сериализуется"
+		return false, "the intent does not serialise"
 	}
 	dctx := store.DiceCtx{Seed: rt.seed, Turn: turn}
 	entry := store.CommandLogEntry{
@@ -146,7 +146,7 @@ func (rt *sessionRuntime) applyIntentLocked(ctx context.Context, frameID int, in
 	}
 	saved, isNew, err := rt.store.AppendCommand(ctx, entry)
 	if err != nil {
-		return false, "журнал: " + err.Error()
+		return false, "journal: " + err.Error()
 	}
 	if !isNew {
 		// Ключ идемпотентности уже известен: ход применён в прошлой жизни
@@ -163,7 +163,7 @@ func (rt *sessionRuntime) applyIntentLocked(ctx context.Context, frameID int, in
 	if err := rt.store.MarkApplied(ctx, saved.SessionID, saved.Seq); err != nil {
 		// Ход применён, но отметка не легла: реплей хвоста доиграет и пометит.
 		// Молчать нельзя — рассинхрон журнала с состоянием должен быть слышен.
-		return false, "журнал (applied): " + err.Error()
+		return false, "journal (applied): " + err.Error()
 	}
 	if frameID != 0 {
 		rt.lastAppliedID = frameID
@@ -191,7 +191,7 @@ func (rt *sessionRuntime) applyIntentLocked(ctx context.Context, frameID int, in
 // Разбор на detached-контексте: обрыв сокета его не роняет. Под rt.mu.
 func (rt *sessionRuntime) interpretFreeLocked(frameID int, text string) (bool, string) {
 	if rt.interp == nil || text == "" {
-		return false, "ход не разворачивается в показанный вариант"
+		return false, "the turn does not unfold into the shown option"
 	}
 	if frameID != 0 {
 		rt.lastAppliedID = frameID
@@ -219,7 +219,7 @@ func (rt *sessionRuntime) interpretFreeLocked(frameID int, text string) (bool, s
 		// Сбой переводчика — не отказ мира: сообщаем ошибкой-кадром, лоадер гасим.
 		rt.narrating = false
 		rt.broadcastLocked(errorFrame(rt.nextOutIDLocked(), rt.chatID,
-			"переводчик недоступен: "+err.Error()))
+			"translator unavailable: "+err.Error()))
 		return true, ""
 	case probe.Text != "":
 		// Авторский контент достижим словами: если проба назвала цель, за которой
@@ -240,7 +240,7 @@ func (rt *sessionRuntime) interpretFreeLocked(frameID int, text string) (bool, s
 		// диегетическую прозу — мир не понял и ждёт, пока скажет яснее.
 		q := clarify
 		if strings.TrimSpace(q) == "" {
-			q = "Уточните, к кому вы обращаетесь и что делаете."
+			q = "Say whom you are addressing and what you are doing."
 		}
 		rt.pending = q
 		rt.appendTranscriptLocked(TranscriptEntry{Role: RolePlayer, Text: text})
@@ -258,7 +258,7 @@ func (rt *sessionRuntime) interpretFreeLocked(frameID int, text string) (bool, s
 // не эскалируем в отказ хода, но делаем слышимой. Под rt.mu.
 func (rt *sessionRuntime) appendTranscriptLocked(e TranscriptEntry) {
 	if err := rt.store.AppendTranscript(context.Background(), store.SessionID(rt.chatID), e); err != nil {
-		log.Printf("лента: запись не легла: %v", err)
+		log.Printf("feed: the record did not land: %v", err)
 	}
 }
 

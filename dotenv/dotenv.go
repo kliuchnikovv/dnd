@@ -1,20 +1,20 @@
-// Package dotenv — минимальный загрузчик .env-файла.
+// Package dotenv — a minimal .env file loader.
 //
-// Зачем он, когда есть godotenv: в проекте нужен РОВНО один формат файла и
-// ноль зависимостей сверх стандартной библиотеки. Плюс важное поведение,
-// которого нет у большинства загрузчиков по умолчанию:
+// Why it exists when godotenv is available: the project needs EXACTLY ONE file
+// format and zero dependencies beyond the standard library. Plus one behaviour
+// that most loaders do not have by default:
 //
-//   - УЖЕ ЗАДАННОЕ окружение приоритетнее файла. Экспортированный ключ должен
-//     перебивать забытый в .env, а не наоборот. Иначе нельзя переопределить
-//     модель на CI одним `MODEL=... go run ./cmd/eval`.
+//   - An ALREADY SET environment wins over the file. An exported key must
+//     override a stale .env, not the other way round. Otherwise the model
+//     cannot be overridden on CI with a single `MODEL=... go run ./cmd/eval`.
 //
-//   - Файл читает сам бинарник, а не шелл. `source .env` задаёт переменную
-//     ОБОЛОЧКИ, а не окружения, поэтому дочерний процесс её не видит —
-//     грабли, на которые наступают все и дважды.
+//   - The binary reads the file itself, not the shell. `source .env` sets a
+//     SHELL variable, not an environment one, so a child process never sees
+//     it — a trap everyone steps on, twice.
 //
-// Формат поддерживается минимальный, но покрывает всё, что нужно:
-// `KEY=value`, `export KEY=value`, одинарные и двойные кавычки, комментарии
-// с `#`, пустые строки. Всё прочее молча пропускается.
+// The supported format is minimal but covers everything needed:
+// `KEY=value`, `export KEY=value`, single and double quotes, comments
+// starting with `#`, blank lines. Everything else is silently skipped.
 package dotenv
 
 import (
@@ -23,14 +23,15 @@ import (
 	"strings"
 )
 
-// Load подхватывает .env из указанного пути. Отсутствие файла — НЕ ошибка:
-// инструмент без ключа должен работать в офлайн-режиме, а не падать.
+// Load picks up the .env at the given path. A missing file is NOT an error:
+// a tool without a key must work offline rather than crash.
 //
-// Уже заданные переменные окружения не перезаписываются (см. пакет-комментарий).
+// Variables already present in the environment are not overwritten (see the
+// package comment).
 func Load(path string) {
 	f, err := os.Open(path)
 	if err != nil {
-		return // файла нет — это норма, а не ошибка
+		return // no file — that is the norm, not an error
 	}
 	defer f.Close()
 
@@ -47,8 +48,9 @@ func Load(path string) {
 	}
 }
 
-// ParseLine разбирает строку файла. Понимает форму с export и без, кавычки и
-// комментарии; всё прочее возвращает как «не строка настройки».
+// ParseLine parses one line of the file. It understands the form with and
+// without export, quotes and comments; everything else comes back as "not a
+// setting line".
 func ParseLine(line string) (key, value string, ok bool) {
 	line = strings.TrimSpace(line)
 	if line == "" || strings.HasPrefix(line, "#") {

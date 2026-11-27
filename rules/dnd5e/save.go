@@ -2,9 +2,10 @@ package dnd5e
 
 import "github.com/kliuchnikovv/dnd/core"
 
-// save — d20 + ability(+ prof, если спас свой) против DC. В отличие от
-// check, ability здесь не выводится из skill — она приходит прямо от
-// эффекта, вызвавшего спасбросок (яд бьёт по con, заклинание — по wis и т.д.).
+// save — d20 + ability(+ prof, if the save is a trained one) against a DC.
+// Unlike check, the ability here is not derived from a skill — it comes
+// straight from the effect that triggered the save (poison hits con, a spell
+// — wis, and so on).
 func save(s Sheet, ability string, dc int, roll int) core.Resolution {
 	total := roll + s.Mod(ability)
 	if s.SaveProficient(ability) {

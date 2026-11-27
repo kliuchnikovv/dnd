@@ -54,7 +54,7 @@ func TestRecordedWalkthroughReplaysIntoTheSameState(t *testing.T) {
 	if err != nil {
 		t.Fatalf("живой прогон: %v", err)
 	}
-	if !strings.Contains(liveOut.String(), "Обвинение верно") {
+	if !strings.Contains(liveOut.String(), "Accusation correct") {
 		t.Fatal("живой прогон не дошёл до верного обвинения — реплеить нечего")
 	}
 	entries := live.DB.Commands("walkthrough")
@@ -78,7 +78,7 @@ func TestRecordedWalkthroughReplaysIntoTheSameState(t *testing.T) {
 	if !replayed.Solved() {
 		t.Error("реплей не закрыл дело, которое живой прогон закрыл")
 	}
-	if !strings.Contains(replayOut.String(), "Обвинение верно") {
+	if !strings.Contains(replayOut.String(), "Accusation correct") {
 		t.Errorf("реплей не дошёл до верного обвинения:\n%s", replayOut.String())
 	}
 }

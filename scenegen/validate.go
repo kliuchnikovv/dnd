@@ -9,7 +9,7 @@ func Validate(s *SceneSpec) []string {
 	var e []string
 	req := func(v, name string) {
 		if strings.TrimSpace(v) == "" {
-			e = append(e, "пустое поле "+name)
+			e = append(e, "an empty field "+name)
 		}
 	}
 	req(s.Title, "title")
@@ -22,59 +22,59 @@ func Validate(s *SceneSpec) []string {
 	switch s.Mode {
 	case "traverse":
 		if s.Goal < 1 {
-			e = append(e, "traverse: goal должен быть ≥1")
+			e = append(e, "traverse: goal must be ≥1")
 		}
 		if s.Hazard == nil {
-			e = append(e, "traverse: нужен hazard (сход с пути = гибель)")
+			e = append(e, "traverse: a hazard is required (leaving the path means death)")
 		}
 	case "disable":
 		if strings.TrimSpace(s.WinTarget) == "" {
-			e = append(e, "disable: пустой win_target")
+			e = append(e, "disable: an empty win_target")
 		}
 		if s.Hazard == nil {
-			e = append(e, "disable: нужен hazard (опасная зона)")
+			e = append(e, "disable: a hazard is required (a danger zone)")
 		}
 	case "hold":
 		if s.Goal < 1 {
-			e = append(e, "hold: goal (ходов до рассвета) ≥1")
+			e = append(e, "hold: goal (turns until dawn) ≥1")
 		}
 		if len(s.Beats) == 0 {
-			e = append(e, "hold: нужны beats (эскалация по ходам)")
+			e = append(e, "hold: beats are required (escalation across turns)")
 		}
-		req(s.LoseText, "lose_text (hold: роковой шаг)")
+		req(s.LoseText, "lose_text (hold: the fatal step)")
 	default:
-		e = append(e, "mode должен быть traverse|disable|hold, получено: "+s.Mode)
+		e = append(e, "mode must be traverse|disable|hold, got: "+s.Mode)
 	}
 
 	if s.Hazard != nil {
 		req(s.Hazard.EnterText, "hazard.enter_text")
 		req(s.Hazard.LoseText, "hazard.lose_text")
 		if len(s.Hazard.Depths) == 0 {
-			e = append(e, "hazard.depths пуст (нужна хотя бы одна глубина)")
+			e = append(e, "hazard.depths is empty (at least one depth is required)")
 		}
 	}
 
 	if len(s.Objects) < 2 {
-		e = append(e, "нужно ≥2 объектов")
+		e = append(e, "at least 2 objects are required")
 	}
 	ids := map[string]bool{}
 	for _, o := range s.Objects {
 		id := strings.TrimSpace(o.ID)
 		if id == "" {
-			e = append(e, "объект без id")
+			e = append(e, "an object without an id")
 			continue
 		}
 		if ids[id] {
-			e = append(e, "повтор id объекта: "+id)
+			e = append(e, "a repeated object id: "+id)
 		}
 		ids[id] = true
-		req(o.Surface, "surface объекта "+id)
+		req(o.Surface, "the surface of the object "+id)
 		if len(o.Tiers) == 0 {
-			e = append(e, "у объекта "+id+" нет тиров")
+			e = append(e, "on the object "+id+" has no tiers")
 		}
 	}
 	if s.Mode == "disable" && s.WinTarget != "" && !ids[s.WinTarget] {
-		e = append(e, "win_target ссылается на несуществующий объект: "+s.WinTarget)
+		e = append(e, "win_target refers to a non-existent object: "+s.WinTarget)
 	}
 	return e
 }

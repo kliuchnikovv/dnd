@@ -34,7 +34,7 @@ func TestWalkthroughReachesCorrectAccusation(t *testing.T) {
 	if err := cli.NewSession(g, bytes.NewReader(script), &out).Run(); err != nil {
 		t.Fatalf("прогон: %v", err)
 	}
-	if !strings.Contains(out.String(), "Обвинение верно") {
+	if !strings.Contains(out.String(), "Accusation correct") {
 		t.Fatalf("прохождение не дошло до верного обвинения:\n%s", out.String())
 	}
 }
@@ -77,7 +77,7 @@ func TestWalkthroughPassesWithoutPresentingTheWrit(t *testing.T) {
 	if err := cli.NewSession(g, strings.NewReader(strings.Join(kept, "\n")), &out).Run(); err != nil {
 		t.Fatalf("прогон: %v", err)
 	}
-	if !strings.Contains(out.String(), "Обвинение верно") {
+	if !strings.Contains(out.String(), "Accusation correct") {
 		t.Fatalf("без предписания дело не проходится:\n%s", out.String())
 	}
 }
@@ -136,7 +136,7 @@ func TestCaseIsSolvableWithoutKnowingFactIDs(t *testing.T) {
 	if err := cli.NewSession(newGame(t, 7), bytes.NewReader(script), &out).Run(); err != nil {
 		t.Fatalf("прогон: %v", err)
 	}
-	if !strings.Contains(out.String(), "Обвинение верно") {
+	if !strings.Contains(out.String(), "Accusation correct") {
 		t.Fatalf("вслепую дело не проходится:\n%s", out.String())
 	}
 }

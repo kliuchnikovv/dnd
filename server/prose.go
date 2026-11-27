@@ -196,7 +196,7 @@ func (rt *sessionRuntime) persistSegment(gen int, role, speaker string) bool {
 		// Не канон — ошибку записи не роняем в игрока, но делаем слышимой.
 		if err := rt.store.AppendTranscript(context.Background(), store.SessionID(rt.chatID),
 			TranscriptEntry{Role: role, Text: text, Speaker: speaker}); err != nil {
-			log.Printf("лента: сегмент прозы не записан: %v", err)
+			log.Printf("feed: prose segment not recorded: %v", err)
 		}
 	}
 	return true
@@ -241,7 +241,7 @@ func (rt *sessionRuntime) failProse(gen int, err error) {
 	}
 	rt.narrating = false
 	rt.broadcastLocked(errorFrame(rt.nextOutIDLocked(), rt.chatID,
-		"проза хода не удалась: "+err.Error()))
+		"the prose of the turn failed: "+err.Error()))
 }
 
 // stopProse отменяет генерацию текущего хода (op:stop). Механику не трогает.

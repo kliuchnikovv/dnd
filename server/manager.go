@@ -159,11 +159,11 @@ func (m *Manager) SceneGeneratorAvailable() bool { return m.sceneGen != nil }
 // CLI cmd/vignette.
 func (m *Manager) CreateVignetteFromTheme(ctx context.Context, theme, mode string, seed int64, userID string) (string, error) {
 	if m.sceneGen == nil {
-		return "", fmt.Errorf("scenegen не подключён")
+		return "", fmt.Errorf("scenegen is not wired")
 	}
 	spec, err := m.sceneGen(ctx, theme, mode)
 	if err != nil {
-		return "", fmt.Errorf("генерация сцены: %w", err)
+		return "", fmt.Errorf("scene generation: %w", err)
 	}
 	return m.CreateVignette(spec, seed, userID)
 }
@@ -248,7 +248,7 @@ func (m *Manager) create(caseName string, seed int64, userID string, kind core.R
 		CoreVersion: core.Version,
 		UserID:      userID,
 	}); err != nil {
-		return "", fmt.Errorf("журнал: %w", err)
+		return "", fmt.Errorf("journal: %w", err)
 	}
 
 	rt := &sessionRuntime{
@@ -402,18 +402,18 @@ func (m *Manager) WarmCache(ctx context.Context) error {
 // Grit/Harm.
 func (m *Manager) buildGame(caseName string, seed int64, rules core.RuleSystem, character *store.Character) (*core.Game, store.CaseID, string, error) {
 	if caseName == "" {
-		return nil, "", "", fmt.Errorf("дело не указано")
+		return nil, "", "", fmt.Errorf("the case is not specified")
 	}
 	path := filepath.Join(m.casesRoot, caseName, "case.json")
 	// Сырьё читаем сами: снепшот хешируется от СОДЕРЖИМОГО дела, а не от пути
 	// — правка дела обязана делать журнал непереигрываемым (как в cmd/dnd).
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return nil, "", "", fmt.Errorf("дело %q: %w", caseName, err)
+		return nil, "", "", fmt.Errorf("case %q: %w", caseName, err)
 	}
 	cfg, err := cases.Parse(raw)
 	if err != nil {
-		return nil, "", "", fmt.Errorf("дело %q: %w", caseName, err)
+		return nil, "", "", fmt.Errorf("case %q: %w", caseName, err)
 	}
 	cfg.Rules = rules
 	cfg.Dice = dice.NewSource(seed).Stream("resolve")
@@ -436,11 +436,11 @@ func (m *Manager) CaseRulesKind(caseName string) (string, error) {
 	path := filepath.Join(m.casesRoot, caseName, "case.json")
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return "", fmt.Errorf("дело %q: %w", caseName, err)
+		return "", fmt.Errorf("case %q: %w", caseName, err)
 	}
 	var rr rawRules
 	if err := json.Unmarshal(raw, &rr); err != nil {
-		return "", fmt.Errorf("дело %q: %w", caseName, err)
+		return "", fmt.Errorf("case %q: %w", caseName, err)
 	}
 	if rr.Rules == "" {
 		return defaultRulesKind, nil

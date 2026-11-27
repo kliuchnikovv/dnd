@@ -32,11 +32,11 @@ const (
 func (a Applicability) String() string {
 	switch a {
 	case Applies:
-		return "применим"
+		return "applicable"
 	case NotApplicable:
-		return "не применим"
+		return "not applicable"
 	default:
-		return "нужен судья"
+		return "a judge is required"
 	}
 }
 

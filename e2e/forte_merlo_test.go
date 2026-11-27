@@ -40,7 +40,7 @@ func runForte(t *testing.T, seed int64) string {
 
 func TestForteMerloWalkthroughReachesCorrectAccusation(t *testing.T) {
 	out := runForte(t, 3)
-	if !strings.Contains(out, "Обвинение верно") {
+	if !strings.Contains(out, "Accusation correct") {
 		t.Fatalf("прохождение не дошло до верного обвинения:\n%s", out)
 	}
 }

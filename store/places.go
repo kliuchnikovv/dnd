@@ -2,31 +2,32 @@ package store
 
 import "sort"
 
-// PlaceKey — ключ таблицы known_places: чья парти, какое дело, какое место.
-// Дело в ключе потому же, что и у канона: место, известное в одном деле, не
-// становится известным в другом.
+// PlaceKey — the key of the known_places table: whose party, which case,
+// which place. The case is in the key for the same reason it is in the canon
+// key: a place known in one case does not become known in another.
 type PlaceKey struct {
 	PartyID string
 	CaseID  CaseID
 	NodeID  NodeID
 }
 
-// Знание мест — ОТДЕЛЬНАЯ таблица от party_knowledge, и это конструктивно.
-// Место — публичная география: оно ничего не доказывает, токенов не открывает
-// и в речь обвинения не входит. Держать его среди фактов дела значило бы
-// стереть эту разницу и открыть недоверенному слою дверь к уликам.
+// Knowledge of places is a SEPARATE table from party_knowledge, and that is
+// by design. A place is public geography: it proves nothing, opens no tokens
+// and is not part of the accusation speech. Keeping it among the case facts
+// would erase that difference and open the door from the untrusted layer to
+// the evidence.
 func (db *DB) KnowsPlace(party string, c CaseID, n NodeID) bool {
 	return db.KnownPlaces[PlaceKey{PartyID: party, CaseID: c, NodeID: n}]
 }
 
-// KnowPlace помечает место известным. Повтор — no-op: реплей и второй рассказ
-// обязаны сходиться.
+// KnowPlace marks a place as known. A repeat is a no-op: the replay and the
+// second telling have to agree.
 func (db *DB) KnowPlace(party string, c CaseID, n NodeID) {
 	db.KnownPlaces[PlaceKey{PartyID: party, CaseID: c, NodeID: n}] = true
 }
 
-// PlacesOf — известные места в стабильном порядке. Итерация по map случайна, а
-// список печатается игроку и уезжает в промпт парсера.
+// PlacesOf — the known places in a stable order. Map iteration is random, and
+// the list is printed to the player and goes into the parser's prompt.
 func (db *DB) PlacesOf(party string, c CaseID) []NodeID {
 	var out []NodeID
 	for k := range db.KnownPlaces {

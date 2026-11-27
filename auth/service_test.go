@@ -18,8 +18,8 @@ type memUserStore struct {
 
 func newMemUserStore() *memUserStore {
 	return &memUserStore{
-		users:   map[string]User{},
-		bySub:   map[string]string{},
+		users: map[string]User{},
+		bySub: map[string]string{},
 		refresh: map[string]struct {
 			uid string
 			exp time.Time

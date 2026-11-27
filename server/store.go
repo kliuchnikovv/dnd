@@ -33,8 +33,8 @@ type SessionRecord struct {
 // Роли записей ленты.
 const (
 	RolePlayer = "player" // эхо действия игрока
-	RoleGM     = "gm"      // проза Мастера
-	RoleNPC    = "npc"     // реплика NPC (прямая речь)
+	RoleGM     = "gm"     // проза Мастера
+	RoleNPC    = "npc"    // реплика NPC (прямая речь)
 )
 
 // TranscriptEntry — одна запись ленты хода: реплика Мастера/NPC или эхо действия
@@ -108,9 +108,9 @@ type memStore struct {
 	mu          sync.Mutex
 	db          *store.DB
 	sessions    map[string]SessionRecord
-	users       map[string]UserRecord      // by ID
-	bySub       map[string]string          // google_sub -> ID
-	refresh     map[string]memRefresh      // hash -> {userID, exp}
+	users       map[string]UserRecord        // by ID
+	bySub       map[string]string            // google_sub -> ID
+	refresh     map[string]memRefresh        // hash -> {userID, exp}
 	transcripts map[string][]TranscriptEntry // chatID -> лента в порядке добавления
 }
 

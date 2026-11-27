@@ -26,13 +26,13 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		var err error
 		uid, err = s.auth.Verify(q.Get("token"))
 		if err != nil {
-			http.Error(w, "нужна авторизация", http.StatusUnauthorized)
+			http.Error(w, "authorization required", http.StatusUnauthorized)
 			return
 		}
 	} else {
 		// Анонимный токен устройства: любой непустой принимается, пустой — 401.
 		if q.Get("token") == "" {
-			http.Error(w, "нужен token", http.StatusUnauthorized)
+			http.Error(w, "token required", http.StatusUnauthorized)
 			return
 		}
 	}
@@ -51,11 +51,11 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	chatID := q.Get("chat_id")
 	rt, ok := s.mgr.GetLive(chatID)
 	if !ok {
-		http.Error(w, "нет такой сессии", http.StatusNotFound)
+		http.Error(w, "no such session", http.StatusNotFound)
 		return
 	}
 	if s.auth != nil && rt.UserID() != uid {
-		http.Error(w, "чужая сессия", http.StatusForbidden)
+		http.Error(w, "someone else's session", http.StatusForbidden)
 		return
 	}
 

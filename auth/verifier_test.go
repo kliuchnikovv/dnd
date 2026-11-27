@@ -20,11 +20,11 @@ func TestFakeVerifier(t *testing.T) {
 
 func TestParseClientIDs(t *testing.T) {
 	cases := map[string][]string{
-		"":                       nil,
-		"   ":                    nil,
-		"a":                      {"a"},
-		"a,b":                    {"a", "b"},
-		" a , b ,":               {"a", "b"},
+		"":                        nil,
+		"   ":                     nil,
+		"a":                       {"a"},
+		"a,b":                     {"a", "b"},
+		" a , b ,":                {"a", "b"},
 		"ios.x , web.x ,, ,and.x": {"ios.x", "web.x", "and.x"},
 	}
 	for in, want := range cases {

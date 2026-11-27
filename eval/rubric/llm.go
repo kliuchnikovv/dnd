@@ -42,7 +42,7 @@ func NewStubJudge() StubJudge { return StubJudge{} }
 func (StubJudge) Judge(ctx context.Context, item Item, rec TurnRecord) Verdict {
 	return Verdict{
 		Item: item, Outcome: OutcomeNA,
-		Reason: "нужен LLM-судья (StubJudge: офлайн-заглушка)",
+		Reason: "an LLM judge is required (StubJudge: the offline stub)",
 		Source: KindLLM,
 	}
 }

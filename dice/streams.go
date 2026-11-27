@@ -1,5 +1,5 @@
-// Package dice реализует именованные RNG-стримы. Ядро объявляет интерфейс
-// Dice, но math/rand живёт здесь: core обязан оставаться свободным от костей.
+// Package dice implements named RNG streams. The core declares the Dice
+// interface, but math/rand lives here: core must stay free of dice.
 package dice
 
 import (
@@ -7,9 +7,9 @@ import (
 	"math/rand"
 )
 
-// Source раздаёт независимые стримы от одного seed. Стрим с именем name
-// засеян hash(seed, name), поэтому добавление броска в одной подсистеме не
-// сдвигает последовательность в другой.
+// Source hands out independent streams from a single seed. A stream named name
+// is seeded with hash(seed, name), so adding a roll in one subsystem does not
+// shift the sequence in another.
 type Source struct {
 	seed    int64
 	streams map[string]*Stream
@@ -19,8 +19,8 @@ func NewSource(seed int64) *Source {
 	return &Source{seed: seed, streams: map[string]*Stream{}}
 }
 
-// Stream возвращает стрим по имени, создавая его при первом обращении.
-// Повторный вызов с тем же именем отдаёт тот же стрим, а не новый.
+// Stream returns the stream with the given name, creating it on first use.
+// A repeated call with the same name returns the same stream, not a new one.
 func (s *Source) Stream(name string) *Stream {
 	if st, ok := s.streams[name]; ok {
 		return st
@@ -44,8 +44,8 @@ func (s *Stream) Roll(n, sides int) int {
 	return total
 }
 
-// FixedDice подставляет заданные значения — для тестов, где бросок должен быть
-// известен заранее. Исчерпав список, повторяет последнее значение.
+// FixedDice substitutes given values — for tests where the roll must be known
+// in advance. Once the list is exhausted it repeats the last value.
 type FixedDice struct {
 	values []int
 	i      int

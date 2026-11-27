@@ -34,11 +34,11 @@ type pgStore struct {
 func NewPgStore(ctx context.Context, dsn string) (Store, error) {
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
-		return nil, fmt.Errorf("подключение к Postgres: %w", err)
+		return nil, fmt.Errorf("connecting to Postgres: %w", err)
 	}
 	if err := pool.Ping(ctx); err != nil {
 		pool.Close()
-		return nil, fmt.Errorf("Postgres не отвечает: %w", err)
+		return nil, fmt.Errorf("Postgres does not answer: %w", err)
 	}
 	s := &pgStore{pool: pool}
 	if err := s.migrate(ctx); err != nil {
@@ -52,13 +52,13 @@ func NewPgStore(ctx context.Context, dsn string) (Store, error) {
 // прогон на каждом старте безопасен — отдельная таблица версий в MVP не нужна.
 func (s *pgStore) migrate(ctx context.Context) error {
 	if _, err := s.pool.Exec(ctx, migration0001); err != nil {
-		return fmt.Errorf("миграция схемы: %w", err)
+		return fmt.Errorf("schema migration: %w", err)
 	}
 	if _, err := s.pool.Exec(ctx, migration0002); err != nil {
-		return fmt.Errorf("миграция 0002: %w", err)
+		return fmt.Errorf("migration 0002: %w", err)
 	}
 	if _, err := s.pool.Exec(ctx, migration0003); err != nil {
-		return fmt.Errorf("миграция 0003: %w", err)
+		return fmt.Errorf("migration 0003: %w", err)
 	}
 	return nil
 }
@@ -83,7 +83,7 @@ func (s *pgStore) SaveSession(ctx context.Context, rec SessionRecord) error {
 			user_id = EXCLUDED.user_id`,
 		rec.ChatID, rec.CaseID, rec.Seed, rec.Snapshot, rec.CoreVersion, userID)
 	if err != nil {
-		return fmt.Errorf("запись сессии: %w", err)
+		return fmt.Errorf("session record: %w", err)
 	}
 	return nil
 }
@@ -92,7 +92,7 @@ func (s *pgStore) Sessions(ctx context.Context) ([]SessionRecord, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT chat_id, case_id, seed, snapshot, core_version, user_id, created_at FROM sessions`)
 	if err != nil {
-		return nil, fmt.Errorf("чтение сессий: %w", err)
+		return nil, fmt.Errorf("reading the sessions: %w", err)
 	}
 	defer rows.Close()
 	var out []SessionRecord
@@ -184,7 +184,7 @@ func (s *pgStore) MarkApplied(ctx context.Context, session store.SessionID, seq 
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		return fmt.Errorf("команда не найдена: сессия %q, seq %d", session, seq)
+		return fmt.Errorf("command not found: session %q, seq %d", session, seq)
 	}
 	return nil
 }

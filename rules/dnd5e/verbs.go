@@ -2,8 +2,8 @@ package dnd5e
 
 import "github.com/kliuchnikovv/dnd/core"
 
-// Verbs — глаголы D&D, отдаваемые сценарием adventure через ExtraVerbs().
-// Общие глаголы (talk_to, examine, sneak, flee, ...) не дублируются.
+// Verbs — D&D verbs, handed to the adventure scenario via ExtraVerbs().
+// The shared verbs (talk_to, examine, sneak, flee, ...) are not duplicated.
 func Verbs() []core.VerbDef {
 	return []core.VerbDef{
 		{Verb: "attack", Class: core.ClassAttack, Rolls: true, Hard: false, Spends: false},
@@ -16,5 +16,5 @@ func Verbs() []core.VerbDef {
 	}
 }
 
-// DefaultDC — стандартная сложность для проверок D&D.
+// DefaultDC — the standard difficulty for D&D checks.
 const DefaultDC = 12

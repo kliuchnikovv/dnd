@@ -78,7 +78,7 @@ func objectiveOf(g *core.Game, sc Scenario) *Panel {
 // Filled/Options (эта пара — семантика занятой ячейки казебука, приключению
 // она не нужна).
 func panelFromCore(p core.Panel) *Panel {
-	out := &Panel{Kind: "adventure", Title: "Приключение", Surface: true}
+	out := &Panel{Kind: "adventure", Title: "Adventure", Surface: true}
 	for _, s := range p.Sections {
 		sec := Section{Label: s.Kind}
 		for _, sl := range s.Slots {
@@ -192,14 +192,14 @@ func OptionToken(a core.Affordance) string {
 // целей есть авторский контент (ADR-0003, T2). Классы — таксономия ядра, не
 // правила: их именование осью не является.
 var classWords = map[core.VerbClass]string{
-	core.ClassInvestigate: "расследование",
-	core.ClassReason:      "рассуждение",
-	core.ClassSocial:      "общение",
-	core.ClassMove:        "перемещение",
-	core.ClassAttack:      "схватка",
-	core.ClassSupport:     "помощь",
-	core.ClassResource:    "ресурс",
-	core.ClassSkill:       "ловкость",
+	core.ClassInvestigate: "investigation",
+	core.ClassReason:      "reasoning",
+	core.ClassSocial:      "talk",
+	core.ClassMove:        "movement",
+	core.ClassAttack:      "grapple",
+	core.ClassSupport:     "aid",
+	core.ClassResource:    "resource",
+	core.ClassSkill:       "sneak",
 }
 
 // AffordanceLabel — тот же лейбл варианта, что видит игрок в Option.Label.
@@ -223,19 +223,19 @@ func affordanceAction(g *core.Game, a core.Affordance) string {
 	args := a.Intent.Args
 	switch a.Intent.Verb {
 	case "talk_to":
-		return "заговорить с " + entityName(g, args.Target)
+		return "talk to " + entityName(g, args.Target)
 	case "question":
-		return "расспросить " + entityName(g, args.Target)
+		return "question " + entityName(g, args.Target)
 	case "ask_about":
-		return "поговорить о другом"
+		return "talk about something else"
 	case "threaten_verbally":
-		return "надавить"
+		return "press"
 	case "examine":
-		return "осмотреть " + entityName(g, args.Target)
+		return "examine " + entityName(g, args.Target)
 	case "move_zone":
-		return "перейти: " + g.DB.Locations[args.Node].Name
+		return "move to: " + g.DB.Locations[args.Node].Name
 	case "present":
-		return "предъявить " + itemName(g, args.Item) + " — " + entityName(g, args.Target)
+		return "present " + itemName(g, args.Item) + " — " + entityName(g, args.Target)
 	default:
 		// Незнакомый глагол печатается как есть: молча укоротить набор значило бы
 		// показать список короче того, что предложило ядро.

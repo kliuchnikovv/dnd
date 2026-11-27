@@ -20,25 +20,25 @@ func TestTurnViewRoundTrips(t *testing.T) {
 			{Kind: "npc", Text: "Что вам надобно?", Speaker: &Who{ID: "e_bern", Name: "Берн"}},
 		},
 		Resolution: &Resolution{
-			Terms:   []Term{{Label: "расследование", Value: 2}},
+			Terms:   []Term{{Label: "investigation", Value: 2}},
 			Target:  12,
 			Margin:  3,
-			Outcome: Outcome{Label: "УСПЕХ", Tier: "success"},
+			Outcome: Outcome{Label: "SUCCESS", Tier: "success"},
 		},
 		Meters: []Meter{
 			{Label: "раны", Kind: "harm", Value: 1, Max: &max, Surface: true},
 			{Label: "grit", Kind: "grit", Value: 2, Surface: false},
 		},
 		Options: []Option{
-			{ID: "o1", Label: "осмотреть причал", Token: "tok_examine", Check: "расследование"},
-			{ID: "o2", Label: "«Что здесь было?»", Token: "tok_ask", Check: "общение", Reply: true},
+			{ID: "o1", Label: "осмотреть причал", Token: "tok_examine", Check: "investigation"},
+			{ID: "o2", Label: "«Что здесь было?»", Token: "tok_ask", Check: "talk", Reply: true},
 		},
 		Objective: &Panel{
-			Kind: "deduction", Title: "Досье", Surface: false,
+			Kind: "deduction", Title: "Dossier", Surface: false,
 			Sections: []Section{{
-				Label: "Факты",
+				Label: "Facts",
 				Items: []PanelItem{{ID: "f_rope", Label: "перерезанный трос", Sub: "Берн · 0.667", Token: "tok_f_rope"}},
-				Slots: []Slot{{Name: "who", Label: "Кто", Options: []PanelItem{{ID: "f_bern", Label: "Берн"}}}},
+				Slots: []Slot{{Name: "who", Label: "Who", Options: []PanelItem{{ID: "f_bern", Label: "Берн"}}}},
 			}},
 		},
 		Map: &MapView{

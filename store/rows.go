@@ -22,38 +22,42 @@ type Fact struct {
 	CaseID CaseID   `json:"case_id"`
 	Key    string   `json:"key"`
 	Kind   FactKind `json:"kind"`
-	// GrantsItem — предмет, который парти получает вместе с этим фактом. Нашёл
-	// нож — получил улику и знание разом: иначе автору дела пришлось бы
-	// выдавать предметы механикой, которой нет.
+	// GrantsItem — the item the party receives along with this fact. Found a
+	// knife — got the evidence and the knowledge at once: otherwise the case
+	// author would have to hand out items through a mechanic that does not
+	// exist.
 	//
-	// omitempty намеренно: без него каждое существующее дело выросло бы полем
-	// "grants_item":"", а JSON-теги здесь контракт с файлом дела.
+	// omitempty is deliberate: without it every existing case would grow a
+	// "grants_item":"" field, and the JSON tags here are a contract with the
+	// case file.
 	GrantsItem ItemID `json:"grants_item,omitempty"`
-	// SummationClause — одна авторская строка развязки. Движок собирает из
-	// таких строк речь игрока: состав и порядок задаёт он сам, поставив токены
-	// в слоты. Нарратор в M2 получит готовый набор клауз и право только на
-	// ритм — внести новую посылку он не сможет, потому что не знает ни одной.
+	// SummationClause — one authorial line of the resolution. The engine
+	// assembles the player's speech from such lines: it sets the composition
+	// and the order itself by putting the tokens into the slots. The M2
+	// narrator gets a ready set of clauses and the right to rhythm only — it
+	// cannot introduce a new message, because it knows none.
 	SummationClause string `json:"summation_clause"`
 }
 
-// Gate — условие выдачи факта держателем. Threshold — одно из
-// "easy" | "normal" | "hard"; интерпретирует его система правил, не ядро.
+// Gate — the condition under which a holder hands a fact over. Threshold is
+// one of "easy" | "normal" | "hard"; it is the rules system that interprets
+// it, not the core.
 type Gate struct {
 	Verbs     []string     `json:"verbs"`
 	Threshold string       `json:"threshold"`
 	Requires  *Requirement `json:"requires"`
-	// RequiresItems — предметы, которые парти обязана ПРЕДЪЯВИТЬ этому
-	// держателю. Не «нести»: показать — видимое действие с реакцией, а
-	// лежащая в кармане бумага была бы пассивным пропуском.
+	// RequiresItems — the items the party must PRESENT to this holder. Not
+	// "carry": showing is a visible action with a reaction, while a paper
+	// lying in a pocket would be a passive skip.
 	RequiresItems []ItemID `json:"requires_items,omitempty"`
 }
 
 type FactHolder struct {
 	FactID   FactID   `json:"fact_id"`
 	HolderID EntityID `json:"holder_id"`
-	// HolderKind — чем держатель является. Держателем бывает документ,
-	// предмет и место, не только NPC. В M1a не читается: заложено потому, что
-	// добавлять это поле потом дорого.
+	// HolderKind — what the holder is. A holder can be a document, an item
+	// or a place, not only an NPC. Not read in M1a: laid down because adding
+	// this field later is expensive.
 	HolderKind string `json:"holder_kind"`
 	Gate       Gate   `json:"gate"`
 	Mandatory  bool   `json:"mandatory"`
@@ -73,30 +77,30 @@ type Entity struct {
 	Voice string     `json:"voice"`
 	Node  NodeID     `json:"node"`
 
-	// HP/MaxHP — здоровье в D&D-механике. Ноль у сущности, не участвующей
-	// в HP-модели (детективные NPC). Разница между HP и MaxHP — необходима
-	// для rest_short/long и лечения; хранить только текущее было бы одним
-	// местом правды меньше.
+	// HP/MaxHP — health in the D&D mechanic. Zero for an entity that does
+	// not take part in the HP model (detective NPCs). The difference between
+	// HP and MaxHP is needed for rest_short/long and for healing; storing
+	// only the current value would be one source of truth fewer.
 	HP    int `json:"hp,omitempty"`
 	MaxHP int `json:"max_hp,omitempty"`
-	// AC — броня в D&D. Ноль — «нельзя атаковать» (у детективных NPC).
-	AC    int `json:"ac,omitempty"`
+	// AC — armor in D&D. Zero means "cannot be attacked" (detective NPCs).
+	AC int `json:"ac,omitempty"`
 }
 
 type Location struct {
 	ID       NodeID   `json:"id"`
 	Name     string   `json:"name"`
 	Adjacent []NodeID `json:"adjacent"`
-	Tags     []string `json:"tags"` // dark, rain, crowd, indoors — читаются правилами
+	Tags     []string `json:"tags"` // dark, rain, crowd, indoors — read by the rules
 }
 
 type Relation struct {
 	From EntityID `json:"from_entity"`
 	To   EntityID `json:"to_entity"`
 	Kind string   `json:"kind"`
-	// Strength — сила связи. Независимость источников в M1a считается по
-	// самому факту ребра; порог по силе появится, когда у графа связей будет
-	// больше одного применения.
+	// Strength — the strength of the link. Source independence in M1a is
+	// counted from the edge itself; a threshold on the strength will appear
+	// when the graph of relations has more than one application.
 	Strength int `json:"strength"`
 }
 
@@ -107,7 +111,7 @@ type Knowledge struct {
 	LearnedAt   int      `json:"learned_at"`
 }
 
-// Key — составной ключ таблицы party_knowledge.
+// Key — the composite key of the party_knowledge table.
 func (k Knowledge) Key() [2]string { return [2]string{string(k.FactID), string(k.LearnedFrom)} }
 
 type Clock struct {
@@ -116,8 +120,8 @@ type Clock struct {
 	Segments   int     `json:"segments"`
 	Filled     int     `json:"filled"`
 	TickPolicy string  `json:"tick_policy"`
-	// OnFill — ключ флейвора и мутации мира при заполнении. Часы не убивают
-	// прогон, они меняют мир.
+	// OnFill — the key of the flavour and of the world mutation on fill. A
+	// clock does not kill the run, it changes the world.
 	OnFill Consequence `json:"on_fill"`
 }
 
@@ -129,17 +133,17 @@ type Consequence struct {
 
 type Character struct {
 	ID    CharacterID     `json:"id"`
-	Sheet json.RawMessage `json:"sheet"` // непрозрачен для ядра
+	Sheet json.RawMessage `json:"sheet"` // opaque to the core
 	Harm  int             `json:"harm"`
 	Grit  int             `json:"grit"`
-	// Ruleset — правила, в которых создан герой ("threshold" | "dnd5e").
-	// Пустая строка при загрузке читается как "threshold" — обратная
-	// совместимость с прогонами до character-owned ruleset.
+	// Ruleset — the rules the hero was created under ("threshold" | "dnd5e").
+	// An empty string is read as "threshold" on load — backward compatibility
+	// with the runs from before character-owned rulesets.
 	Ruleset string `json:"ruleset,omitempty"`
 }
 
-// Contradiction — пара фактов, чьё сопоставление открывает третий факт.
-// Отношение симметрично: порядок аргументов compare роли не играет.
+// Contradiction — a pair of facts whose comparison opens a third fact. The
+// relation is symmetric: the order of the compare arguments plays no role.
 type Contradiction struct {
 	A          FactID `json:"a"`
 	B          FactID `json:"b"`
@@ -147,27 +151,29 @@ type Contradiction struct {
 	FlavourKey string `json:"flavour_key"`
 }
 
-// Requirement — предпосылки гейта с порогом: нужно не меньше N фактов из Of.
-// Одна примитива покрывает три формы: все (N == len(Of)), любой (N == 1) и
-// «любые K из M». Отдельных OR-гейтов поэтому не требуется.
+// Requirement — the preconditions of a threshold gate: at least N facts out
+// of Of are needed. A single primitive covers three forms: all (N ==
+// len(Of)), any (N == 1) and "any K out of M". Separate OR gates are
+// therefore not required.
 type Requirement struct {
 	Of []FactID `json:"of"`
 	N  int      `json:"n"`
 }
 
-// RequireAll — предпосылки, которые нужны все. Для построения из Go.
+// RequireAll — the preconditions that are all needed. For building from Go.
 func RequireAll(ids ...FactID) *Requirement {
 	return &Requirement{Of: ids, N: len(ids)}
 }
 
-// RequireN — нужно не меньше n предпосылок из перечисленных.
+// RequireN — at least n preconditions out of the listed ones are needed.
 func RequireN(n int, ids ...FactID) *Requirement {
 	return &Requirement{Of: ids, N: n}
 }
 
-// UnmarshalJSON принимает две записи. Плоский массив — исторический вид, он
-// означает «нужны все»; так продолжают читаться уже написанные дела. Объект
-// {"of": [...], "n": k} задаёт порог; без "n" порог равен длине списка.
+// UnmarshalJSON accepts two shapes. A flat array is the historical form, it
+// means "all are needed"; the cases already written keep being read that
+// way. The object {"of": [...], "n": k} sets a threshold; without "n" the
+// threshold equals the length of the list.
 func (r *Requirement) UnmarshalJSON(data []byte) error {
 	var flat []FactID
 	if err := json.Unmarshal(data, &flat); err == nil {
@@ -190,8 +196,9 @@ func (r *Requirement) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// Satisfied сообщает, выполнены ли предпосылки. Знание о фактах передаётся
-// предикатом: store остаётся без зависимостей от игровой логики.
+// Satisfied reports whether the preconditions are met. Knowledge of the facts
+// is passed in as a predicate: store stays free of dependencies on the game
+// logic.
 func (r *Requirement) Satisfied(knows func(FactID) bool) bool {
 	if r == nil || len(r.Of) == 0 {
 		return true
@@ -205,71 +212,80 @@ func (r *Requirement) Satisfied(knows func(FactID) bool) bool {
 	return got >= r.N
 }
 
-// Item — носимый предмет. Не новая механика, а ключ к старым: предмет несёт
-// одну из способностей, которые в игре уже есть примитивами, и потому инвентарь
-// переносим — он работает и в детективе, и в обычной кампании.
+// Item — a carryable item. Not a new mechanic, but a key to the old ones: an
+// item carries one of the abilities the game already has as primitives, and
+// so the inventory transfers — it works in a detective game and in an
+// ordinary campaign alike.
 //
-// Эффект предмета АВТОРСКИЙ и детерминированный: какой гейт он открывает и на
-// сколько двигает расположение, задаёт автор дела в данных. Модель эффект не
-// решает, она его только озвучивает — иначе бумага открывала бы двери «по
-// усмотрению мастера», а решаемость дела повисала бы на удаче.
+// The effect of an item is AUTHORIAL and deterministic: which gate it opens
+// and how much it shifts the disposition is set by the case author in the
+// data. The model does not decide the effect, it only voices it — otherwise a
+// paper would open doors "at the GM's discretion", and the decidability of
+// the case would hang on luck.
 type Item struct {
 	ID     ItemID `json:"id"`
 	CaseID CaseID `json:"case_id"`
-	// Kind — вид предмета: credential (власть), evidence (улика),
-	// tool (отменяет штраф среды), key, consumable.
+	// Kind — the kind of item: credential (authority), evidence (clue),
+	// tool (cancels the environment penalty), key, consumable.
 	Kind string `json:"kind"`
 	Name string `json:"name"`
-	// Text — что видно, когда предмет разглядывают или предъявляют.
+	// Text — what is visible when the item is examined or presented.
 	Text string `json:"text"`
-	// DispositionDelta — насколько теплеет расположение того, кому предмет
-	// предъявили. Величина авторская: власть бумаги задаёт автор дела, а не
-	// код. Ноль — тоже авторский выбор: бумага, которая никого не трогает.
+	// DispositionDelta — how much warmer the disposition of the person the
+	// item was presented to gets. The amount is authorial: the authority of
+	// the paper is set by the case author, not by the code. Zero is an
+	// authorial choice too: a paper that bothers nobody.
 	DispositionDelta int      `json:"disposition_delta"`
 	Tags             []string `json:"tags"`
 }
 
-// InventoryKey — строка таблицы «парти несёт предмет». Плоское множество, как
-// join-таблица в базе: указателей между сущностями в этом пакете нет.
+// InventoryKey — a row of the "the party carries the item" table. A flat
+// set, like a join table in a database: there are no pointers between
+// entities in this package.
 //
-// Носит ПАРТИ, а не персонаж. В одиночной игре это одно и то же, но ключевать
-// парти с первого дня дешевле, чем мигрировать под кооп потом.
+// The PARTY carries it, not the character. In a solo game the two are the
+// same, but keying by the party from day one is cheaper than migrating to
+// co-op later.
 type InventoryKey struct {
 	PartyID string
 	ItemID  ItemID
 }
 
-// SceneProp — интерактивная деталь узла. Проп инертен: он никогда не держит
-// факта, и это не договорённость, а разные таблицы. Смысл пропа — камуфляж:
-// без него список целей узла состоит из одних холдеров и прямо выдаёт граф
-// дела.
+// SceneProp — an interactive detail of a node. A prop is inert: it never
+// holds a fact, and that is not an agreement but different tables. The point
+// of a prop is camouflage: without it the list of a node's goals consists of
+// holders only and gives away the graph of the case.
 type SceneProp struct {
 	ID   PropID   `json:"id"`
 	Node NodeID   `json:"node_id"`
 	Name string   `json:"name"`
 	Kind string   `json:"kind"`
 	Tags []string `json:"tags"`
-	// Text — проза пробы. Один текст на все глаголы: разная проза на look и
-	// examine намекала бы, что в пропе что-то есть.
+	// Text — the prose of the probe. One text for all the verbs: different
+	// prose on look and on examine would hint that there is something in the
+	// prop.
 	Text string `json:"text"`
 }
 
-// ToolKind — вид вещи, которая отменяет штраф среды. Одно слово в одном поле
-// на две таблицы: и у пропа узла, и у носимого предмета инструментальность
-// живёт в Kind.
+// ToolKind — the kind of a thing that cancels the environment penalty. One
+// word in one field for two tables: both the node prop and the carryable
+// item keep their instrumentality in Kind.
 //
-// До этого она жила двумя способами разом — тегом у пропа и видом у предмета,
-// — и способы уже начали расходиться: умывальник в «Форте Мерло» значился
-// мебелью и одновременно нёс тег инструмента.
+// Until now it lived in two ways at once — as a tag on the prop and as a
+// kind on the item — and the two had already started to diverge: the wash
+// basin in "Forte Merlo" was listed as furniture and carried a tool tag at
+// the same time.
 //
-// Инструмент не даёт бонуса сам по себе: он открывает ход, который отменяет
-// штраф среды, и стоит игроку действия. Положительный тег мог бы поставить
-// нарратор, а нарратор не вправе двигать матожидание броска.
+// A tool grants no bonus on its own: it opens a move that cancels the
+// environment penalty, and it costs the player an action. A positive tag
+// could have set the narrator rolling, and the narrator has no right to move
+// the expectation of the roll.
 const ToolKind = "tool"
 
-// ItemKinds — закрытый словарь видов предмета. Вид описывает, ЧТО вещь даёт:
-// credential — власть, evidence — улику, tool — отмену штрафа среды. key и
-// consumable заявлены дизайном и пока не читаются ядром.
+// ItemKinds — the closed dictionary of item kinds. The kind describes WHAT a
+// thing gives: credential — authority, evidence — a clue, tool — a cancelled
+// environment penalty. key and consumable are declared by the design and are
+// not read by the core yet.
 var ItemKinds = []string{"credential", "evidence", ToolKind, "key", "consumable"}
 
 func KnownItemKind(kind string) bool {
@@ -281,14 +297,15 @@ func KnownItemKind(kind string) bool {
 	return false
 }
 
-// PropTags — закрытый словарь тегов пропа. Сейчас он ПУСТ, и это не упущение:
-// инструментальность переехала в Kind (см. ToolKind), отрицательные теги
-// (dark, crowd, noise, rain) живут на УЗЛЕ, потому что среда — свойство
-// места, а cover, elevation и narrow ждут M1b: без флага «укрыт» и
-// позиционной модели они не срабатывают ни разу.
+// PropTags — the closed dictionary of prop tags. Right now it is EMPTY, and
+// that is not an oversight: instrumentality moved into Kind (see ToolKind),
+// the negative tags (dark, crowd, noise, rain) live on the NODE, because the
+// environment is a property of the place, while cover, elevation and narrow
+// wait for M1b: without a "covered" flag and a positional model they never
+// fire.
 //
-// Пустой словарь означает, что любой тег на пропе — опечатка автора, и
-// валидатор скажет об этом на загрузке.
+// An empty dictionary means that any tag on a prop is an author's typo, and
+// the validator will say so on load.
 var PropTags = []string{}
 
 func KnownPropTag(tag string) bool {

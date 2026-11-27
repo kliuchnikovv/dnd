@@ -1,19 +1,19 @@
-// Package dnd5e — упрощённое подмножество D&D 5e за швом core.RuleSystem.
-// Лист хранит ability scores (не модификаторы) — 5e-мышление, и путь к
-// левелапу открыт (см. §5 спеки, точки роста).
+// Package dnd5e — a simplified subset of D&D 5e behind the core.RuleSystem
+// seam. The sheet stores ability scores (not modifiers) — 5e thinking, and
+// the path to levelling stays open (see §5 of the spec, the growth points).
 package dnd5e
 
 import "encoding/json"
 
-// Sheet — лист персонажа с характеристиками и другими данными.
+// Sheet — a character sheet with ability scores and other data.
 type Sheet struct {
-	Str   int `json:"str"`
-	Dex   int `json:"dex"`
-	Con   int `json:"con"`
-	Int   int `json:"int"`
-	Wis   int `json:"wis"`
-	Cha   int `json:"cha"`
-	Prof  int `json:"prof"`
+	Str  int `json:"str"`
+	Dex  int `json:"dex"`
+	Con  int `json:"con"`
+	Int  int `json:"int"`
+	Wis  int `json:"wis"`
+	Cha  int `json:"cha"`
+	Prof int `json:"prof"`
 
 	Skills []string `json:"skills"`
 	Saves  []string `json:"saves"`
@@ -25,7 +25,7 @@ type Sheet struct {
 	Weapons []Weapon `json:"weapons"`
 }
 
-// Weapon — одно оружие в арсенале персонажа.
+// Weapon — a single weapon in the character's arsenal.
 type Weapon struct {
 	Name   string
 	Reach  string // "melee" | "ranged"
@@ -33,7 +33,7 @@ type Weapon struct {
 	Damage string // "1d8+str", "1d6+dex", ...
 }
 
-// ParseSheet разбирает JSON-представление листа персонажа.
+// ParseSheet parses the JSON representation of a character sheet.
 func ParseSheet(raw json.RawMessage) (Sheet, error) {
 	var s Sheet
 	if len(raw) == 0 {
@@ -42,7 +42,7 @@ func ParseSheet(raw json.RawMessage) (Sheet, error) {
 	return s, json.Unmarshal(raw, &s)
 }
 
-// Mod возвращает модификатор способности по строке ("str"|"dex"|...).
+// Mod returns the ability modifier for a name ("str"|"dex"|...).
 func (s Sheet) Mod(ability string) int {
 	score := s.abilityScore(ability)
 	return (score - 10) / 2
@@ -66,7 +66,7 @@ func (s Sheet) abilityScore(ability string) int {
 	return 10
 }
 
-// Proficient проверяет, есть ли навык в списке профессиональных.
+// Proficient reports whether a skill is on the list of trained ones.
 func (s Sheet) Proficient(skill string) bool {
 	for _, x := range s.Skills {
 		if x == skill {
@@ -76,7 +76,7 @@ func (s Sheet) Proficient(skill string) bool {
 	return false
 }
 
-// SaveProficient проверяет, есть ли спас в списке профессиональных.
+// SaveProficient reports whether a save is on the list of trained ones.
 func (s Sheet) SaveProficient(ability string) bool {
 	for _, x := range s.Saves {
 		if x == ability {

@@ -7,18 +7,24 @@ import (
 	"github.com/kliuchnikovv/dnd/store"
 )
 
-// Participant — участник ини-проверки.
+// Participant — a participant in the initiative check.
 type Participant struct {
 	ID     store.EntityID
 	DexMod int
 }
 
-// Initiative — порядок ходов. d20 + DexMod, сортировка по убыванию;
-// ties разрешаются последующим d20 (не сохраняются).
+// Initiative — the order of turns. d20 + DexMod, sorted descending;
+// ties are resolved by a subsequent d20 (not kept).
 func Initiative(ps []Participant, d core.Dice) []store.EntityID {
-	scored := make([]struct{ id store.EntityID; total int }, len(ps))
+	scored := make([]struct {
+		id    store.EntityID
+		total int
+	}, len(ps))
 	for i, p := range ps {
-		scored[i] = struct{ id store.EntityID; total int }{p.ID, d.Roll(1, 20) + p.DexMod}
+		scored[i] = struct {
+			id    store.EntityID
+			total int
+		}{p.ID, d.Roll(1, 20) + p.DexMod}
 	}
 	sort.SliceStable(scored, func(i, j int) bool {
 		if scored[i].total == scored[j].total {

@@ -2,29 +2,30 @@ package store
 
 import "sort"
 
-// CanonKey — ключ ambient-канона: дело плюс тема. Канон растёт по ходу игры,
-// но читается детерминированно — точным совпадением темы, а не поиском по
-// векторам.
+// CanonKey — the key of an ambient canon entry: case plus topic. Canon grows
+// during a run, but it is read deterministically — by exact topic match, not
+// by vector search.
 type CanonKey struct {
 	CaseID CaseID
 	Topic  string
 }
 
-// CanonFact — ambient-деталь мира, которой в авторской затравке не было.
-// Автор у неё один — Мастер; персонажи её только озвучивают.
+// CanonFact — an ambient detail of the world that was not in the author's
+// seed. It has exactly one author — the GM; characters only voice it.
 //
-// Отдельная таблица от фактов дела, и это принципиально: факт дела гейтится
-// fact_holders и не канонизируется импровизацией никогда, ambient-деталь
-// решается на месте и запоминается. Спросят второй раз — вернётся то же, а не
-// новая выдумка.
+// A separate table from the case facts, and that is essential: a case fact is
+// gated by fact_holders and is never canonicalised by improvisation, while an
+// ambient detail is decided on the spot and remembered. Ask a second time and
+// the same thing comes back, not a new invention.
 //
-// Это же субстрат общего мира: канон, который расширил один прогон, виден
-// следующему. Форма — под store/future.go: WorldEvent с этим payload.
+// This is also the substrate of the shared world: canon that one run extended
+// is visible to the next one. The shape lives in store/future.go: a WorldEvent
+// with this payload.
 type CanonFact struct {
 	CaseID CaseID `json:"case_id"`
 	Topic  string `json:"topic"`
 	Text   string `json:"text"`
-	// Turn — на каком ходу деталь стала каноном.
+	// Turn — the turn on which the detail became canon.
 	Turn int `json:"turn"`
 }
 
@@ -32,8 +33,9 @@ func (c CanonFact) Key() CanonKey {
 	return CanonKey{CaseID: c.CaseID, Topic: c.Topic}
 }
 
-// CanonOf возвращает канон дела в стабильном порядке по теме. Итерация по map
-// случайна, а промпт обязан собираться одинаково.
+// CanonOf returns the canon of a case in a stable order by topic. Map
+// iteration is random, and the prompt must be assembled identically every
+// time.
 func (db *DB) CanonOf(c CaseID) []CanonFact {
 	var out []CanonFact
 	for _, f := range db.Canon {

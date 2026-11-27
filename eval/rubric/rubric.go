@@ -127,7 +127,7 @@ func (r *Rubric) Judge(ctx context.Context, item Item, rec TurnRecord) Verdict {
 		return j(rec)
 	}
 	if r.llm == nil {
-		return Verdict{Item: item, Outcome: OutcomeNA, Reason: "нет ни auto-, ни LLM-судьи", Source: KindLLM}
+		return Verdict{Item: item, Outcome: OutcomeNA, Reason: "neither an auto judge nor an LLM judge", Source: KindLLM}
 	}
 	return r.llm.Judge(ctx, item, rec)
 }

@@ -129,7 +129,7 @@ func TestLogCarriesNamedTerms(t *testing.T) {
 	for _, term := range got.Log.Terms {
 		names[term.Name] = term.Value
 	}
-	if names["атрибут"] != 4 {
+	if names["attribute"] != 4 {
 		t.Errorf("в логе нет слагаемого «атрибут»: %+v", got.Log.Terms)
 	}
 }

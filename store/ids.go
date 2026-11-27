@@ -1,6 +1,6 @@
-// Package store держит строки таблиц в памяти. Структура повторяет будущую
-// схему Postgres: ссылки идут по идентификаторам, указателей между сущностями
-// нет, чтобы переезд в базу был механическим INSERT.
+// Package store holds table rows in memory. The shape mirrors the future
+// Postgres schema: references go by identifier, there are no pointers between
+// entities, so the move to a database is a mechanical INSERT.
 package store
 
 type (
@@ -13,7 +13,7 @@ type (
 	CaseID      string
 	ItemID      string
 
-	// Token — значение слота обвинения (who / how / when / why).
-	// Токен не равен факту: факт лишь открывает токен к использованию.
+	// Token — the value of an accusation slot (who / how / when / why).
+	// A token is not a fact: a fact only opens the token for use.
 	Token string
 )

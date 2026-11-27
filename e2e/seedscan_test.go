@@ -33,7 +33,7 @@ func TestWalkthroughsDoNotDependOnTheDie(t *testing.T) {
 	} {
 		var bad []int64
 		for s := int64(0); s < 40; s++ {
-			if !strings.Contains(runCase(t, c.cs, c.sc, s), "Обвинение верно") {
+			if !strings.Contains(runCase(t, c.cs, c.sc, s), "Accusation correct") {
 				bad = append(bad, s)
 			}
 		}

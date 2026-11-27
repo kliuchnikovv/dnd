@@ -53,23 +53,23 @@ traverse/disable: заполни hazard (enter_text, 3 depths по нараст�
 func Generate(ctx context.Context, gw *llm.Gateway, theme, mode string) (*SceneSpec, *GenTrace, error) {
 	tr := &GenTrace{Theme: theme, Mode: strings.ToLower(strings.TrimSpace(mode))}
 	if gw == nil {
-		return nil, tr, fmt.Errorf("генератор: нет шлюза (нужен ключ)")
+		return nil, tr, fmt.Errorf("generator: no gateway (a key is required)")
 	}
-	user := "Придумай новую сцену."
+	user := "Invent a new scene."
 	if theme != "" {
-		user += " Тема/зерно: " + theme + "."
+		user += " Theme/seed: " + theme + "."
 	}
 	if m := tr.Mode; m == "traverse" || m == "disable" || m == "hold" {
-		user += " Режим: " + m + "."
+		user += " Mode: " + m + "."
 	} else {
-		user += " Режим выбери сам."
+		user += " Pick the mode yourself."
 	}
 
 	var lastErr string
 	for attempt := 0; attempt < 3; attempt++ {
 		msg := user
 		if lastErr != "" {
-			msg = user + "\n\nПрошлый ответ был невалиден, ИСПРАВЬ: " + lastErr
+			msg = user + "\n\nThe previous answer was invalid, FIX IT: " + lastErr
 		}
 		resp, err := gw.Do(ctx, llm.Request{Role: llm.RoleWorldsmith, System: genSystem, Input: msg, MaxTokens: 2000})
 		if err != nil {
@@ -79,7 +79,7 @@ func Generate(ctx context.Context, gw *llm.Gateway, theme, mode string) (*SceneS
 		}
 		var spec SceneSpec
 		if json.Unmarshal([]byte(extractJSONBlock(resp.Text)), &spec) != nil {
-			lastErr = "ответ не разобрался как JSON"
+			lastErr = "the answer did not parse as JSON"
 			tr.Attempts = append(tr.Attempts, GenAttempt{Raw: resp.Text, Errors: []string{lastErr}})
 			continue
 		}
@@ -93,7 +93,7 @@ func Generate(ctx context.Context, gw *llm.Gateway, theme, mode string) (*SceneS
 		tr.OK, tr.Spec = true, &spec
 		return &spec, tr, nil
 	}
-	return nil, tr, fmt.Errorf("генератор не выдал валидную сцену за 3 попытки: %s", lastErr)
+	return nil, tr, fmt.Errorf("the generator produced no valid scene in 3 attempts: %s", lastErr)
 }
 
 // extractJSONBlock вытаскивает первый {...} блок (обёртка текстом/markdown).
