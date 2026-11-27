@@ -158,7 +158,7 @@ func TestGwJudgeSystemMentionsItemAnchor(t *testing.T) {
 	j := NewGatewayJudge(makeGW(t, p))
 	j.Judge(context.Background(), A1, TurnRecord{Input: "x", MasterOutput: "y"})
 	r := <-captured
-	if !strings.Contains(r.System, "A1") || !strings.Contains(strings.ToLower(r.System), "якорь") {
+	if !strings.Contains(r.System, "A1") || !strings.Contains(strings.ToLower(r.System), "anchor") {
 		t.Errorf("system-prompt не содержит якорь A1: %q", r.System)
 	}
 	if !strings.Contains(r.System, "JSON") {

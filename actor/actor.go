@@ -577,7 +577,7 @@ func (a *Actor) voiceFloor(ctx context.Context, s Speaker, sit Situation,
 	req.MaxTokens = 200
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "Ты — %s.\nТвой голос: %s\nТвоё отношение к этим людям: %s.\n",
+	fmt.Fprintf(&b, "You are %s.\nYour voice: %s\nYour attitude to these people: %s.\n",
 		s.Name, s.Voice, dispositionWord(s.Disposition))
 	if sit.Life != "" {
 		b.WriteString("Your day: " + sit.Life + "\n")
@@ -848,7 +848,7 @@ func clean(line string) string {
 
 func renderPrompt(s Speaker, sit Situation, act Act) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Ты — %s.\nТвой голос: %s\nТвоё отношение к этим людям: %s.\n",
+	fmt.Fprintf(&b, "You are %s.\nYour voice: %s\nYour attitude to these people: %s.\n",
 		s.Name, s.Voice, dispositionWord(s.Disposition))
 	if sit.Setting != "" {
 		b.WriteString("\nWhere you live:\n" + sit.Setting + "\n\n")
