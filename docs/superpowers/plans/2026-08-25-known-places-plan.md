@@ -1,55 +1,56 @@
-# Знание мест. План реализации
+# Knowledge of places. Implementation plan
 
-> **Исполнителю:** ОБЯЗАТЕЛЬНЫЙ ПОДНАВЫК — `superpowers:subagent-driven-development`
-> (рекомендуется) либо `superpowers:executing-plans`. Шаги отмечаются чекбоксами.
+> **For the implementer:** REQUIRED SUB-SKILL — `superpowers:subagent-driven-development`
+> (recommended) or `superpowers:executing-plans`. Steps are tracked with checkboxes.
 
-**Цель:** перевести гейт перемещения с «разрешено войти» на «место известно» —
-так, что рассказанная персонажем дорога открывает место через границу мутаций.
+**Goal:** move the movement gate from "permitted to enter" to "the place is
+known" — so that a road told by a character opens the place through the mutation
+boundary.
 
-**Подход:** новая таблица `known_places` в сторе (отдельно от `party_knowledge`);
-`ReachableNodes` начинает означать «известные места дела»; `nodeLocked`
-исчезает; `fact_unlocks` вида `node` меняет смысл на «место стало известно»;
-персонаж объявляет рассказанное поле́м ответа, оно проходит капабилити-гейт и
-инвариант ядра.
+**Approach:** a new table `known_places` in the store (separate from
+`party_knowledge`); `ReachableNodes` starts to mean "the known places of the
+case"; `nodeLocked` disappears; `fact_unlocks` of kind `node` changes its
+meaning to "the place became known"; the character declares what was told with
+a response field, it passes the capability gate and the core invariant.
 
-**Стек:** Go 1.26, `go test ./...`, без новых зависимостей.
+**Stack:** Go 1.26, `go test ./...`, no new dependencies.
 
-**Спека:** `docs/superpowers/specs/2026-08-25-known-places-design.md` — читать
-вместе с планом, план спорит из неё.
+**Spec:** `docs/superpowers/specs/2026-08-25-known-places-design.md` — read
+together with the plan, the plan argues from it.
 
-## Общие ограничения
+## Global constraints
 
-- Состояние меняется только через `core.Apply` или `core.ProposeMutation`.
-  Третьей двери нет; стережёт `e2e/border_test.go`.
-- `core` не импортирует `llm`. Капабилити живут в `propose`.
-- Знание мест — таблица, отдельная от `party_knowledge`. Недоверенный путь не
-  касается фактов дела, токенов и правды.
-- Персонаж делает известным только **смежное текущему узлу** место.
-- `go test ./...`, `go vet ./...`, `gofmt -l .` чисты после каждой задачи.
-- Коммит на зелёном, по одному на задачу.
-- Тесты и комментарии по-русски, как весь репозиторий.
+- State changes only through `core.Apply` or `core.ProposeMutation`.
+  There is no third door; `e2e/border_test.go` guards it.
+- `core` does not import `llm`. Capabilities live in `propose`.
+- Place knowledge is a table, separate from `party_knowledge`. The untrusted
+  path does not touch case facts, tokens or truth.
+- A character makes known only a place **adjacent to the current node**.
+- `go test ./...`, `go vet ./...`, `gofmt -l .` are clean after each task.
+- A commit on green, one per task.
+- Tests and comments in Russian, like the whole repository.
 
-**Важно про рабочее дерево:** в нём лежит незакоммиченная работа в `actor/`,
-`cli/`, `tui/`, `core/turn.go`, `intent/`, `docs/status.md`. Перед задачей,
-которая трогает такой файл, собирать коммит только из своих хунков (проверить
-`git diff --stat <файл>` до и после).
+**Important about the working tree:** it holds uncommitted work in `actor/`,
+`cli/`, `tui/`, `core/turn.go`, `intent/`, `docs/status.md`. Before a task
+that touches such a file, build the commit only from your own hunks (check
+`git diff --stat <файл>` before and after).
 
 ---
 
-### Задача 1: стор — таблица known_places
+### Task 1: store — the known_places table
 
-**Файлы:**
-- Создать: `store/places.go`
-- Изменить: `store/db.go:7-40` (поле), `store/db.go:42-58` (`NewDB`)
-- Тест: `store/places_test.go`
+**Files:**
+- Create: `store/places.go`
+- Modify: `store/db.go:7-40` (field), `store/db.go:42-58` (`NewDB`)
+- Test: `store/places_test.go`
 
-**Интерфейсы:**
-- Отдаёт: `store.PlaceKey{PartyID string, CaseID CaseID, NodeID NodeID}`;
+**Interfaces:**
+- Produces: `store.PlaceKey{PartyID string, CaseID CaseID, NodeID NodeID}`;
   `(*DB).KnowsPlace(party string, c CaseID, n NodeID) bool`;
   `(*DB).KnowPlace(party string, c CaseID, n NodeID)`;
-  `(*DB).PlacesOf(party string, c CaseID) []NodeID` — в порядке возрастания id.
+  `(*DB).PlacesOf(party string, c CaseID) []NodeID` — in ascending id order.
 
-- [ ] **Шаг 1: написать падающий тест**
+- [ ] **Step 1: write the failing test**
 
 ```go
 package store
@@ -103,12 +104,12 @@ func TestPlacesReadInStableOrder(t *testing.T) {
 }
 ```
 
-- [ ] **Шаг 2: убедиться, что тест падает**
+- [ ] **Step 2: make sure the test fails**
 
-Запуск: `go test ./store/ -run "KnownPlace|KnowPlace|PlacesRead"`
-Ожидание: не компилируется — `db.KnowPlace undefined`.
+Run: `go test ./store/ -run "KnownPlace|KnowPlace|PlacesRead"`
+Expected: does not compile — `db.KnowPlace undefined`.
 
-- [ ] **Шаг 3: реализовать**
+- [ ] **Step 3: implement**
 
 `store/places.go`:
 
@@ -154,7 +155,7 @@ func (db *DB) PlacesOf(party string, c CaseID) []NodeID {
 }
 ```
 
-В `store/db.go` в структуру `DB` рядом с `Canon`:
+In `store/db.go` in the `DB` struct next to `Canon`:
 
 ```go
 	// KnownPlaces — места, о которых парти знает. Отдельно от party_knowledge:
@@ -162,30 +163,30 @@ func (db *DB) PlacesOf(party string, c CaseID) []NodeID {
 	KnownPlaces map[PlaceKey]bool
 ```
 
-и в `NewDB()` рядом с `Canon: map[CanonKey]CanonFact{},`:
+and in `NewDB()` next to `Canon: map[CanonKey]CanonFact{},`:
 
 ```go
 		KnownPlaces: map[PlaceKey]bool{},
 ```
 
-- [ ] **Шаг 4: тесты зелёные**
+- [ ] **Step 4: tests green**
 
-Запуск: `go test ./store/`
-Ожидание: PASS.
+Run: `go test ./store/`
+Expected: PASS.
 
-- [ ] **Шаг 5: закрыть третью дверь**
+- [ ] **Step 5: close the third door**
 
-`KnowPlace` — экспортированный мутирующий метод стора, то есть ровно та третья
-дверь, которую стережёт `e2e/border_test.go`. Вписать его в `worldWrites`:
+`KnowPlace` is an exported mutating method of the store, that is, exactly the
+third door that `e2e/border_test.go` guards. Enter it in `worldWrites`:
 
 ```go
 	"KnowPlace":       "выдача знания о месте",
 ```
 
-Запуск: `go test ./e2e/ -run TestStateIsWrittenOnlyThroughTheBorder`
-Ожидание: PASS — снаружи домена его пока никто не звал.
+Run: `go test ./e2e/ -run TestStateIsWrittenOnlyThroughTheBorder`
+Expected: PASS — outside the domain nobody has called it yet.
 
-- [ ] **Шаг 6: коммит**
+- [ ] **Step 6: commit**
 
 ```bash
 git add store/places.go store/places_test.go store/db.go e2e/border_test.go
@@ -194,23 +195,23 @@ git commit -m "feat(store): таблица known_places — знание мес�
 
 ---
 
-### Задача 2: ядро — известность и её авторские источники
+### Task 2: core — knownness and its authored sources
 
-**Файлы:**
-- Создать: `core/places.go`
-- Изменить: `core/game.go:25-50` (`Config`), `core/game.go:118-135` (`NewGame`),
+**Files:**
+- Create: `core/places.go`
+- Modify: `core/game.go:25-50` (`Config`), `core/game.go:118-135` (`NewGame`),
   `core/unlocks.go:11-19` (`applyUnlocksFor`)
-- Тест: `core/places_test.go`
+- Test: `core/places_test.go`
 
-**Интерфейсы:**
-- Потребляет: `store.DB.KnowsPlace/KnowPlace/PlacesOf` из задачи 1.
-- Отдаёт: `(*Game).KnowsPlace(n store.NodeID) bool`;
-  `(*Game).knowPlace(n store.NodeID) bool` — неэкспортированный писатель,
-  возвращает «стало известно впервые»;
+**Interfaces:**
+- Consumes: `store.DB.KnowsPlace/KnowPlace/PlacesOf` from task 1.
+- Produces: `(*Game).KnowsPlace(n store.NodeID) bool`;
+  `(*Game).knowPlace(n store.NodeID) bool` — an unexported writer, returns
+  "became known for the first time";
   `(*Game).KnownPlaces() []store.NodeID`;
-  поле `Config.StartPlaces []store.NodeID`.
+  field `Config.StartPlaces []store.NodeID`.
 
-- [ ] **Шаг 1: написать падающий тест**
+- [ ] **Step 1: write the failing test**
 
 ```go
 package core
@@ -283,12 +284,12 @@ func TestKnowPlaceReportsFirstTimeOnly(t *testing.T) {
 }
 ```
 
-- [ ] **Шаг 2: убедиться, что тест падает**
+- [ ] **Step 2: make sure the test fails**
 
-Запуск: `go test ./core/ -run "StartNodeIsKnown|StartPlaces|LearnedFactMakes|KnowPlaceReports"`
-Ожидание: не компилируется — `unknown field StartPlaces`, `g.KnowsPlace undefined`.
+Run: `go test ./core/ -run "StartNodeIsKnown|StartPlaces|LearnedFactMakes|KnowPlaceReports"`
+Expected: does not compile — `unknown field StartPlaces`, `g.KnowsPlace undefined`.
 
-- [ ] **Шаг 3: реализовать**
+- [ ] **Step 3: implement**
 
 `core/places.go`:
 
@@ -328,7 +329,7 @@ func (g *Game) KnownPlaces() []store.NodeID {
 }
 ```
 
-В `Config` (`core/game.go`) после `Start`:
+In `Config` (`core/game.go`) after `Start`:
 
 ```go
 	// StartPlaces — места, о которых игрок знает с начала: их назвал брифинг.
@@ -337,8 +338,8 @@ func (g *Game) KnownPlaces() []store.NodeID {
 	StartPlaces []store.NodeID
 ```
 
-В `NewGame` после создания `g` (потребуется завести переменную вместо
-возврата литерала — узел и места помечаются уже на собранной игре):
+In `NewGame` after creating `g` (you will need to introduce a variable instead of
+returning a literal — the node and the places are marked on the assembled game):
 
 ```go
 	g := &Game{ /* существующий литерал без изменений */ }
@@ -352,7 +353,7 @@ func (g *Game) KnownPlaces() []store.NodeID {
 	return g
 ```
 
-В `applyUnlocksFor` (`core/unlocks.go`) — вид `node` больше не пишет в
+In `applyUnlocksFor` (`core/unlocks.go`) — the kind `node` no longer writes into
 `g.unlocked`:
 
 ```go
@@ -366,14 +367,14 @@ func (g *Game) KnownPlaces() []store.NodeID {
 	}
 ```
 
-- [ ] **Шаг 4: тесты зелёные**
+- [ ] **Step 4: tests green**
 
-Запуск: `go test ./core/ -run "Place|Unlock"`
-Ожидание: новые PASS. `TestLearningUnlocksTopicAndNode` и
-`TestReachableNodesRespectLocks` в `core/unlocks_test.go` упадут — это
-ожидаемо, их переписывает задача 3.
+Run: `go test ./core/ -run "Place|Unlock"`
+Expected: new PASSes. `TestLearningUnlocksTopicAndNode` and
+`TestReachableNodesRespectLocks` in `core/unlocks_test.go` will fail — that is
+expected, task 3 rewrites them.
 
-- [ ] **Шаг 5: коммит**
+- [ ] **Step 5: commit**
 
 ```bash
 git add core/places.go core/places_test.go core/game.go core/unlocks.go
@@ -382,21 +383,21 @@ git commit -m "feat(core): известность мест и её источн�
 
 ---
 
-### Задача 3: ядро — перемещение по знанию, `nodeLocked` уходит
+### Task 3: core — movement by knowledge, `nodeLocked` goes away
 
-**Файлы:**
-- Изменить: `core/unlocks.go:23-45` (`ReachableNodes`, удалить `nodeLocked`),
-  `core/turn.go:183-190` (ветка узла в `validate`)
-- Тест: `core/unlocks_test.go:44-90` (переписать два теста), `core/places_test.go`
+**Files:**
+- Modify: `core/unlocks.go:23-45` (`ReachableNodes`, remove `nodeLocked`),
+  `core/turn.go:183-190` (the node branch in `validate`)
+- Test: `core/unlocks_test.go:44-90` (rewrite two tests), `core/places_test.go`
 
-**Интерфейсы:**
-- Потребляет: `(*Game).KnowsPlace`, `(*Game).KnownPlaces` из задачи 2.
-- Отдаёт: `ReachableNodes()` в новом значении — известные места дела за
-  вычетом текущего.
+**Interfaces:**
+- Consumes: `(*Game).KnowsPlace`, `(*Game).KnownPlaces` from task 2.
+- Produces: `ReachableNodes()` in the new sense — the known places of the case
+  minus the current one.
 
-- [ ] **Шаг 1: написать падающий тест**
+- [ ] **Step 1: write the failing test**
 
-В `core/places_test.go` добавить:
+In `core/places_test.go` add:
 
 ```go
 // Идти можно в любое известное место, смежное или нет: посёлок маленький, ноги
@@ -437,10 +438,10 @@ func TestReachableIsKnownPlacesWithoutCurrent(t *testing.T) {
 }
 ```
 
-Импорт `"strings"` в `core/places_test.go` добавить.
+Add the import `"strings"` to `core/places_test.go`.
 
-В `core/unlocks_test.go` заменить `TestLearningUnlocksTopicAndNode` и
-`TestReachableNodesRespectLocks` на:
+In `core/unlocks_test.go` replace `TestLearningUnlocksTopicAndNode` and
+`TestReachableNodesRespectLocks` with:
 
 ```go
 // Факт открывает тему через unlocked и место через known_places: два разных
@@ -460,18 +461,18 @@ func TestLearningUnlocksTopicAndOpensPlace(t *testing.T) {
 }
 ```
 
-(Хелпер и имена фактов взять из текущего `core/unlocks_test.go:1-45`; если
-`unlocksGame` там называется иначе — использовать существующее имя.)
+(Take the helper and the fact names from the current `core/unlocks_test.go:1-45`;
+if `unlocksGame` is named differently there — use the existing name.)
 
-- [ ] **Шаг 2: убедиться, что тест падает**
+- [ ] **Step 2: make sure the test fails**
 
-Запуск: `go test ./core/`
-Ожидание: FAIL — `move_zone` в несмежное место отвергается, `ReachableNodes`
-возвращает смежные.
+Run: `go test ./core/`
+Expected: FAIL — `move_zone` to a non-adjacent place is refused, `ReachableNodes`
+returns adjacent ones.
 
-- [ ] **Шаг 3: реализовать**
+- [ ] **Step 3: implement**
 
-`core/unlocks.go` — заменить `ReachableNodes` и удалить `nodeLocked`:
+`core/unlocks.go` — replace `ReachableNodes` and remove `nodeLocked`:
 
 ```go
 // ReachableNodes — места, куда можно пойти: известные парти, кроме того, где
@@ -487,9 +488,10 @@ func (g *Game) ReachableNodes() []store.NodeID {
 }
 ```
 
-Импорт `sort` из `core/unlocks.go` убрать: порядок даёт `PlacesOf`.
+Remove the `sort` import from `core/unlocks.go`: the order comes from
+`PlacesOf`.
 
-`core/turn.go`, ветка узла в `validate` — вместо смежности и замка:
+`core/turn.go`, the node branch in `validate` — instead of adjacency and lock:
 
 ```go
 	if in.Args.Node != "" && !g.KnowsPlace(in.Args.Node) {
@@ -497,20 +499,21 @@ func (g *Game) ReachableNodes() []store.NodeID {
 	}
 ```
 
-- [ ] **Шаг 4: тесты зелёные**
+- [ ] **Step 4: tests green**
 
-Запуск: `go test ./core/`
-Ожидание: PASS. Затем `go test ./...`.
+Run: `go test ./core/`
+Expected: PASS. Then `go test ./...`.
 
-`cli/render.go` (выходы сцены) и `intent/hint.go` (`SceneHint.Reachable`,
-перечисление узлов в схеме) читают `ReachableNodes()` и следуют за новым
-значением сами — правок в них не нужно, и это и есть инвариант §8.5 спеки: один
-список доступного на всю игру. Их тесты, если падают, падают на ожиданиях
-(ждали смежные) — править тесты. Падения в `e2e` закрывает задача 9.
-Записать список упавших тестов в сообщение коммита, чтобы следующая задача
-знала, что чинит.
+`cli/render.go` (the scene outputs) and `intent/hint.go` (`SceneHint.Reachable`,
+the enumeration of nodes in the schema) read `ReachableNodes()` and follow the
+new value themselves — no changes needed in them, and that is exactly the
+invariant §8.5 of the spec: one list of what is available for the whole game.
+Their tests, if they fail, fail on the expectations (they expected adjacent
+ones) — fix the tests. Failures in `e2e` are closed by task 9.
+Write the list of failed tests into the commit message, so that the next task
+knows what it is fixing.
 
-- [ ] **Шаг 5: коммит**
+- [ ] **Step 5: commit**
 
 ```bash
 git add core/unlocks.go core/turn.go core/places_test.go core/unlocks_test.go
@@ -519,19 +522,19 @@ git commit -m "feat(core): перемещение по знанию места �
 
 ---
 
-### Задача 4: `MutPlaceKnown` на недоверенном пути
+### Task 4: `MutPlaceKnown` on the untrusted path
 
-**Файлы:**
-- Изменить: `core/resolution.go:65-90` (вид), `core/mutate.go:118-160`
-  (`ProposeMutation`, новый валидатор)
-- Тест: `core/mutate_test.go`
+**Files:**
+- Modify: `core/resolution.go:65-90` (the kind), `core/mutate.go:118-160`
+  (`ProposeMutation`, a new validator)
+- Test: `core/mutate_test.go`
 
-**Интерфейсы:**
-- Потребляет: `(*Game).knowPlace` из задачи 2.
-- Отдаёт: `core.MutPlaceKnown MutationKind = "place_known"`; в `Applied` при
-  успехе `Kind = MutPlaceKnown`, `Target` = узел.
+**Interfaces:**
+- Consumes: `(*Game).knowPlace` from task 2.
+- Produces: `core.MutPlaceKnown MutationKind = "place_known"`; on success in
+  `Applied`, `Kind = MutPlaceKnown`, `Target` = the node.
 
-- [ ] **Шаг 1: написать падающий тест**
+- [ ] **Step 1: write the failing test**
 
 ```go
 // Место, о котором рассказали, становится известным через границу — и только
@@ -586,14 +589,15 @@ func TestProposedPlaceRepeatIsApplied(t *testing.T) {
 }
 ```
 
-- [ ] **Шаг 2: убедиться, что тест падает**
+- [ ] **Step 2: make sure the test fails**
 
-Запуск: `go test ./core/ -run "ProposedPlace"`
-Ожидание: не компилируется — `undefined: MutPlaceKnown`.
+Run: `go test ./core/ -run "ProposedPlace"`
+Expected: does not compile — `undefined: MutPlaceKnown`.
 
-- [ ] **Шаг 3: реализовать**
+- [ ] **Step 3: implement**
 
-В блок констант `MutationKind` (`core/resolution.go`), к недоверенным видам:
+In the `MutationKind` constants block (`core/resolution.go`), among the
+untrusted kinds:
 
 ```go
 	// MutPlaceKnown — место, о котором персонаж рассказал игроку. Target это
@@ -602,14 +606,14 @@ func TestProposedPlaceRepeatIsApplied(t *testing.T) {
 	MutPlaceKnown MutationKind = "place_known"
 ```
 
-В `ProposeMutation` (`core/mutate.go`) новый case перед числовыми:
+In `ProposeMutation` (`core/mutate.go`) a new case before the numeric ones:
 
 ```go
 	case MutPlaceKnown:
 		return g.proposePlace(m)
 ```
 
-и валидатор рядом с `proposeCanon`:
+and a validator next to `proposeCanon`:
 
 ```go
 // proposePlace делает место известным по рассказу персонажа.
@@ -631,12 +635,12 @@ func (g *Game) proposePlace(m Mutation) (Applied, Refusal) {
 }
 ```
 
-- [ ] **Шаг 4: тесты зелёные**
+- [ ] **Step 4: tests green**
 
-Запуск: `go test ./core/ -run "Propose"`
-Ожидание: PASS, включая существующие тесты канона и отказов.
+Run: `go test ./core/ -run "Propose"`
+Expected: PASS, including the existing canon and refusal tests.
 
-- [ ] **Шаг 5: коммит**
+- [ ] **Step 5: commit**
 
 ```bash
 git add core/resolution.go core/mutate.go core/mutate_test.go
@@ -645,21 +649,21 @@ git commit -m "feat(core): MutPlaceKnown — рассказанная дорог
 
 ---
 
-### Задача 5: полномочие роли актёра
+### Task 5: the actor role's capability
 
-**Файлы:**
-- Изменить: `llm/capability.go:44-56` (`ProposalKind`), `llm/capability.go:83-120`
+**Files:**
+- Modify: `llm/capability.go:44-56` (`ProposalKind`), `llm/capability.go:83-120`
   (`Capabilities[RoleActor]`), `propose/propose.go:27-31` (`needs`)
-- Тест: `propose/propose_test.go`, `llm/capability_test.go`
+- Test: `propose/propose_test.go`, `llm/capability_test.go`
 
-**Интерфейсы:**
-- Потребляет: `core.MutPlaceKnown` из задачи 4.
-- Отдаёт: `llm.ProposePlaceKnown ProposalKind = "place_known"`; запись
-  `core.MutPlaceKnown → llm.ProposePlaceKnown` в `propose.needs`.
+**Interfaces:**
+- Consumes: `core.MutPlaceKnown` from task 4.
+- Produces: `llm.ProposePlaceKnown ProposalKind = "place_known"`; the entry
+  `core.MutPlaceKnown → llm.ProposePlaceKnown` in `propose.needs`.
 
-- [ ] **Шаг 1: написать падающий тест**
+- [ ] **Step 1: write the failing test**
 
-В `propose/propose_test.go`:
+In `propose/propose_test.go`:
 
 ```go
 // Рассказать дорогу вправе тот, кто говорит, — актёр. Это осознанное
@@ -691,14 +695,14 @@ func TestOnlyActorMayTellPlaces(t *testing.T) {
 }
 ```
 
-- [ ] **Шаг 2: убедиться, что тест падает**
+- [ ] **Step 2: make sure the test fails**
 
-Запуск: `go test ./propose/`
-Ожидание: FAIL — `Allowed(RoleActor, MutPlaceKnown)` возвращает false.
+Run: `go test ./propose/`
+Expected: FAIL — `Allowed(RoleActor, MutPlaceKnown)` returns false.
 
-- [ ] **Шаг 3: реализовать**
+- [ ] **Step 3: implement**
 
-В `llm/capability.go` к константам `ProposalKind`:
+In `llm/capability.go` next to the `ProposalKind` constants:
 
 ```go
 	// ProposePlaceKnown — рассказать игроку о месте, куда отсюда ведёт дорога.
@@ -707,8 +711,8 @@ func TestOnlyActorMayTellPlaces(t *testing.T) {
 	ProposePlaceKnown ProposalKind = "place_known"
 ```
 
-В `Capabilities[RoleActor]` добавить строку `Proposes`, заменив комментарий
-«Актёр не предлагает ничего» на:
+In `Capabilities[RoleActor]` add a `Proposes` entry, replacing the comment
+"the actor proposes nothing" with:
 
 ```go
 	// Актёр предлагает ровно одно: место, о котором рассказал. Фактов дела и
@@ -720,20 +724,20 @@ func TestOnlyActorMayTellPlaces(t *testing.T) {
 	},
 ```
 
-В `propose/propose.go` в `needs`:
+In `propose/propose.go` in `needs`:
 
 ```go
 	core.MutPlaceKnown: llm.ProposePlaceKnown,
 ```
 
-- [ ] **Шаг 4: тесты зелёные**
+- [ ] **Step 4: tests green**
 
-Запуск: `go test ./propose/ ./llm/`
-Ожидание: PASS. Если в `llm/capability_test.go` есть тест «актёр ничего не
-предлагает» — переписать его на «актёр предлагает только место», сохранив
-проверку, что фактов и мира он не предлагает.
+Run: `go test ./propose/ ./llm/`
+Expected: PASS. If `llm/capability_test.go` has a test "the actor proposes
+nothing" — rewrite it as "the actor proposes only a place", keeping the check
+that he proposes neither facts nor the world.
 
-- [ ] **Шаг 5: коммит**
+- [ ] **Step 5: commit**
 
 ```bash
 git add llm/capability.go propose/propose.go propose/propose_test.go llm/capability_test.go
@@ -742,20 +746,20 @@ git commit -m "feat(propose): полномочие актёра рассказа
 
 ---
 
-### Задача 6: актёр объявляет рассказанное место
+### Task 6: the actor declares the told place
 
-**Файлы:**
-- Изменить: `actor/actor.go` — `Situation` (поле `Roads`), `Reply` (поле
-  `TellPlace`), `schemaFor`, разбор ответа в `speak`, `renderPrompt`,
+**Files:**
+- Modify: `actor/actor.go` — `Situation` (field `Roads`), `Reply` (field
+  `TellPlace`), `schemaFor`, parsing of the reply in `speak`, `renderPrompt`,
   `GameVoicer.Voice`
-- Тест: `actor/actor_test.go`
+- Test: `actor/actor_test.go`
 
-**Интерфейсы:**
-- Потребляет: `propose.Mutation`, `core.MutPlaceKnown`, `llm.RoleActor`.
-- Отдаёт: `Situation.Roads []Known` — смежные узлы (ID и название);
+**Interfaces:**
+- Consumes: `propose.Mutation`, `core.MutPlaceKnown`, `llm.RoleActor`.
+- Produces: `Situation.Roads []Known` — adjacent nodes (id and name);
   `Reply.TellPlace string`.
 
-- [ ] **Шаг 1: написать падающий тест**
+- [ ] **Step 1: write the failing test**
 
 ```go
 // Персонаж, рассказавший дорогу, делает место известным — через границу, а не
@@ -800,14 +804,15 @@ func TestToldPlaceOutsideReachIsRefusedQuietly(t *testing.T) {
 }
 ```
 
-- [ ] **Шаг 2: убедиться, что тест падает**
+- [ ] **Step 2: make sure the test fails**
 
-Запуск: `go test ./actor/ -run ToldPlace`
-Ожидание: FAIL — место не становится известным, `told_place` в схеме нет.
+Run: `go test ./actor/ -run ToldPlace`
+Expected: FAIL — the place does not become known, `told_place` is not in the
+schema.
 
-- [ ] **Шаг 3: реализовать**
+- [ ] **Step 3: implement**
 
-`Situation` — новое поле рядом с `Scene`:
+`Situation` — a new field next to `Scene`:
 
 ```go
 	// Roads — места, куда отсюда ведёт дорога: ID и название. Материал не про
@@ -817,7 +822,7 @@ func TestToldPlaceOutsideReachIsRefusedQuietly(t *testing.T) {
 	Roads []Known
 ```
 
-`Reply` — новое поле:
+`Reply` — a new field:
 
 ```go
 	// TellPlace — место, о котором персонаж рассказал. Схема, а не разбор
@@ -826,13 +831,13 @@ func TestToldPlaceOutsideReachIsRefusedQuietly(t *testing.T) {
 	TellPlace string
 ```
 
-`schemaFor` получает `roads []Known` и добавляет свойство:
+`schemaFor` receives `roads []Known` and adds a property:
 
 ```go
 			"told_place": enumOrEmptyPlaces(roads),
 ```
 
-где рядом с `topicField`:
+where next to `topicField`:
 
 ```go
 // enumOrEmptyPlaces — перечисление мест, о которых персонаж вправе рассказать,
@@ -847,10 +852,10 @@ func enumOrEmptyPlaces(roads []Known) map[string]any {
 }
 ```
 
-Разбор в `speak` — к анонимной структуре добавить
-`TellPlace string \`json:"told_place"\`` и перенести в `Reply`.
+Parsing in `speak` — add `TellPlace string \`json:"told_place"\`` to the
+anonymous struct and carry it over into `Reply`.
 
-`renderPrompt` — после блока обстановки:
+`renderPrompt` — after the surroundings block:
 
 ```go
 	if len(sit.Roads) > 0 {
@@ -862,13 +867,13 @@ func enumOrEmptyPlaces(roads []Known) map[string]any {
 	}
 ```
 
-`schemaFor` вызывается из `speak` через `schemaJSON` — обновить обе подписи:
-`schemaJSON(sit.Talks, sit.Roads)` и `schemaFor(talks []Topic, roads []Known)`.
+`schemaFor` is called from `speak` via `schemaJSON` — update both signatures:
+`schemaJSON(sit.Talks, sit.Roads)` and `schemaFor(talks []Topic, roads []Known)`.
 
-Объявленное место надо вынести из `Reply` наружу: `talk` возвращает только
-строку, и `GameVoicer` в `Reply` не заглядывает. Шов — необязательный колбэк на
-`Actor`, ровно как уже сделанный `notify`. Поле `told func(string)` в структуру
-`Actor` рядом с `notify`, и:
+The declared place has to be brought out of `Reply` to the outside: `talk`
+returns only the string, and `GameVoicer` does not look into `Reply`. The seam
+is an optional callback on `Actor`, exactly like the already made `notify`. The
+field `told func(string)` into the `Actor` struct next to `notify`, and:
 
 ```go
 // WithTold включает сообщение о том, какое место персонаж назвал. Необязателен:
@@ -879,8 +884,9 @@ func (a *Actor) WithTold(f func(place string)) *Actor {
 }
 ```
 
-Вызов — в `finish`, сразу после разбора темы и ДО проверок реплики: место
-персонаж назвал независимо от того, уцелеет ли реплика.
+The call — in `finish`, right after parsing the topic and BEFORE the checks of
+the reply: the place named by the character is independent of whether the reply
+survives.
 
 ```go
 	if out.TellPlace != "" && a.told != nil {
@@ -888,7 +894,7 @@ func (a *Actor) WithTold(f func(place string)) *Actor {
 	}
 ```
 
-`GameVoicer` ставит колбэк там же, где заполняет ситуацию:
+`GameVoicer` sets the callback in the same place where it fills the situation:
 
 ```go
 	sit.Roads = roadsFrom(v.Game)
@@ -901,7 +907,7 @@ func (a *Actor) WithTold(f func(place string)) *Actor {
 	})
 ```
 
-и `roadsFrom`:
+and `roadsFrom`:
 
 ```go
 // roadsFrom — куда отсюда ведёт дорога. Смежность здесь и остаётся: она решает
@@ -915,12 +921,12 @@ func roadsFrom(g *core.Game) []Known {
 }
 ```
 
-- [ ] **Шаг 4: тесты зелёные**
+- [ ] **Step 4: tests green**
 
-Запуск: `go test ./actor/`
-Ожидание: PASS, включая существующие тесты реплик и заглушки.
+Run: `go test ./actor/`
+Expected: PASS, including the existing reply and stub tests.
 
-- [ ] **Шаг 5: коммит**
+- [ ] **Step 5: commit**
 
 ```bash
 git add actor/actor.go actor/actor_test.go
@@ -929,16 +935,16 @@ git commit -m "feat(actor): told_place — рассказанная дорога
 
 ---
 
-### Задача 7: разбор — тема у `examine`/`search`
+### Task 7: parsing — the topic for `examine`/`search`
 
-**Файлы:**
-- Изменить: `intent/parser.go:372-380` (`takesTopic`), `intent/parser.go:56-70`
-  (правило промпта)
-- Тест: `intent/parser_test.go`
+**Files:**
+- Modify: `intent/parser.go:372-380` (`takesTopic`), `intent/parser.go:56-70`
+  (the prompt rule)
+- Test: `intent/parser_test.go`
 
-**Интерфейсы:** ничего нового не отдаёт.
+**Interfaces:** nothing new is produced.
 
-- [ ] **Шаг 1: написать падающий тест**
+- [ ] **Step 1: write the failing test**
 
 ```go
 // «Искать конкретное» обязано быть выразимо: правило «назвал — знай» в ядре
@@ -960,12 +966,13 @@ func TestExamineTakesTopic(t *testing.T) {
 }
 ```
 
-- [ ] **Шаг 2: убедиться, что тест падает**
+- [ ] **Step 2: make sure the test fails**
 
-Запуск: `go test ./intent/ -run TestExamineTakesTopic`
-Ожидание: FAIL — тема сброшена правилом «аргумент, которого глагол не берёт».
+Run: `go test ./intent/ -run TestExamineTakesTopic`
+Expected: FAIL — the topic is dropped by the rule "an argument the verb does not
+take".
 
-- [ ] **Шаг 3: реализовать**
+- [ ] **Step 3: implement**
 
 `takesTopic` (`intent/parser.go`):
 
@@ -974,23 +981,24 @@ func TestExamineTakesTopic(t *testing.T) {
 		return true
 ```
 
-В комментарий функции добавить: `examine` и `search` тему принимают, потому что
-«искать конкретное» — законный ход, а гейт знания стоит в ядре и срабатывает
-сам. `ask_about` по-прежнему нет: вопрос о мире темы дела не имеет.
+In the comment of the function add: `examine` and `search` do take the topic,
+because "searching for something specific" is a lawful move, and the knowledge
+gate stands in the core and fires on its own. `ask_about` still does not: a
+question about the world has no topic of the case.
 
-В правило 3 промпта добавить строку:
+In rule 3 of the prompt add a line:
 
 ```
    - examine и search тему тоже принимают: «осмотреть шнур на теле» — это
      examine с темой. Тема только из списка известных; не знаешь — общий осмотр.
 ```
 
-- [ ] **Шаг 4: тесты зелёные**
+- [ ] **Step 4: tests green**
 
-Запуск: `go test ./intent/`
-Ожидание: PASS.
+Run: `go test ./intent/`
+Expected: PASS.
 
-- [ ] **Шаг 5: коммит**
+- [ ] **Step 5: commit**
 
 ```bash
 git add intent/parser.go intent/parser_test.go
@@ -999,18 +1007,18 @@ git commit -m "feat(intent): тема у examine и search — «искать к
 
 ---
 
-### Задача 8: дело — поле `start_places`
+### Task 8: the case — the `start_places` field
 
-**Файлы:**
-- Изменить: `cases/schema.go:70-82` (поле), `cases/load.go:30-60` (перенос в
-  `Config`), `cases/validate.go:211-232` (проверка), `cases/harbour/case.json`
-- Тест: `cases/validate_test.go` (хелпер `mutate` уже есть), `cases/load_test.go`
+**Files:**
+- Modify: `cases/schema.go:70-82` (field), `cases/load.go:30-60` (transfer into
+  `Config`), `cases/validate.go:211-232` (check), `cases/harbour/case.json`
+- Test: `cases/validate_test.go` (the `mutate` helper already exists), `cases/load_test.go`
 
-**Интерфейсы:**
-- Потребляет: `core.Config.StartPlaces` из задачи 2.
-- Отдаёт: поле дела `"start_places": ["n_warehouse"]`.
+**Interfaces:**
+- Consumes: `core.Config.StartPlaces` from task 2.
+- Produces: the case field `"start_places": ["n_warehouse"]`.
 
-- [ ] **Шаг 1: написать падающий тест**
+- [ ] **Step 1: write the failing test**
 
 ```go
 // Место, названное брифингом, обязано быть известно с начала: иначе игрок
@@ -1043,14 +1051,14 @@ func TestValidateRejectsUnknownStartPlace(t *testing.T) {
 }
 ```
 
-- [ ] **Шаг 2: убедиться, что тест падает**
+- [ ] **Step 2: make sure the test fails**
 
-Запуск: `go test ./cases/ -run "StartPlaces|UnknownStartPlace"`
-Ожидание: не компилируется — `unknown field StartPlaces`.
+Run: `go test ./cases/ -run "StartPlaces|UnknownStartPlace"`
+Expected: does not compile — `unknown field StartPlaces`.
 
-- [ ] **Шаг 3: реализовать**
+- [ ] **Step 3: implement**
 
-`cases/schema.go` рядом со `StartFacts`:
+`cases/schema.go` next to `StartFacts`:
 
 ```go
 	// StartPlaces — места, о которых игрок знает с начала: их назвал брифинг.
@@ -1059,9 +1067,9 @@ func TestValidateRejectsUnknownStartPlace(t *testing.T) {
 	StartPlaces []store.NodeID `json:"start_places"`
 ```
 
-`cases/load.go` — в собираемый `core.Config`: `StartPlaces: f.StartPlaces`.
+`cases/load.go` — into the assembled `core.Config`: `StartPlaces: f.StartPlaces`.
 
-`cases/validate.go` после блока `FactUnlocks`:
+`cases/validate.go` after the `FactUnlocks` block:
 
 ```go
 	for _, n := range f.StartPlaces {
@@ -1071,18 +1079,18 @@ func TestValidateRejectsUnknownStartPlace(t *testing.T) {
 	}
 ```
 
-`cases/harbour/case.json` — рядом со `"start_facts"`:
+`cases/harbour/case.json` — next to `"start_facts"`:
 
 ```json
   "start_places": ["n_warehouse"],
 ```
 
-- [ ] **Шаг 4: тесты зелёные**
+- [ ] **Step 4: tests green**
 
-Запуск: `go test ./cases/`
-Ожидание: PASS.
+Run: `go test ./cases/`
+Expected: PASS.
 
-- [ ] **Шаг 5: коммит**
+- [ ] **Step 5: commit**
 
 ```bash
 git add cases/schema.go cases/load.go cases/validate.go cases/harbour/case.json cases/validate_test.go cases/load_test.go
@@ -1091,23 +1099,23 @@ git commit -m "feat(cases): start_places — места, названные бр
 
 ---
 
-### Задача 9: e2e — решаемость на знании
+### Task 9: e2e — solvability on knowledge
 
-**Файлы:**
-- Изменить: `e2e/reachability_test.go:50-58` (`moveRandomly`), при
-  необходимости `e2e/walkthrough_test.go`
-- Тест: там же
+**Files:**
+- Modify: `e2e/reachability_test.go:50-58` (`moveRandomly`), if necessary
+  `e2e/walkthrough_test.go`
+- Test: there
 
-**Интерфейсы:** ничего нового.
+**Interfaces:** nothing new.
 
-- [ ] **Шаг 1: прогнать и собрать факты**
+- [ ] **Step 1: run and collect facts**
 
-Запуск: `go test ./e2e/ -run "Reachability|Walkthrough|Solvable" -v`
-Записать, что упало и на каком деле. `moveRandomly` уже ходит по
-`ReachableNodes()`, поэтому механически он работает — падение будет означать,
-что дело стало непроходимым, и это ровно тот сигнал, ради которого тест есть.
+Run: `go test ./e2e/ -run "Reachability|Walkthrough|Solvable" -v`
+Write down what failed and on which case. `moveRandomly` already walks
+`ReachableNodes()`, so mechanically it works — a failure will mean that the case
+has become impassable, and that is exactly the signal the test exists for.
 
-- [ ] **Шаг 2: добавить тест на инвариант знания**
+- [ ] **Step 2: add a test for the knowledge invariant**
 
 ```go
 // Каждое место дела обязано становиться известным: место, о котором нельзя
@@ -1153,19 +1161,20 @@ func TestEveryPlaceCanBecomeKnown(t *testing.T) {
 }
 ```
 
-- [ ] **Шаг 3: починить то, что упало**
+- [ ] **Step 3: fix what failed**
 
-Правки только в тестах либо в данных дел. Если непроходимым стало «Форте
-Мерло» — смотреть, какое место осталось без пути к знанию, и объявлять его в
-`start_places` того дела. Механику под тест не менять: инвариант §8.6 спеки
-говорит именно о решаемости данных.
+Edits only in the tests or in the case data. If "Forte Merlo" has become
+impassable — look at which place was left without a path to knowledge, and
+declare it in `start_places` of that case. Do not change the mechanic under the
+test: the invariant §8.6 of the spec speaks exactly about the solvability of
+the data.
 
-- [ ] **Шаг 4: полный прогон**
+- [ ] **Step 4: full run**
 
-Запуск: `go test ./... && go vet ./... && gofmt -l .`
-Ожидание: зелено, вывод `gofmt` пуст.
+Run: `go test ./... && go vet ./... && gofmt -l .`
+Expected: green, the output of `gofmt` is empty.
 
-- [ ] **Шаг 5: коммит**
+- [ ] **Step 5: commit**
 
 ```bash
 git add e2e/
@@ -1174,32 +1183,32 @@ git commit -m "test(e2e): решаемость дел на знании мест
 
 ---
 
-### Задача 10: убрать бессмысленный анлок склада
+### Task 10: remove the meaningless warehouse unlock
 
-**Файлы:**
-- Изменить: `cases/harbour/case.json` (`fact_unlocks`)
+**Files:**
+- Modify: `cases/harbour/case.json` (`fact_unlocks`)
 
-**Интерфейсы:** ничего.
+**Interfaces:** nothing.
 
-- [ ] **Шаг 1: удалить запись**
+- [ ] **Step 1: remove the entry**
 
-Из `fact_unlocks` убрать:
+From `fact_unlocks` remove:
 
 ```json
     { "fact_id": "f_ledger_erasure", "unlocks_kind": "node", "unlocks_id": "n_warehouse" }
 ```
 
-Склад известен с начала (задача 8), поэтому запись безвредна, но врёт о
-замысле: она читается как «гроссбух рассказывает про склад», а склад назван
-брифингом.
+The warehouse is known from the start (task 8), so the entry is harmless, but
+it lies about the design: it reads as "the ledger tells about the warehouse",
+while the warehouse is named by the briefing.
 
-- [ ] **Шаг 2: прогон**
+- [ ] **Step 2: run**
 
-Запуск: `go test ./...`
-Ожидание: зелено. Если упало — значит на этой записи что-то держалось;
-вернуть её и записать в отчёт, что именно.
+Run: `go test ./...`
+Expected: green. If something failed — something was hanging on this entry;
+restore it and write in the report exactly what.
 
-- [ ] **Шаг 3: коммит**
+- [ ] **Step 3: commit**
 
 ```bash
 git add cases/harbour/case.json
@@ -1208,24 +1217,26 @@ git commit -m "fix(harbour): убрать анлок склада — он из�
 
 ---
 
-## Проверка после всех задач
+## Verification after all tasks
 
-- `go test ./...`, `go vet ./...`, `gofmt -l .` — чисто.
-- Живая проба (нужен ключ; ~$0.05):
+- `go test ./...`, `go vet ./...`, `gofmt -l .` — clean.
+- A live test (a key is needed; ~$0.05):
 
 ```bash
 printf 'Обращаюсь к Нильсу и спрашиваю как дойти до склада\nИду к складу\nquit\n' > /tmp/p.txt
 go run ./cmd/dnd --case cases/harbour/case.json --chat --plain --script /tmp/p.txt --journal /tmp/j.jsonl --provider openrouter --model anthropic/claude-sonnet-5 --model-cheap anthropic/claude-haiku-4.5 --price-in 2 --price-out 10 --price-in-cheap 1 --price-out-cheap 5 --cap-day 0.20
 ```
 
-Ожидание: второй ход применён, а не отвергнут, и игрок оказывается на складе.
-В журнале у обоих ходов `core_verdict: applied`.
+Expected: the second turn is applied, not refused, and the player ends up at the
+warehouse. In the journal both turns have `core_verdict: applied`.
 
-- Обновить `docs/status.md`: §1 — знание мест вместо разрешения; §2 — новые
-  инварианты (§8 спеки); §4 — охраняемые места отложены сознательно.
+- Update `docs/status.md`: §1 — knowledge of places instead of permission; §2 —
+  the new invariants (§8 of the spec); §4 — guarded places deferred
+  deliberately.
 
-## Дальше (не в этой работе)
+## Further on (not in this work)
 
-Охраняемые места («знаешь дорогу, но не пускают»); расстояние и время пути;
-знание мест между парти в общем мире; `needs` в аудит-поток, чтобы «не спросил»
-отличалось от «спросил, Мастер отказал».
+Guarded places ("you know the road, but they don't let you in"); distance and
+travel time; place knowledge between parties in a shared world; `needs` into
+the audit stream, so that "did not ask" differs from "asked, the Master
+refused".

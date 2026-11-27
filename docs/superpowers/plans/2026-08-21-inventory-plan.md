@@ -1,138 +1,143 @@
-# Инвентарь и предъявление. План реализации для Claude Code
+# Inventory and Presentation. Implementation Plan for Claude Code
 
-Дата: 2026-08-21
-Дизайн: `docs/superpowers/specs/2026-08-21-inventory-and-present-design.md`
-Исполнитель: локальный Claude Code (Go 1.26, `go test ./...`)
+Date: 2026-08-21
+Design: `docs/superpowers/specs/2026-08-21-inventory-and-present-design.md`
+Executor: local Claude Code (Go 1.26, `go test ./...`)
 
-## Как запускать
+## How to run
 
-> Прочитай `docs/superpowers/specs/2026-08-21-inventory-and-present-design.md` и
-> этот план. Выполни **Фазу 1**. TDD, тест раньше кода. После фазы —
-> `go test ./...`, коммить только на зелёном. К следующей фазе не переходи без
-> моего слова.
+> Read `docs/superpowers/specs/2026-08-21-inventory-and-present-design.md` and
+> this plan. Execute **Phase 1**. TDD, test before code. After the phase —
+> `go test ./...`, commit only on green. Do not proceed to the next phase
+> without my word.
 
-## Инварианты (во всех фазах)
+## Invariants (in all phases)
 
-1. Инвентарь и `present` — чистый домен (`core`/`store`), детерминизм. Озвучка
-   реакции — над доменом. `e2e/architecture_test.go` остаётся зелёным.
-2. `cases.truth` предмету и `present` недоступен.
-3. Путь `mandatory` к каждому факту сохраняется; `e2e/reachability` и «40 seed
-   из 40» зелёные.
-4. Любой предмет, на который ссылается гейт, обязан быть добываемым — новый
-   инвариант валидатора, падает на старте.
-5. `go test ./...` зелёный после каждой фазы.
+1. Inventory and `present` are pure domain (`core`/`store`), determinism.
+   Voicing the reaction is above the domain. `e2e/architecture_test.go` stays
+   green.
+2. `cases.truth` is inaccessible to items and `present`.
+3. The `mandatory` path to every fact is preserved; `e2e/reachability` and
+   "40 seeds out of 40" stay green.
+4. Any item referenced by a gate must be obtainable — a new validator
+   invariant, it fails at start.
+5. `go test ./...` is green after each phase.
 
 ---
 
-## Фаза 1 — Предмет и инвентарь (данные, без эффектов)
+## Phase 1 — Item and inventory (data, without effects)
 
-Цель: предметы грузятся, парти их несёт. Поведения ещё нет.
+Goal: items load, the party carries them. There is no behaviour yet.
 
-Тронуть:
-- `store/rows.go`: тип `Item{ ID ItemID; CaseID CaseID; Kind string; Name, Text
-  string; AssertsFact FactID; Tags []string }`; тип `ItemID string` (в
+Touch:
+- `store/rows.go`: type `Item{ ID ItemID; CaseID CaseID; Kind string; Name, Text
+  string; AssertsFact FactID; Tags []string }`; type `ItemID string` (in
   `store/ids.go`).
-- `store/db.go`: `Items map[ItemID]Item`; множество инвентаря парти
-  `Inventory map[ItemID]bool` (или `map[PartyID]map[ItemID]bool` под будущее);
-  методы `HasItem`, `AddItem`.
-- `cases/schema.go`: `Items []store.Item` и `StartInventory []store.ItemID` в
+- `store/db.go`: `Items map[ItemID]Item`; the party's inventory set
+  `Inventory map[ItemID]bool` (or `map[PartyID]map[ItemID]bool` for the
+  future); methods `HasItem`, `AddItem`.
+- `cases/schema.go`: `Items []store.Item` and `StartInventory []store.ItemID` in
   `File`.
-- `cases/load.go`: разложить `items` в `DB.Items`, `start_inventory` в инвентарь.
+- `cases/load.go`: unpack `items` into `DB.Items`, `start_inventory` into the
+  inventory.
 - `core/game.go`: `Carries(ItemID) bool`, `Acquire(ItemID)`.
 
-Тесты: загрузка предметов и старт-инвентаря; `Carries`/`Acquire`; отсутствие
-предмета. Существующие кейс-тесты зелёные.
+Tests: loading of items and start inventory; `Carries`/`Acquire`; absence of an
+item. The existing case tests stay green.
 
 ---
 
-## Фаза 2 — Глагол `present` и гейт `requires_items`
+## Phase 2 — The verb `present` and the `requires_items` gate
 
-Цель: детерминированный эффект предъявления.
+Goal: deterministic effect of presentation.
 
-Тронуть:
+Touch:
 - `core/verbs.go`: `"present": {"present", ClassSocial, false, false, false}`.
-  (Обновить `allverbs_test`/счётчики глаголов — их проверяет table-driven тест.)
+  (Update `allverbs_test`/verb counters — a table-driven test checks them.)
 - `store/rows.go`: `Gate.RequiresItems []ItemID`.
-- `core/`: флаг предъявления в отношенческом слое — `Dossiers.MarkPresented(holder,
-  item)`, `Presented(holder, item) bool` (хранить в `store.Dossier`, новое поле
+- `core/`: the presentation flag in the relational layer — `Dossiers.MarkPresented(holder,
+  item)`, `Presented(holder, item) bool` (store in `store.Dossier`, new field
   `Presented []ItemID`).
-- `core/turn.go` `Apply`: ветка `present`:
-  - валидация: несёт ли парти `item`; цель в сцене.
-  - `MarkPresented(target, item)`; если у `item.Kind == credential` — авторский
-    `Adjust` (величину взять из данных предмета/гейта; для MVP — фикс. +1 или
-    поле `Item` `DispositionDelta`).
-  - выдача факта: если держатель `target` держит факт, чей `gate.verbs` включает
-    `present` и `gate.requires_items` удовлетворён предъявленным (и прочие
-    `requires`), — открыть факт **без броска** (ветка mandatory-типа), записать в
-    `party_knowledge`, применить `fact_unlocks`.
-  - `spendTime`/`noteTurn` как у прочих ходов.
-- `core/…` где вычисляется применимость гейта: учесть `RequiresItems` через
-  `Presented`/`Carries` (решить владение-vs-предъявление по дизайну §5 — MVP:
-  предъявление).
+- `core/turn.go` `Apply`: the `present` branch:
+  - validation: does the party carry `item`; is the target in the scene.
+  - `MarkPresented(target, item)`; if `item.Kind == credential` — the authored
+    `Adjust` (take the value from the item/gate data; for MVP — a fixed +1 or
+    the `Item` field `DispositionDelta`).
+  - granting the fact: if the holder `target` holds a fact whose `gate.verbs`
+    includes `present` and `gate.requires_items` is satisfied by the presented
+    (and the other `requires`) — open the fact **without a roll** (a
+    mandatory-type branch), write into `party_knowledge`, apply `fact_unlocks`.
+  - `spendTime`/`noteTurn` as for other turns.
+- `core/…` where gate applicability is computed: take `RequiresItems` into
+  account via `Presented`/`Carries` (decide ownership-vs-presentation per design
+  §5 — MVP: presentation).
 
-Тесты (table-driven):
-- предъявил годный credential → факт открыт, диспозиция сдвинута;
-- предъявил не тот предмет → факт закрыт, NPC не выдал (отказа-подсказки нет);
-- `present` без предмета в инвентаре → отказ (не провал, ход не потрачен);
-- повторное предъявление идемпотентно по диспозиции (не копит бесконечно —
-  решить: один сдвиг на предмет, как `MarkTold`).
+Tests (table-driven):
+- presented a valid credential → the fact is open, the disposition shifted;
+- presented the wrong item → the fact is closed, the NPC gave nothing (no
+  refusal-hint);
+- `present` without the item in the inventory → refusal (not a failure, the turn
+  is not spent);
+- repeated presentation is idempotent with respect to disposition (it does not
+  accumulate endlessly — decide: one shift per item, like `MarkTold`).
 
 ---
 
-## Фаза 3 — Проводка парсера (снимает исходный баг «показать предписание»)
+## Phase 3 — Parser wiring (removes the original bug "show the warrant")
 
-Тронуть:
-- `intent/…` `SceneHint`: влить носимый инвентарь в `Tools` (или новое `Carried`),
-  чтобы `item`-enum и `verbNamesFor` включали `present`. `BuildHint` берёт
-  инвентарь из `core.Game`.
-- `intent/arity.go`: у `present` обязателен `item`, опц. `target`.
-- `intent/parser.go` `validate`: `resolveByName(text, carried)` для `item`, как
-  для целей/тем; «предписание» → `i_writ`.
-- Пример в `systemPrompt`: «показать предписание Берну» →
+Touch:
+- `intent/…` `SceneHint`: pour the carryable inventory into `Tools` (or a new
+  `Carried`), so that the `item` enum and `verbNamesFor` include `present`.
+  `BuildHint` takes the inventory from `core.Game`.
+- `intent/arity.go`: for `present` the `item` is required, `target` optional.
+- `intent/parser.go` `validate`: `resolveByName(text, carried)` for `item`, as
+  for targets/topics; "warrant" → `i_writ`.
+- An example in `systemPrompt`: "show the warrant to Bern" →
   `{"outcome":"intent","verb":"present","item":"i_writ","target":"e_bern"}`.
 
-Тесты: с `llm/fake.go` — «показать предписание» разбирается в `present` с верным
-`item`; без инвентаря `present` не в грамматике; имя предмета разрешается.
+Tests: with `llm/fake.go` — "show the warrant" is parsed into `present` with the
+correct `item`; without inventory `present` is not in the grammar; the item
+name is resolved.
 
 ---
 
-## Фаза 4 — Выдача предмета фактом и валидатор добываемости
+## Phase 4 — Granting an item by fact and the obtainability validator
 
-Тронуть:
-- `store`/`cases`: связь `fact → grants_item` (поле у `Fact` или отдельная
-  таблица `fact_grants`). При `Learn(fact)` в `core` — `Acquire(grantedItem)`.
-- `cases/validate.go`: каждый `ItemID` из любого `gate.requires_items` обязан
-  быть в `start_inventory` **или** выдаваться каким-то фактом; иначе падение на
-  старте с внятным сообщением.
+Touch:
+- `store`/`cases`: the `fact → grants_item` link (a field on `Fact` or a
+  separate `fact_grants` table). On `Learn(fact)` in `core` — `Acquire(grantedItem)`.
+- `cases/validate.go`: every `ItemID` from any `gate.requires_items` must be
+  in `start_inventory` **or** be granted by some fact; otherwise a failure at
+  start with a comprehensible message.
 
-Тесты: `validate_test` — недобываемый предмет в гейте роняет загрузку; выдача
-предмета фактом кладёт его в инвентарь.
+Tests: `validate_test` — an unobtainable item in a gate breaks the load;
+granting an item by fact puts it into the inventory.
 
 ---
 
-## Фаза 5 — Кейс «Гавань»: нить предписания + презентация
+## Phase 5 — The case "Harbour": the warrant thread + presentation
 
-Тронуть:
-- `cases/harbour/case.json`: предмет `i_writ` («Предписание магистрата»),
-  `start_inventory: ["i_writ"]`; гейт кооперативного факта Берна —
-  `verbs:["present","question"]`, `requires_items:["i_writ"]`, сдвиг диспозиции;
-  сохранить `mandatory`-источник (Нильс).
-  Флейвор: `present.e_bern` (что видно при предъявлении).
-- `cli/render.go`: команда `items` (что несёшь) + строка в `help`; при `-nl`
-  реакцию озвучивает актёр/мастер.
-- `cases/harbour/walkthrough.txt`: добавить ветку через `present i_writ e_bern`;
-  e2e-тест прохождения обновить — дело по-прежнему проходится и через предмет, и
-  без него (через Нильса).
+Touch:
+- `cases/harbour/case.json`: item `i_writ` ("Magistrate's Warrant"),
+  `start_inventory: ["i_writ"]`; the gate of Bern's cooperative fact —
+  `verbs:["present","question"]`, `requires_items:["i_writ"]`, a disposition
+  shift; preserve the `mandatory` source (Nils).
+  Flavour: `present.e_bern` (what is visible upon presentation).
+- `cli/render.go`: the `items` command (what you carry) + a line in `help`; with
+  `-nl` the reaction is voiced by the actor/master.
+- `cases/harbour/walkthrough.txt`: add a branch via `present i_writ e_bern`;
+  update the e2e playthrough test — the case still passes both through the item
+  and without it (through Nils).
 
-Тесты: e2e «Гавань» проходится обоими путями; распределение/достижимость
-зелёные.
+Tests: the e2e "Harbour" passes by both paths; distribution/reachability stay
+green.
 
-## Фаза 6 — Живой прогон
+## Phase 6 — Live run
 
-Сыграть `--nl`, проверить: «показать предписание» → `present`, Берн реагирует
-живой репликой, факт открывается, без предписания — уклонение без подсказки.
+Play `--nl`, check: "show the warrant" → `present`, Bern reacts with a live
+line, the fact opens, without the warrant — evasion without a hint.
 
-## Чистка (после приёмки)
+## Cleanup (after acceptance)
 
-Свернуть тег `tool` пропа в общий вид предмета `kind:"tool"` отдельным дифом,
-когда инвентарь принят, чтобы не держать две модели инструмента.
+Fold the prop's `tool` tag into the common item kind `kind:"tool"` as a separate
+diff, once the inventory is accepted, so as not to keep two models of a tool.

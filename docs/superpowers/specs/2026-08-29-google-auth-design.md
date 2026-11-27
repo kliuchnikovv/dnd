@@ -1,52 +1,52 @@
-# Авторизация через Google (сервер + RN-клиент). Дизайн
+# Authorization via Google (server + RN client). Design
 
-Дата: 2026-08-29
-Статус: согласован, готов к плану
-Область: сервер (`github.com/kliuchnikovv/dnd`) + RN-клиент (`client/`)
-Основание: транспорт nomi (`../genie-api`, `api/internal/auth`, `services/auth_service.go`), ADR-0004 (транспорт), серверная спека `2026-08-21-server-railway-design.md` («MVP — анонимный токен, Apple-auth позже»)
+Date: 2026-08-29
+Status: agreed, ready for the plan
+Scope: the server (`github.com/kliuchnikovv/dnd`) + the RN client (`client/`)
+Basis: the nomi transport (`../genie-api`, `api/internal/auth`, `services/auth_service.go`), ADR-0004 (transport), the server spec `2026-08-21-server-railway-design.md` ("MVP — an anonymous token, Apple-auth later")
 
-## 1. Повод
+## 1. Motivation
 
-Сейчас бэкенд открыт: WS принимает любой непустой `token`, подписи не проверяет, сессии анонимны — кто угодно, зная `chat_id`, подключается к чужой игре. Это был осознанный MVP-выбор; пришло время поставить настоящую защиту. Делаем вход через Google-аккаунт по образцу nomi и экраны логина/регистрации в клиенте.
+The backend is currently open: the WS accepts any non-empty `token`, does not check the signature, sessions are anonymous — anyone who knows the `chat_id` connects to someone else's game. This was a deliberate MVP choice; the time has come to put real protection in place. We implement Google-account sign-in following the nomi model, plus login/registration screens in the client.
 
-## 2. Решения (согласовано)
+## 2. Decisions (agreed)
 
-1. **Только Google** (без email/пароля). Первый вход = регистрация.
-2. **Сессии приватные:** `sessions.user_id`, WS проверяет владение `chat_id`.
-3. **С refresh-токенами** (как nomi): access 24ч + refresh 30д с ротацией.
-4. **Анонимные сессии отсекаются** при включённом гейте.
-5. **Гейт всегда строгий:** сервер без `JWT_SECRET` не стартует; локаль/тесты — через `DEV_AUTH`.
-6. **A и B вместе**, одной спекой; `NetSource` (живой сокет клиента) — вне области.
+1. **Google only** (no email/password). The first sign-in = registration.
+2. **Private sessions:** `sessions.user_id`, the WS checks ownership of `chat_id`.
+3. **With refresh tokens** (like nomi): access 24h + refresh 30d with rotation.
+4. **Anonymous sessions are cut off** when the gate is enabled.
+5. **The gate is always strict:** the server does not start without `JWT_SECRET`; local/tests go through `DEV_AUTH`.
+6. **A and B together**, in one spec; `NetSource` (the client's live socket) is out of scope.
 
-## 3. Модель nomi (что повторяем)
+## 3. The nomi model (what we repeat)
 
-Клиент делает Google Sign-In → получает Google **ID-token** → `POST /auth/google {id_token}` → сервер проверяет ID-token через OIDC (audience = Google client ID) → **находит-или-создаёт** пользователя → выдаёт **свой** JWT (HS256) + refresh. Клиент шлёт access как `token` в query WS и `Authorization: Bearer` в REST; на 401 — refresh. Плагинный OAuth nomi (Gmail/Calendar) — не про вход, не берём.
+The client does Google Sign-In → receives a Google **ID-token** → `POST /auth/google {id_token}` → the server verifies the ID-token via OIDC (audience = the Google client ID) → **finds-or-creates** the user → issues **its own** JWT (HS256) + refresh. The client sends the access as `token` in the WS query and as `Authorization: Bearer` in REST; on a 401 — refresh. nomi's pluggable OAuth (Gmail/Calendar) — not about sign-in, we don't take it.
 
-## 4. Инварианты
+## 4. Invariants
 
-1. Личность проверяется криптографически: принимается только наш JWT, подписанный `JWT_SECRET`; Google ID-token проверяется против `GOOGLE_CLIENT_ID`.
-2. Приватность сессий: доступ к `chat_id` только у владельца (`sessions.user_id`).
-3. Граница слоёв: пакет `auth` живёт НАД доменом; `core`/`rules`/`store`/`dice`/`cases` о нём не знают; `e2e/architecture_test.go` зелёный.
-4. Прод-лазеек нет: `POST /auth/dev` существует только при `DEV_AUTH=1`.
-5. Секреты не в коде и не в репозитории: `JWT_SECRET`, `GOOGLE_CLIENT_ID` — из env. В БД хранится хеш refresh-токена, не сам токен.
-6. `go test ./...` зелёный; `architecture_test` зелёный.
+1. Identity is checked cryptographically: only our JWT, signed with `JWT_SECRET`, is accepted; the Google ID-token is checked against `GOOGLE_CLIENT_ID`.
+2. Session privacy: access to a `chat_id` only for the owner (`sessions.user_id`).
+3. The layer boundary: the `auth` package lives ABOVE the domain; `core`/`rules`/`store`/`dice`/`cases` know nothing about it; `e2e/architecture_test.go` is green.
+4. No prod backdoors: `POST /auth/dev` exists only with `DEV_AUTH=1`.
+5. Secrets are not in the code and not in the repository: `JWT_SECRET`, `GOOGLE_CLIENT_ID` come from env. The DB stores the hash of the refresh token, not the token itself.
+6. `go test ./...` is green; `architecture_test` is green.
 
 ---
 
-# A. Сервер
+# A. The server
 
-## A.1 API-контракт (стык A↔B)
+## A.1 API contract (the A↔B seam)
 
 - `POST /auth/google` `{ "id_token": "<google-id-token>" }`
   → `200 { "access_token", "refresh_token", "expires_at", "user": {"id","email","name","picture"} }`
-  Ошибка проверки ID-token → `401`.
+  ID-token verification error → `401`.
 - `POST /auth/refresh` `{ "refresh_token" }`
-  → `200 { "access_token", "refresh_token", "expires_at" }` (ротация: старый refresh гасится, выдаётся новый). Неизвестный/истёкший → `401`.
+  → `200 { "access_token", "refresh_token", "expires_at" }` (rotation: the old refresh is revoked, a new one is issued). Unknown/expired → `401`.
 - `GET /me` (Bearer) → `200 { "id","email","name","picture" }`.
-- `POST /auth/dev` `{ "email" }` → как `/auth/google`, но без Google. **Только при `DEV_AUTH=1`; иначе `404`.**
-- Существующие: `POST /sessions` и `GET /chat/ws` — теперь под гейтом (см. A.4).
+- `POST /auth/dev` `{ "email" }` → like `/auth/google`, but without Google. **Only with `DEV_AUTH=1`; otherwise `404`.**
+- Existing: `POST /sessions` and `GET /chat/ws` — now behind the gate (see A.4).
 
-## A.2 Данные (embed-миграция `0002_auth.sql`)
+## A.2 Data (embed migration `0002_auth.sql`)
 
 ```sql
 CREATE TABLE IF NOT EXISTS users (
@@ -68,80 +68,80 @@ CREATE TABLE IF NOT EXISTS refresh_tokens (
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS user_id TEXT REFERENCES users(id);
 ```
 
-Старые анонимные сессии (`user_id IS NULL`) при строгом гейте недоступны — доступ требует совпадения владельца.
+Old anonymous sessions (`user_id IS NULL`) are unreachable under a strict gate — access requires the owner's match.
 
-## A.3 Пакет `auth` (над доменом)
+## A.3 The `auth` package (above the domain)
 
-- `auth.Verifier` — интерфейс проверки Google ID-token: `Verify(ctx, idToken) (Identity{Sub,Email,Name,Picture}, error)`. Прод-реализация — `google.golang.org/api/idtoken` (audience = `GOOGLE_CLIENT_ID`). Тесты — фейковый верификатор без сети.
-- `auth.Tokens` — выдача/проверка/ротация: `Issue(user) (access, refresh, expiry)`, `Verify(access) (Claims, error)`, `Rotate(refresh) (...)`. JWT HS256 на `JWT_SECRET`; refresh — случайные 32 байта, в БД лежит `sha256`.
-- `auth.Service` — `GoogleLogin(idToken)`, `Refresh(refresh)`, `Me(userID)`; find-or-create по `google_sub`. Хранилище — расширение серверного `Store` (users/refresh_tokens) рядом с журналом.
-- Пакет импортирует `net/http`? Нет — HTTP-хендлеры остаются в `server`; `auth` даёт чистую логику. `server` зовёт `auth.Service`.
+- `auth.Verifier` — the interface for verifying the Google ID-token: `Verify(ctx, idToken) (Identity{Sub,Email,Name,Picture}, error)`. The prod implementation is `google.golang.org/api/idtoken` (audience = `GOOGLE_CLIENT_ID`). The tests use a fake verifier without the network.
+- `auth.Tokens` — issuing/verification/rotation: `Issue(user) (access, refresh, expiry)`, `Verify(access) (Claims, error)`, `Rotate(refresh) (...)`. JWT HS256 over `JWT_SECRET`; the refresh — random 32 bytes, the DB holds `sha256`.
+- `auth.Service` — `GoogleLogin(idToken)`, `Refresh(refresh)`, `Me(userID)`; find-or-create by `google_sub`. The storage is an extension of the server's `Store` (users/refresh_tokens) next to the log.
+- Does the package import `net/http`? No — the HTTP handlers stay in `server`; `auth` gives pure logic. `server` calls `auth.Service`.
 
-## A.4 Гейт (middleware в `server`)
+## A.4 The gate (middleware in `server`)
 
-- REST: `Authorization: Bearer <access>` → `authMiddleware` кладёт `userID` в контекст; нет/битый → `401`.
-- WS: токен в `?token=` (как nomi) → тот же разбор до апгрейда; нет/битый → `401` до `websocket.Accept`.
-- `POST /sessions`: создаёт сессию с `user_id` из токена.
-- `GET /chat/ws`: после проверки токена — сверка, что `chat_id` принадлежит `userID` (иначе `403` до апгрейда). Реконнект-семантика фазы 5 не меняется.
-- Строгий старт: без `JWT_SECRET` `cmd/server` падает с понятной ошибкой; `GOOGLE_CLIENT_ID` обязателен, если не задан только `DEV_AUTH`.
+- REST: `Authorization: Bearer <access>` → `authMiddleware` puts `userID` into the context; missing/broken → `401`.
+- WS: the token is in `?token=` (like nomi) → the same parsing before the upgrade; missing/broken → `401` before `websocket.Accept`.
+- `POST /sessions`: creates a session with `user_id` from the token.
+- `GET /chat/ws`: after the token check — a comparison that the `chat_id` belongs to `userID` (otherwise `403` before the upgrade). The reconnect semantics of phase 5 do not change.
+- Strict startup: without `JWT_SECRET` `cmd/server` fails with a clear error; `GOOGLE_CLIENT_ID` is mandatory unless only `DEV_AUTH` is set.
 
-## A.5 Конфиг и зависимости
+## A.5 Config and dependencies
 
-- Env: `JWT_SECRET` (обязателен), `GOOGLE_CLIENT_ID` (обязателен для реального входа), `DEV_AUTH` (по умолчанию выкл).
-- Allowlist `architecture_test`: `google.golang.org/api/idtoken`, `github.com/golang-jwt/jwt/v5`, `github.com/google/uuid`.
+- Env: `JWT_SECRET` (mandatory), `GOOGLE_CLIENT_ID` (mandatory for a real sign-in), `DEV_AUTH` (off by default).
+- The `architecture_test` allowlist: `google.golang.org/api/idtoken`, `github.com/golang-jwt/jwt/v5`, `github.com/google/uuid`.
 
-## A.6 Тестирование (сервер)
+## A.6 Testing (the server)
 
-- `auth`: фейковый `Verifier` → `GoogleLogin` создаёт/находит пользователя; `Issue`/`Verify`/`Rotate` (ротация гасит старый refresh); истёкший/чужой refresh → ошибка.
-- `server`: нет токена → `POST /sessions` и WS дают `401`; чужой `chat_id` → `403`; свой → ок и сессия под `user_id`; `POST /auth/dev` 404 без `DEV_AUTH`, ок с ним.
-- pgStore: users/refresh_tokens CRUD (gated по `DATABASE_URL`, как фаза 6).
-- Существующие серверные тесты обновляются: чеканят валидный access через `auth` (или `DEV_AUTH`), затем ходят как раньше.
+- `auth`: a fake `Verifier` → `GoogleLogin` creates/finds the user; `Issue`/`Verify`/`Rotate` (the rotation revokes the old refresh); an expired/foreign refresh → an error.
+- `server`: no token → `POST /sessions` and the WS give `401`; a foreign `chat_id` → `403`; your own → ok and the session is under `user_id`; `POST /auth/dev` is 404 without `DEV_AUTH`, ok with it.
+- pgStore: users/refresh_tokens CRUD (gated by `DATABASE_URL`, like phase 6).
+- The existing server tests are updated: they mint a valid access via `auth` (or `DEV_AUTH`), then go about their business as before.
 
-## A.7 Фазы сервера
+## A.7 The server's phases
 
-1. Пакет `auth`: `Verifier`(fake+google), `Tokens`(JWT+refresh), `Service`(find-or-create) — TDD, без сети.
-2. Хранилище: миграция `0002`, users/refresh_tokens в mem- и pg-Store; `sessions.user_id`.
-3. Хендлеры + middleware: `/auth/google`, `/auth/refresh`, `/me`, `/auth/dev`; гейт REST/WS; владение `chat_id`.
-4. Строгий старт `cmd/server`; обновление существующих тестов; allowlist; e2e зелёный.
-
----
-
-# B. RN-клиент (`client/`)
-
-Клиент — тонкий рендерер turn-view на моках (`TurnViewSource`→`MockSource`). Экраны за `AppShell`. Добавляем вход, не трогая геймплей.
-
-## B.1 Состав
-
-- **Google Sign-In:** `expo-auth-session/providers/google` (Expo SDK 57) → Google **ID-token**. Клиентские Google-client-id (iOS/Android/web) — из конфига (`app.json`/env).
-- **Хранение токенов:** `expo-secure-store` (не AsyncStorage) — access+refresh в защищённом хранилище.
-- **`src/state/useAuth.ts`** (zustand): `{status:'loading'|'signedOut'|'signedIn', user, tokens}`, действия `login()`, `logout()`, `refresh()`, `restore()` (чтение из secure-store на старте).
-- **`src/net/authClient.ts`:** `googleLogin(idToken)`, `refresh(token)`, `me()`; базовый URL сервера из конфига; на `401` в `me`/будущих вызовах — `refresh` и повтор.
-- **Гейт оболочки:** `status==='signedIn'` → текущий `AppShell`; иначе → **экран входа** («Войти через Google»). Первый вход создаёт аккаунт; опц. лёгкий **экран профиля/онбординга** (показать имя из Google, «Продолжить»).
-- Токен готов для будущего `NetSource`; сам `NetSource` — вне области.
-
-## B.2 Экраны
-
-- `src/screens/auth/SignInScreen.tsx` — логотип/слоган + кнопка «Войти через Google»; ошибки входа.
-- `src/screens/auth/ProfileScreen.tsx` (опц.) — приветствие по имени из Google, аватар, «Продолжить». Заодно точка выхода (`logout`).
-
-## B.3 Тестирование (клиент)
-
-- `authClient` против мока сервера (успех/`401`/refresh-повтор).
-- `useAuth` — редьюсеры/переходы статусов; `restore` из secure-store (мок).
-- Гейт-рендер: `signedOut`→SignInScreen, `signedIn`→AppShell (без обращения к сети).
-
-## B.4 Фазы клиента
-
-1. `useAuth` + `authClient` + secure-store — TDD (моки).
-2. `SignInScreen` + Google-провайдер; гейт в оболочке.
-3. `ProfileScreen`/онбординг + `logout`.
+1. The `auth` package: `Verifier`(fake+google), `Tokens`(JWT+refresh), `Service`(find-or-create) — TDD, without the network.
+2. Storage: migration `0002`, users/refresh_tokens in the mem- and pg-Store; `sessions.user_id`.
+3. Handlers + middleware: `/auth/google`, `/auth/refresh`, `/me`, `/auth/dev`; the REST/WS gate; `chat_id` ownership.
+4. The strict startup of `cmd/server`; updating the existing tests; the allowlist; e2e is green.
 
 ---
 
-## Границы (не здесь)
+# B. The RN client (`client/`)
 
-- Email/пароль; `NetSource` (живой сокет клиента ↔ сервер); мультиаккаунт и «выйти со всех устройств»; ротация `JWT_SECRET`; rate-limit на `/auth/*`; Apple-auth.
+The client is a thin renderer of the turn-view on mocks (`TurnViewSource`→`MockSource`). The screens live behind `AppShell`. We add sign-in without touching the gameplay.
 
-## Замечание по ветке
+## B.1 Composition
 
-Серверный слой (`worktree-server-railway`) завершён и ждёт слияния в `main`. Эта фича — отдельный эпик; реализацию вести на свежей ветке от обновлённого `main` (после слияния), а не поверх server-railway.
+- **Google Sign-In:** `expo-auth-session/providers/google` (Expo SDK 57) → a Google **ID-token**. The Google client ids (iOS/Android/web) come from the config (`app.json`/env).
+- **Token storage:** `expo-secure-store` (not AsyncStorage) — access+refresh in the protected storage.
+- **`src/state/useAuth.ts`** (zustand): `{status:'loading'|'signedOut'|'signedIn', user, tokens}`, the actions `login()`, `logout()`, `refresh()`, `restore()` (reading from the secure-store at startup).
+- **`src/net/authClient.ts`:** `googleLogin(idToken)`, `refresh(token)`, `me()`; the base server URL from the config; on a `401` in `me`/future calls — `refresh` and a retry.
+- **The shell's gate:** `status==='signedIn'` → the current `AppShell`; otherwise → the **sign-in screen** ("Sign in with Google"). The first sign-in creates an account; an optional light **profile/onboarding screen** (show the name from Google, "Continue").
+- The token is ready for the future `NetSource`; `NetSource` itself is out of scope.
+
+## B.2 Screens
+
+- `src/screens/auth/SignInScreen.tsx` — logo/slogan + a "Sign in with Google" button; sign-in errors.
+- `src/screens/auth/ProfileScreen.tsx` (optional) — a greeting by the name from Google, an avatar, "Continue". It doubles as the exit point (`logout`).
+
+## B.3 Testing (the client)
+
+- `authClient` against a mock server (success/`401`/refresh-retry).
+- `useAuth` — reducers/status transitions; `restore` from the secure-store (a mock).
+- Gate rendering: `signedOut`→SignInScreen, `signedIn`→AppShell (without touching the network).
+
+## B.4 The client's phases
+
+1. `useAuth` + `authClient` + the secure-store — TDD (mocks).
+2. `SignInScreen` + the Google provider; the gate in the shell.
+3. `ProfileScreen`/onboarding + `logout`.
+
+---
+
+## Boundaries (not here)
+
+- Email/password; `NetSource` (the client's live socket ↔ the server); multi-account and "log out of all devices"; rotation of `JWT_SECRET`; rate-limiting on `/auth/*`; Apple-auth.
+
+## A note about the branch
+
+The server layer (`worktree-server-railway`) is finished and is waiting to be merged into `main`. This feature is a separate epic; the implementation should be done on a fresh branch off the updated `main` (after the merge), and not on top of server-railway.

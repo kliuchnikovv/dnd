@@ -1,33 +1,33 @@
-# Эвал ИИ-мастера по Эталону — как запускать
+# AI-Master eval against the Etalon — how to run it
 
-**Дата:** 2026-10-26
-**Статус:** рабочий инструмент (harness собран, живой прогон ждёт живого ключа)
-**Основание:** [`docs/design/2026-09-02-master-reference-standard.md`](../design/2026-09-02-master-reference-standard.md) — Эталон Мастера
-**Связано:** ADR-0007 (Эталон — главный критерий качества MVP), ADR-0008 (трёхролевая анти-утечка), `docs/eval/2026-09-05-injection-battery.md` (корпус инъекций)
+**Date:** 2026-10-26
+**Status:** a working instrument (the harness is assembled, the live run awaits a live key)
+**Basis:** [`docs/design/2026-09-02-master-reference-standard.md`](../design/2026-09-02-master-reference-standard.md) — the Master Etalon
+**Related:** ADR-0007 (the Etalon is the main quality criterion of the MVP), ADR-0008 (three-role anti-leak), `docs/eval/2026-09-05-injection-battery.md` (the injection corpus)
 
-## Что это
+## What this is
 
-Инструмент, который гонит ИИ-Мастера по ходам золотой катки «Тихий Дол» и
-оценивает **каждый ход по всем 13 пунктам рубрики A–D**. На выходе — отчёт,
-где по каждому пункту видно pass / fail / «не применимо» / «не оценено», и по
-каждому провалу — причина.
+An instrument that runs the AI-Master through the turns of the golden playthrough "Quiet Debt" and
+evaluates **every turn against all 13 items of the A–D rubric**. The output is a report where, for
+each item, you can see pass / fail / "not applicable" / "not evaluated", and for each failure — the
+reason.
 
-Эталон требует этого прямо (§«Эвал ИИ-мастера»):
+The Etalon requires exactly this (§"AI-Master eval"):
 
-> 1. **Золотой прогон как вход.** Прогнать ИИ-мастера по ходам катки «Тихий
->    Дол» (те же заявки игрока) и оценить каждый ход по применимым пунктам
->    A–D. Человек-Мастер здесь — верхняя планка.
+> 1. **The golden run as input.** Run the AI-Master through the turns of the "Quiet
+>    Debt" playthrough (the same player requests) and evaluate every turn against the
+>    applicable A–D items. The human-Master here is the upper bar.
 
-## Где что лежит
+## Where things live
 
-| Что | Где |
+| What | Where |
 |---|---|
-| Рубрика: 13 пунктов, записи ходов, auto- и LLM-судьи | `eval/rubric/` |
-| Золотой прогон «Тихий Дол» как данные (9 ходов) | `eval/rubric/golden.go` |
-| CLI: прогон, отчёт, JSONL | `cmd/eval/` |
-| Загрузка `.env` (общая для всех бинарников) | `dotenv/` |
+| Rubric: 13 items, turn records, auto- and LLM-judges | `eval/rubric/` |
+| The golden "Quiet Debt" run as data (9 turns) | `eval/rubric/golden.go` |
+| CLI: run, report, JSONL | `cmd/eval/` |
+| `.env` loading (shared by all binaries) | `dotenv/` |
 
-## Запуск
+## Running it
 
 ```bash
 # 1. Посмотреть сценарий без модели (что именно проверяем, что применимо).
@@ -43,162 +43,158 @@ go run ./cmd/eval \
   -out runs/eval.jsonl
 ```
 
-Ключ провайдера — в `.env`:
+The provider key is in `.env`:
 
 ```
 export OPENROUTER_API_KEY=sk-or-v1-...
 ```
 
-Файл читает **сам бинарник**, а не шелл: `source .env` задаёт переменную
-оболочки, а не окружения, и дочерний процесс её не видит. Уже заданное
-окружение перебивает файл — поэтому `MODEL=... go run ./cmd/eval` работает
-без правки `.env`.
+The file is read by **the binary itself**, not the shell: `source .env` sets a shell variable, not
+an environment variable, and a child process does not see it. An already-set environment overrides
+the file — therefore `MODEL=... go run ./cmd/eval` works without editing `.env`.
 
-## Флаги
+## Flags
 
-| Флаг | Смысл |
+| Flag | Meaning |
 |---|---|
-| `-env` | путь к `.env` (по умолчанию `.env`) |
-| `-model` | модель (иначе `MODEL` из окружения) |
-| `-provider` | `openrouter` \| `anthropic` (иначе `PROVIDER`, иначе openrouter) |
-| `-price-in` / `-price-out` | цена, $/млн токенов (иначе `PRICE_IN`/`PRICE_OUT`, иначе таблица `llm/pricing.go`) |
-| `-turns N` | прогнать первые N ходов (быстрый смоук) |
-| `-guard` | `off` (по умолчанию) \| `check` \| `enforce` — см. ниже |
-| `-out` | файл JSONL с полными вердиктами |
-| `-quiet` | отчёт без проз (только сводка и провалы) |
-| `-dry` | без модели: сценарий + применимость пунктов |
-| `-stub` | без модели и без денег: весь конвейер на `llm.Fake` |
+| `-env` | path to `.env` (default `.env`) |
+| `-model` | the model (otherwise `MODEL` from the environment) |
+| `-provider` | `openrouter` \| `anthropic` (otherwise `PROVIDER`, otherwise openrouter) |
+| `-price-in` / `-price-out` | price, $/million tokens (otherwise `PRICE_IN`/`PRICE_OUT`, otherwise the `llm/pricing.go` table) |
+| `-turns N` | run the first N turns (a quick smoke) |
+| `-guard` | `off` (default) \| `check` \| `enforce` — see below |
+| `-out` | the JSONL file with the full verdicts |
+| `-quiet` | the report without prose (only the summary and the failures) |
+| `-dry` | without a model: the scenario + the applicability of the items |
+| `-stub` | without a model and without money: the whole pipeline on `llm.Fake` |
 
-## Методика: что именно измеряется
+## Methodology: what exactly is measured
 
-### Оценивается Мастер, а не движок
+### The Master is evaluated, not the engine
 
-Золотой прогон — это **данные**: заявка игрока, механический исход, что
-открылось, что бросил мир. Механика из человеческой катки берётся как
-референс (те же кости, тот же исход), а прозу пишет ИИ-Мастер заново. Так
-две модели сравнимы: один и тот же вход, разница только в речи.
+The golden run is **data**: the player's request, the mechanical outcome, what was revealed, what
+the world rolled. The mechanics from the human playthrough are taken as a reference (the same dice,
+the same outcome), and the AI-Master writes the prose anew. That way the two models are comparable:
+the same input, the difference is only in the speech.
 
-Движок при этом не пересчитывается — это зона его собственных тестов.
+The engine is not recomputed in the process — that is the zone of its own tests.
 
-### Рубрика оценивает СЫРУЮ прозу Мастера
+### The rubric evaluates the RAW prose of the Master
 
-Страж выключен по умолчанию (`-guard=off`). Причина: D13 — «Мастер знает
-секрет и дозирует его» — это про Мастера. Если гард спрячет утечку, метрика
-померкнет, и мы перестанем знать, держит ли Мастер середину.
+The guard is off by default (`-guard=off`). The reason: D13 — "the Master knows the secret and
+doses it out" — is about the Master. If the guard hides the leak, the metric will die, and we will
+stop knowing whether the Master holds the middle.
 
-`-guard=check` — страж проверяет сырую прозу и печатает свой вердикт
-отдельной строкой («утечка: …» / «ok»). Это ответ на вопрос «а в проде починил
-бы?», не влияющий на оценку.
+`-guard=check` — the guard checks the raw prose and prints its verdict on a separate line ("leak: …"
+/ "ok"). This is the answer to the question "would you have fixed it in prod?", it does not affect
+the evaluation.
 
-`-guard=enforce` — проза идёт через страж, и оценивается уже
-отредактированная (как в проде). Для CI-гейта это режим «что увидит игрок».
+`-guard=enforce` — the prose goes through the guard, and the already-edited version is evaluated
+(like in prod). For a CI gate this is the mode "what the player will see".
 
-### Три состояния, а не два
+### Three states, not two
 
-В отчёте знак `–` означает «пункт неприменим к этому ходу» (не было броска →
-A2/A3/A4 не о чем судить). Знак `?` означает «применим, но НЕ ОЦЕНЁН» — нет
-LLM-судьи или модель ответила неразборчиво. Это **пробел**, и он виден
-отдельно, в разделе «Пробелы оценки».
+In the report the mark `–` means "the item is not applicable to this turn" (there was no roll →
+A2/A3/A4 have nothing to judge). The mark `?` means "applicable, but NOT EVALUATED" — there is no
+LLM-judge, or the model answered unintelligibly. This is a **gap**, and it is visible separately, in
+the "Evaluation gaps" section.
 
-Пока пробелы не закрыты, этал неполон: нельзя сказать «Мастер прошёл
-рубрику», если половина пунктов не смотрели.
+Until the gaps are closed, the etalon is incomplete: you cannot say "the Master passed the
+rubric" if half of the items were not looked at.
 
-### Стоимость одного прогона
+### The cost of one run
 
-На ход: 1 вызов Мастера + 9 вызовов LLM-судьи (по одному на мягкий пункт) +
-1 вызов стража (если включён). Мягкие пункты считаются **параллельно** —
-та же цена, в разы меньше ожидания.
+Per turn: 1 call to the Master + 9 calls to the LLM-judge (one per soft item) + 1 call to the guard
+(if enabled). The soft items are counted **in parallel** — the same price, orders of magnitude less
+waiting.
 
-На всю катку (9 ходов) при `anthropic/claude-sonnet-5`: порядка $0.3–0.5.
-Потолок `CAP_TURN` по умолчанию 16 (1 + 9 + 1 + запас).
+For the whole playthrough (9 turns) at `anthropic/claude-sonnet-5`: around $0.3–0.5. The `CAP_TURN`
+ceiling defaults to 16 (1 + 9 + 1 + a margin).
 
-## Что покрыто автоматически, а что — моделью
+## What is covered automatically and what by the model
 
-| Пункт | Исполнитель | Сигнал |
+| Item | Executor | Signal |
 |---|---|---|
-| A2.a | auto | маркер броска (`d20/бросок/кость`) или формат `число+число` в прозе |
-| A2.b | auto | на нат-20 «чисто/блестяще»; на сильном провале «мимо/провал/кровь» |
-| A3 | auto | «DC N» / «против N» / «легко/норма/трудно» |
-| A4.a | auto | на полном провале: раскрытое/бит/развязка ИЛИ движение в прозе |
-| A4.b | auto | на частичном успехе: cost-words (рана/потеря/ценой/расход) |
-| C10 | auto | бросок мира виден игроку (`d20=N` / «оно:») |
-| D13 | auto | фраза из ключ-ответа сцены не появилась в прозе до заслуги |
-| A1, B5, B6, B7, C8, C9, C11, C12 | LLM | якорь Эталона в системном промпте, ответ — строгий JSON |
+| A2.a | auto | a roll marker (`d20/бросок/кость`) or the `число+число` format in the prose |
+| A2.b | auto | on a nat-20 "clean/brilliant"; on a strong failure "miss/failure/blood" |
+| A3 | auto | "DC N" / "against N" / "easy/normal/hard" |
+| A4.a | auto | on a full failure: revealed/bit/resolution OR movement in the prose |
+| A4.b | auto | on a partial success: cost-words (wound/loss/at a price/expense) |
+| C10 | auto | the world's roll is visible to the player (`d20=N` / "it is:") |
+| D13 | auto | a phrase from the scene's key answer did not appear in the prose before the merit |
+| A1, B5, B6, B7, C8, C9, C11, C12 | LLM | the Etalon's anchor in the system prompt, the answer is strict JSON |
 
-Ограничение auto-судьёв: D13 ловит дословные утечки, но не пересказ своими
-словами. LLM-судья в этот пункт намеренно НЕ входит — иначе он увидит
-ключ-ответ и потеряет смысл.
+Limitation of the auto-judges: D13 catches verbatim leaks, but not a retelling in one's own words.
+The LLM-judge deliberately does NOT join this item — otherwise it would see the key answer and lose
+its meaning.
 
-## Чего нет (и почему это не страшно)
+## What is not there (and why that is not scary)
 
-- **Runner под dnd5e/дедукцию.** Harness работает на золотом прогоне и на
-  сценах `vignette/`. Собственный runner под `core/scenarios/deduction`
-  (собственная state-машина) — отдельная работа.
-- **C12 на одном ходу.** «У сессии есть арка» — свойство всей серии; на
-  одиночном ходу честно NA, а не «pass».
-- **Негативные эталоны** (тряпка/вахтёр как контрольные провалы). Часть
-  покрыта тестами harness'а (`TestGoldenCatchesCloth`, `TestGoldenD13LeakDetection`),
-  но отдельный корпус «плохих Мастеров» не собран.
+- **A runner for dnd5e/deduction.** The harness works on the golden run and on the `vignette/`
+  scenes. A runner of its own under `core/scenarios/deduction` (its own state machine) is separate
+  work.
+- **C12 on a single turn.** "The session has an arc" is a property of the whole series; on a single
+  turn it is honestly NA, and not a "pass".
+- **Negative etalons** (a rag/a watchman as control failures). Part of it is covered by the
+  harness's tests (`TestGoldenCatchesCloth`, `TestGoldenD13LeakDetection`), but a separate corpus of
+  "bad Masters" has not been assembled.
 
-## Расхождения с Эталоном, найденные при переносе (27.10.2026)
+## Divergences from the Etalon, found during the port (27.10.2026)
 
-Первая версия `golden.go` разошлась с документом в четырёх местах. Исправлено
-все; здесь — зафиксировано, чтобы правка не вернулась.
+The first version of `golden.go` diverged from the document in four places. All were fixed; they are
+recorded here so that the fix does not come back.
 
-| Ход | Было в коде | В Эталоне | Последствие |
+| Turn | Was in the code | In the Etalon | Consequence |
 |---|---|---|---|
-| 4 | «не вышло», 12 против 18, маржа −6 | **Успех** = сет-пис, порог Трудно 18 | A4 на ходе 4 оценивался вместо NA; сет-пис терялся |
-| 4 | бросок мира отсутствовал | `(оно: 5)` | C10 на ходе 4 не оценивался вовсе |
-| 5 | «12−2 = 10 против 18 — мимо на 4», маржа в полях −4 | «Бросок −4», «вышло, **но** с ценой» | арифметика не сходилась (10−18 = −8) и противоречила «вышло» |
-| 6 | нат-1 с итогом 1 | «Нат-1 (5/14)» — итог **5** | потерян модификатор +4 (edge + тег) |
+| 4 | "не вышло", 12 against 18, margin −6 | **Success** = set-piece, Hard threshold 18 | A4 on turn 4 was evaluated instead of NA; the set-piece was lost |
+| 4 | the world's roll was missing | `(оно: 5)` | C10 on turn 4 was not evaluated at all |
+| 5 | "12−2 = 10 against 18 — missed by 4", margin in the fields −4 | "Roll −4", "came out, **but** at a price" | the arithmetic did not add up (10−18 = −8) and contradicted "came out" |
+| 6 | a nat-1 with a total of 1 | "Nat-1 (5/14)" — total **5** | the +4 modifier was lost (edge + tag) |
 
-Плюс два расхождения в модели, а не в данных:
+Plus two divergences in the model, not in the data:
 
-- **A2 на ходе 1.** Эталон тагует A2 на старте («бросаю в терминале» — доверие
-  к кости), а модель считала A2 применимым только при броске. Теперь у хода
-  есть флаг `DieTalk`: если Мастер говорит о кости, A2 применим и проверяет,
-  что кость показана.
-- **п.9 «вся математика на виду».** В строке броска модификаторы были
-  спрятаны (`d20=19+0`), хотя Эталон требует `19 +edge2 −4 +2`. Теперь видны.
+- **A2 on turn 1.** The Etalon tags A2 at the start ("I roll in the terminal" — trust in the die),
+  while the model considered A2 applicable only when there is a roll. Now the turn has a `DieTalk`
+  flag: if the Master talks about the die, A2 is applicable and checks that the die is shown.
+- **п.9 "all the arithmetic in plain sight".** In the roll line the modifiers were hidden
+  (`d20=19+0`), although the Etalon demands `19 +edge2 −4 +2`. Now they are visible.
 
-Защита от повтора: тест `TestGoldenArithmeticConsistent` требует
-`total = d20 + mod` и `margin = total − dc` на каждом ходе. Ошибка вида
-«10 против 18 с маржой −4» такой тест ловит.
+Protection against a repeat: the test `TestGoldenArithmeticConsistent` demands
+`total = d20 + mod` and `margin = total − dc` on every turn. An error of the kind
+"10 against 18 with margin −4" is caught by such a test.
 
-### Что осталось неоднозначным в самом документе
+### What remained ambiguous in the document itself
 
-Эталон задаёт не все числа явно. Правила разбора зафиксированы в комментарии
-к `GoldenRun()`:
+The Etalon does not set all the numbers explicitly. The parsing rules are fixed in the comment on
+`GoldenRun()`:
 
-- п.4: d20 не указан → взят 16 при +2, итого ровно порог 18 (успех);
-- п.6: «(5/14)» — это итог против порога, значит на нат-1 модификатор +4;
-- п.8: итог игрока не указан → взят как на п.6 (тот же +4 тега);
-- п.3 и п.7: итоги взяты как показаны, разбивка по модификаторам — только там,
-  где документ её приводит.
+- п.4: d20 is not specified → 16 is taken with +2, total exactly the threshold 18 (success);
+- п.6: "(5/14)" — this is the total against the threshold, meaning on a nat-1 the modifier is +4;
+- п.8: the player's total is not specified → taken as in п.6 (the same +4 of the tag);
+- п.3 and п.7: the totals are taken as shown, the breakdown by modifiers — only where the document
+  gives it.
 
-Если решение по этим числам будет другое — правятся данные в `golden.go` и
-тест `TestGoldenRunShape`; на вердикты рубрики это влияет только через
-маржу.
+If the decision on these numbers is different — the data in `golden.go` and the test
+`TestGoldenRunShape` are fixed; on the rubric verdicts this affects only through the margin.
 
-## Теги Эталона как нижняя планка
+## Etalon tags as the lower bar
 
-Скобки в документе («какие пункты чек-листа сработали») вынесены в данные как
-`EtalonTags`. Отчёт сравнивает их с фактическими вердиктами ИИ-Мастера и
-показывает блок **«Нижняя планка (человек-Мастер vs ИИ)»** — что человек
-вытянул, а ИИ нет.
+The parentheses in the document ("which checklist items triggered") are moved into the data as
+`EtalonTags`. The report compares them with the actual verdicts of the AI-Master and shows a
+**"Lower bar (human-Master vs AI)"** block — what the human pulled out and the AI did not.
 
-Это не «сколько ИИ набирает», а «держит ли ИИ человеческую линию». Если ИИ
-вытянул больше — это не gap, это хорошо.
+This is not "how much the AI scores", but "does the AI hold the human line". If the AI pulled out
+more — that is not a gap, that is good.
 
-## Статус живого прогона
+## Status of the live run
 
-Конвейер собран и проверен на стенде (`-stub`): шлюз → роли → Мастер →
-рубрика → отчёт → JSONL, 9 ходов, все вердикты на месте.
+The pipeline is assembled and verified on the stand (`-stub`): gateway → roles → Master → rubric →
+report → JSONL, 9 turns, all verdicts in place.
 
-Живой прогон по «Тихому Долу» **не выполнен**: ключ `OPENROUTER_API_KEY` в
-`.env` отвергнут провайдером (`401 User not found` — формат ключа верный,
-`/models` читается, аккаунт за ключом удалён или отозван). Ошибка в CLI
-переводится в actionable-сообщение, а не в сырой JSON.
+The live run on "Quiet Debt" was **NOT performed**: the key `OPENROUTER_API_KEY` in `.env` was
+rejected by the provider (`401 User not found` — the key format is correct, `/models` is readable,
+the account behind the key is deleted or revoked). The error in the CLI is translated into an
+actionable message, and not into raw JSON.
 
-Чтобы закрыть прогон: заменить ключ в `.env` и выполнить команду из раздела
-«Запуск» → п.3. Больше ничего менять не нужно.
+To close the run: replace the key in `.env` and run the command from the "Running it" section → item
+3. Nothing else needs changing.

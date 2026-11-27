@@ -1,101 +1,107 @@
-# Свободный диалог и не-блокирующее исследование. План для Claude Code
+# Free Dialogue and Non-Blocking Exploration. Plan for Claude Code
 
-Дата: 2026-08-21
-Дизайн: `docs/superpowers/specs/2026-08-21-free-dialogue-nonblocking-design.md`
+Date: 2026-08-21
+Design: `docs/superpowers/specs/2026-08-21-free-dialogue-nonblocking-design.md`
 ADR: `docs/adr/0003-threat-model-free-dialogue.md` (№1, №3)
-Исполнитель: локальный Claude Code (Go 1.26, `go test ./...`)
+Executor: local Claude Code (Go 1.26, `go test ./...`)
 
-## Как запускать
+## How to run
 
-> Прочитай `docs/adr/0003-threat-model-free-dialogue.md`,
-> `docs/superpowers/specs/2026-08-21-free-dialogue-nonblocking-design.md` и этот
-> план. Выполни **Фазу 1**, TDD. После фазы — `go test ./...`, коммить на
-> зелёном. К следующей фазе — с моего слова.
+> Read `docs/adr/0003-threat-model-free-dialogue.md`,
+> `docs/superpowers/specs/2026-08-21-free-dialogue-nonblocking-design.md` and this
+> plan. Execute **Phase 1**, TDD. After the phase — `go test ./...`, commit on
+> green. Next phase — on my word.
 
-## Инварианты (во всех фазах)
+## Invariants (in all phases)
 
-1. Нет исхода-тупика: всякий ввод приземляется в фикшен.
-2. Свободная проба не меняет канон, кроме как через валидируемый путь ядра.
-3. Аффордансы — из read-scope, никогда из `truth`; набор детерминирован.
-4. Граница домена цела; `e2e/architecture_test.go` зелёный.
-5. `go test ./...` зелёный после каждой фазы.
-
----
-
-## Фаза 1 — Свободная проба вместо тупика
-
-Тронуть `intent/`:
-- `intent/schema.go`: добавить исход `free_probe` (что игрок пробует, коротким
-  описанием) — рядом с `intent|clarify|unsupported`. `unsupported` перестаёт быть
-  тупиком: оставить как внутренний сигнал, но `Interpret` его больше не отбивает.
-- `intent/parser.go` `validate`/`Result`: невокабулярный ввод → `free_probe`
-  (с текстом пробы), а не `Candidate`-отказ.
-- `intent/parser.go` `GameInterpreter.Interpret`: ветку `Candidate` («так не
-  получится: …») заменить на возврат пробы наверх (новый тип результата
-  интерпретатора: действие | реплика | **проба** | уточнение-в-характере).
-- `cli/` (`interpret.go`/`repl.go`): принять пробу и передать её на разрешение
-  (Фаза 2).
-
-Тесты (с `llm/fake.go`): невокабулярный ввод даёт пробу, не отказ; речь к NPC
-по-прежнему → `say`; механическое действие → интент как раньше.
+1. There is no dead-end outcome: any input lands in fiction.
+2. A free attempt does not change the canon, except through a validated path of
+   the core.
+3. Affordances are from the read-scope, never from `truth`; the set is
+   deterministic.
+4. The domain boundary is intact; `e2e/architecture_test.go` is green.
+5. `go test ./...` is green after each phase.
 
 ---
 
-## Фаза 2 — Разрешение свободной пробы
+## Phase 1 — Free attempt instead of a dead end
 
-Тронуть `core/`, `cli/` (и `master/`, если готов):
-- `core`: `ProbeTargets(scene) ` / проверка «относится ли текст пробы к
-  авторской цели/гейту в сцене» — по именам пропов/сущностей/предметов
-  (переиспользовать `naming.Resolve`). Если да — собрать интент и провести
-  обычным `Apply` (канон меняется валидируемо).
-- Иначе — **чистая проба**: Мастер (нарратор) описывает отклик из сцены/канона;
-  канон не трогается. Guard/ограничение: реплика пробы не выдаёт факт дела и не
-  меняет состояние (по грани ADR-0003; полноценный consistency-guard — отдельная
-  спека).
-- Свободная проба **тратит ход по своей природе?** Нет: наблюдение бесплатно
-  (как `look`/`survey` в ядре). Если проба совпала с авторским действием — цена
-  по глаголу, как обычно.
+Touch `intent/`:
+- `intent/schema.go`: add the outcome `free_probe` (what the player tries, in a
+  short description) — next to `intent|clarify|unsupported`. `unsupported` stops
+  being a dead end: keep it as an internal signal, but `Interpret` no longer
+  rejects on it.
+- `intent/parser.go` `validate`/`Result`: non-vocabulary input → `free_probe`
+  (with the text of the attempt), not a `Candidate` rejection.
+- `intent/parser.go` `GameInterpreter.Interpret`: replace the `Candidate` branch
+  ("that won't work: …") with returning the attempt upwards (a new type of
+  interpreter result: action | line | **attempt** | clarification-in-character).
+- `cli/` (`interpret.go`/`repl.go`): accept the attempt and pass it on to
+  resolution (Phase 2).
 
-Тесты: проба, совпавшая с пропом/холдером, резолвится ядром и (при успехе) меняет
-канон; несовпавшая — только повествование, канон не изменился (проверить стор до/
-после).
-
----
-
-## Фаза 3 — Генератор аффордансов
-
-Тронуть `core`/`cli` (детерминированный набор), опц. `actor`/`master` (оживление):
-- `core`/`cli`: `Affordances(game) []Affordance` — детерминированный набор из
-  read-scope: присутствующие NPC, известные темы, цели сцены, достижимые узлы,
-  носимые предметы; где есть гейт с проверкой — `Affordance` с тегом класса и
-  порогом-от-позиции. 2–4 штуки, стабильный порядок.
-- Leak-тест: в набор не попадает ничего из `truth`/гейтнутого-неизвестного.
-- (Опц.) оживить формулировку через актёра/Мастера — но это в аудит, не в набор.
-
-Тесты: набор строится из состояния детерминированно; leak-тест; опция-проверка
-несёт верный класс и порог.
+Tests (with `llm/fake.go`): non-vocabulary input yields an attempt, not a
+rejection; speech to an NPC still → `say`; a mechanical action → an intent as
+before.
 
 ---
 
-## Фаза 4 — Консольный UX: номер или свободный текст
+## Phase 2 — Resolving a free attempt
 
-Тронуть `cli/repl.go`, `cli/render.go`:
-- Каждый ход печатать: отклик/сцена → нумерованный список аффордансов →
-  приглашение ввода.
-- Ввод: число разворачивается в соответствующий интент/пробу; иначе — свободный
-  текст прежним путём. И то, и другое — единый путь применения.
-- Команда `help`/подсказка отражает, что можно и числом, и словами.
+Touch `core/`, `cli/` (and `master/`, if ready):
+- `core`: `ProbeTargets(scene) ` / the check "does the text of the attempt
+  concern an authored target/gate in the scene" — by the names of
+  props/entities/items (reuse `naming.Resolve`). If yes — assemble an intent
+  and run an ordinary `Apply` (the canon changes validly).
+- Otherwise — **a pure attempt**: the Master (narrator) describes a response
+  from the scene/canon; the canon is untouched. Guard/restriction: the reply of
+  the attempt does not give away a fact of the case and does not change the
+  state (along the ADR-0003 edge; a full consistency guard — a separate spec).
+- Does a free attempt **spend a turn by its nature?** No: observation is free
+  (like `look`/`survey` in the core). If the attempt matched an authored
+  action — the price is by the verb, as usual.
 
-Тесты: ввод номера даёт тот же интент, что развёрнутая опция; свободный текст
-работает как прежде; смешанный прогон (числа + текст) воспроизводится.
+Tests: an attempt matching a prop/holder is resolved by the core and (on
+success) changes the canon; a non-matching one — narration only, the canon did
+not change (check before/after).
 
-## Фаза 5 — Живая проверка
+---
 
-`--nl`-прогон: невокабулярные пробы приземляются в фикшен, а не в отказ; аффордансы
-похожи на Divinity и не спойлерят; свободный текст и номера равноправны.
+## Phase 3 — The affordance generator
 
-## Дальше (не в этой работе)
+Touch `core`/`cli` (deterministic set), optionally `actor`/`master` (enlivening):
+- `core`/`cli`: `Affordances(game) []Affordance` — a deterministic set from the
+  read-scope: present NPCs, known topics, scene targets, reachable nodes,
+  carryable items; where there is a gate with a check — an `Affordance` with a
+  class tag and a threshold-from-position. 2–4 of them, stable order.
+- Leak test: nothing from `truth`/gated-unknown gets into the set.
+- (Optionally) enliven the wording via the actor/Master — but that goes into the
+  audit, not into the set.
 
-Остальные пункты ADR-0003: consistency-guard по состоянию (анти-газлайт),
-классификатор инъекций (`RoleModeration`), ослабление закрытого набора ходов
-актёра, LLM-оживление формулировок аффордансов.
+Tests: the set is built from the state deterministically; leak test; the
+check-option carries the correct class and threshold.
+
+---
+
+## Phase 4 — Console UX: number or free text
+
+Touch `cli/repl.go`, `cli/render.go`:
+- Print every turn: response/scene → numbered list of affordances → input
+  invitation.
+- Input: a number is unfolded into the corresponding intent/attempt; otherwise
+  — free text by the previous path. Both — a single application path.
+- The `help` command/hint reflects that both a number and words are possible.
+
+Tests: entering a number gives the same intent as the unfolded option; free
+text works as before; a mixed run (numbers + text) reproduces.
+
+## Phase 5 — Live check
+
+An `--nl` run: non-vocabulary attempts land in fiction, not in a rejection;
+affordances look like Divinity's and do not spoil; free text and numbers are
+equal.
+
+## Further (not in this work)
+
+The remaining items of ADR-0003: the state-based consistency guard
+(anti-gaslight), the injection classifier (`RoleModeration`), loosening the
+actor's closed set of moves, LLM-enlivened affordance wording.

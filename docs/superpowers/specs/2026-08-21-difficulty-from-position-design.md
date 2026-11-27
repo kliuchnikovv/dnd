@@ -1,106 +1,116 @@
-# Порог от позиции: ядро судит несудимое действие. Дизайн
+# Threshold from Position: the core judges the unjudgeable action. Design
 
-Дата: 2026-08-21
-Модуль: `github.com/kliuchnikovv/dnd`
-Статус: согласован, готов к плану
-Основание: `docs/adr/0001-layered-world-trusted-core.md`, action item №3
-Предшественники: `2026-08-18-m1a-console-detective-design.md`
+Date: 2026-08-21
+Module: `github.com/kliuchnikovv/dnd`
+Status: agreed, ready for the plan
+Basis: `docs/adr/0001-layered-world-trusted-core.md`, action item №3
+Predecessors: `2026-08-18-m1a-console-detective-design.md`
 
-## 1. Повод
+## 1. Occasion
 
-Катка вживую уткнулась в две сцепленные дыры. Игрок делал импровизированные
-действия («воткнуть стрелу в узел», «резать оболочку»), которых нет в авторском
-гейте, — и Мастер (я) ставил порог Легко/Норма/Трудно на глаз, из фикшена. Это
-прямо нарушает принцип ADR-0001: **рассказчик бесправен над костью**. Порог
-должен ставить ядро детерминированно, иначе живой Мастер двигает матожидание
-броска, а вместе с ним — исход.
+A live session ran into two interlocked holes. The player was making improvised
+actions ("stick the arrow into the node", "cut the shell") that are not in the
+authored gate, — and the Master (me) was setting the Easy/Normal/Hard threshold
+by eye, out of fiction. This directly violates the ADR-0001 principle: **the
+narrator has no power over the die**. The threshold must be set by the core
+deterministically, otherwise a live Master moves the expectation of the roll,
+and with it the outcome.
 
-Сейчас `Resolve` берёт порог только из `view.GateThreshold` (авторский). У
-несудимого действия гейта нет → порог всегда «Норма» (14), а позиция входит лишь
-через ситуативные модификаторы (±4, кламп). То есть удар по открытому в упор ядру
-и та же попытка в невыгодной позиции получают одну базовую сложность — позиция не
-двигает **порог**, только слагаемое.
+Today `Resolve` takes the threshold only from `view.GateThreshold` (authored).
+An unjudgeable action has no gate → the threshold is always "Normal" (14), and
+position enters only through situational modifiers (±4, clamped). That is, a
+strike at an open target point-blank and the same attempt in an unfavourable
+position get the same base difficulty — position does not move the
+**threshold**, only an addend.
 
-## 2. Решение
+## 2. Decision
 
-Ввести в слой правил **детерминированную функцию сложности от состояния** —
-`DifficultyFor(intent, view) → easy|normal|hard` — которая назначает порог, когда
-авторского нет. Приоритет:
+Introduce into the rules layer a **deterministic difficulty function from the
+state** — `DifficultyFor(intent, view) → easy|normal|hard` — which assigns the
+threshold when there is no authored one. Priority:
 
-1. **Авторский гейт сильнее.** Если `view.GateThreshold` задан — берётся он.
-   Автор дела назначает сложность точнее формулы; это сохранённое расхождение из
-   M1a, ADR его не отменяет.
-2. **Иначе — функция от позиции.** База «Норма». Ступень к «Трудно» при активном
-   противодействии; ступень к «Легко» при подготовленном преимуществе. Ровно как
-   в §7.1 исходной спеки, но теперь это код, а не «на усмотрение».
+1. **The authored gate is stronger.** If `view.GateThreshold` is set — it is
+   taken. The author of the case assigns the difficulty more precisely than the
+   formula; this is the preserved divergence from M1a, the ADR does not cancel
+   it.
+2. **Otherwise — the function from position.** The base is "Normal". A step
+   towards "Hard" with active opposition; a step towards "Easy" with prepared
+   advantage. Exactly as in §7.1 of the original spec, but now it is code, not
+   "at the discretion" of anyone.
 
-Рассказчик в выборе порога не участвует **никак** — ни прямо, ни через
-подсказку. Это и есть ADR-0001 в малом: LLM предлагает действие, ядро судит.
+The narrator does not participate in the threshold choice **at all** — neither
+directly, nor through a hint. This is ADR-0001 in miniature: the LLM proposes an
+action, the core judges it.
 
-## 3. Что двигает порог (закрытый список, детерминированно)
+## 3. What moves the threshold (a closed list, deterministic)
 
-Функция читает то, что уже есть в `SceneView`, плюс два новых сигнала. Ни одного
-«на глаз».
+The function reads what already exists in `SceneView`, plus two new signals. Not
+a single "by eye".
 
-**К «Трудно» (активное противодействие):**
-- цель активно сопротивляется этому действию — новый флаг `view.Opposed`
-  (у цели есть воля и намерение мешать: враг в бою, несогласный противник);
-- действие идёт против среды, которую нечем компенсировать (adverse-тег узла без
-  инструмента) — уже выражается модификатором, но для несудимого действия
-  усиливает и порог.
+**Towards "Hard" (active opposition):**
+- the target actively resists this action — a new flag `view.Opposed` (the
+  target has the will and the intention to hinder: an enemy in combat, a
+  disagreeing opponent);
+- the action goes against the environment, which cannot be compensated for (the
+  adverse tag of the node without a tool) — already expressed by a modifier, but
+  for an unjudgeable action it strengthens the threshold as well.
 
-**К «Легко» (подготовленное преимущество):**
-- цель открыта/беспомощна — новый флаг `view.Exposed`
-  (оглушена, связана, ядро наружу, в упор и не защищается);
-- действие по инертному объекту без противодействия (резать сухую кожуру,
-  выбить трухлявую дверь) — отсутствие `Opposed` при явном рычаге.
+**Towards "Easy" (prepared advantage):**
+- the target is open/helpless — a new flag `view.Exposed` (deafened, bound, the
+  core exposed, point-blank and not defending);
+- the action on an inert object without opposition (cutting dry peel, kicking
+  out a rotten door) — the absence of `Opposed` with an explicit lever.
 
-**Нейтрально → «Норма».** Всё, что не подпадает ни под одно.
+**Neutral → "Normal".** Everything that falls under none of them.
 
-Сдвиг **на одну ступень** и не больше: две ступени вниз сделали бы попадание
-автоматическим, две вверх — невозможным. Ступенчатость грубее, чем ±4 слагаемого,
-и это правильно: порог задаёт класс задачи, слагаемое — тонкую настройку позиции.
-Оба складываются, как и сегодня.
+A shift of **one step** and no more: two steps down would make a hit automatic,
+two up — impossible. Stepping is coarser than the ±4 addend, and that is
+correct: the threshold sets the class of the task, the addend — the fine tuning
+of position. Both add up, as today.
 
-## 4. Импровизация: как несудимое действие вообще доходит до броска
+## 4. Improvisation: how the unjudgeable action reaches the roll at all
 
-Порог — половина. Чтобы импровизацию можно было *сделать*, ей нужен **класс**
-(для кости и таксономии цены провала). Это сиблинг-задача, и граница ответственности
-такая:
+The threshold is half. For an improvisation to be *doable*, it needs a **class**
+(for the die and the taxonomy of failure cost). This is a sibling task, and the
+boundary of responsibility is this:
 
-- **Парсер (над доменом) предлагает** класс глагола для свободного действия: либо
-  маппит на существующий глагол, либо возвращает импровизацию с предложенным
-  классом (`attack`/`skill`/`move`/…). Предложение недоверенное.
-- **Ядро валидирует и судит:** легально ли действие в этой позиции, какой порог
-  (эта функция), какой бросок и какая цена провала. Класс от парсера ядро
-  принимает как *подсказку о форме*, но легальность и порог решает само.
+- **The parser (above the domain) proposes** a verb class for a free action:
+  either it maps onto an existing verb, or it returns an improvisation with a
+  proposed class (`attack`/`skill`/`move`/…). The proposal is untrusted.
+- **The core validates and judges:** is the action legal in this position, which
+  threshold (this function), which roll and which failure cost. The core
+  accepts the class from the parser as a *hint about form*, but legality and
+  threshold are decided by the core itself.
 
-Так свободный ввод перестаёт быть дырой: он упирается в ядерную проверку. Полная
-модель импровизированного глагола (расширяемый реестр против фиксированного
-набора классов) — отдельный дизайн; здесь фиксируем только, что **порог для него
-ставит ядро этой функцией**, а не Мастер.
+That way free input stops being a hole: it runs into a core check. The full
+model of an improvised verb (an extensible registry versus a fixed set of
+classes) is a separate design; here we fix only that **the threshold for it is
+set by the core with this function**, and not by the Master.
 
-## 5. Инварианты
+## 5. Invariants
 
-1. **Детерминизм.** `DifficultyFor` — чистая функция от `(intent, view)`, как
-   `Situational`. Один и тот же `(seed, view)` даёт один и тот же порог.
-2. **Рассказчик бесправен над костью.** Ни один вход функции не приходит от LLM-
-   нарратора. `Opposed`/`Exposed` выставляет ядро из состояния боя/сцены, не текст
-   модели.
-3. **Авторский гейт не трогаем.** Судимое авторским порогом действие ведёт себя
-   ровно как сегодня; e2e «Гавани» и распределение исходов остаются зелёными.
-4. **Граница домена.** Функция живёт в `rules/threshold`, `core` её не импортирует
-   (как и весь ruleset). `architecture_test` зелёный.
-5. **Измеримость, не «на глаз».** Порог-фактор, срабатывающий почти всегда, — это
-   ошибка, и её ловит тест частоты, как `FactorNames`/тест факторов сегодня.
+1. **Determinism.** `DifficultyFor` is a pure function of `(intent, view)`, like
+   `Situational`. The same `(seed, view)` gives the same threshold.
+2. **The narrator has no power over the die.** Not a single input of the
+   function comes from the LLM-narrator. `Opposed`/`Exposed` are set by the core
+   from the state of combat/scene, not by the text of the model.
+3. **The authored gate is untouched.** An action judged by the authored
+   threshold behaves exactly as today; the e2e "Harbour" and the distribution of
+   outcomes stay green.
+4. **Domain boundary.** The function lives in `rules/threshold`, `core` does not
+   import it (nor the whole ruleset). `architecture_test` is green.
+5. **Measurability, not "by eye".** A threshold factor that fires almost always
+   is a bug, and the frequency test catches it, like `FactorNames`/the factor
+   test today.
 
-## 6. Границы
+## 6. Boundaries
 
-Есть: функция сложности от позиции для несудимого действия, флаги
-`Opposed`/`Exposed` в `SceneView`, приоритет авторского гейта, тест частоты
-порога, граница ответственности с парсером по импровизации.
+Present: the difficulty-from-position function for an unjudgeable action, the
+`Opposed`/`Exposed` flags in `SceneView`, the priority of the authored gate, the
+threshold frequency test, the boundary of responsibility with the parser over
+improvisation.
 
-Нет намеренно: полная модель импровизированного реестра глаголов; called-shot и
-части цели; дистанция/досягаемость оружия; sustain/длящиеся действия;
-совмещённые действия. Всё это — отдельные пункты после этого фундамента (см.
-находки катки).
+Intentionally absent: the full model of an improvised verb registry; called
+shots and body parts; weapon range/reachability; sustains/continuing actions;
+combined actions. All of these — separate items after this foundation (see the
+findings of the session).

@@ -2,93 +2,93 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Консольный прототип детективной игры на Go — одно рукописное дело, проходимое от первой сцены до верного обвинения, без единого вызова LLM.
+**Goal:** A console prototype of a detective game in Go — one hand-written case, passable from the first scene to the correct accusation, without a single LLM call.
 
-**Architecture:** Два независимых слоя. `core` держит граф фактов, знание парти, корроборацию, часы, обвинение и таксономию цены провала; `rules/threshold` держит лист персонажа, модификаторы и бросок. Шов — интерфейс `RuleSystem.Resolve(Intent, SceneView, Dice) Resolution`. Ядро никогда не видит кости, правила никогда не видят граф фактов и `truth`.
+**Architecture:** Two independent layers. `core` holds the fact graph, party knowledge, corroboration, clocks, the accusation and the taxonomy of failure costs; `rules/threshold` holds the character sheet, the modifiers and the roll. The seam is the interface `RuleSystem.Resolve(Intent, SceneView, Dice) Resolution`. The core never sees dice, the rules never see the fact graph and `truth`.
 
-**Tech Stack:** Go 1.26, стандартная библиотека. Внешних зависимостей нет ни одной.
+**Tech Stack:** Go 1.26, standard library. Not a single external dependency.
 
 **Spec:** `docs/superpowers/specs/2026-08-18-m1a-console-detective-design.md`
 
 ## Global Constraints
 
-- Go 1.26, `module github.com/kliuchnikovv/dnd`. **Ни одной внешней зависимости** — `go.sum` остаётся пустым.
-- **`core` не импортирует `rules`.** Проверяется тестом через `go list -deps ./core`.
-- **`core` не импортирует `math/rand` и не содержит строк `d20`, `grit +`, имён атрибутов.** Проверяется grep-тестом.
-- Направление зависимостей: `cli → core → store`, `cli → rules/threshold`, `rules/threshold → core`, `cases → core`. `store` не импортирует ничего из проекта.
-- **Ни одного сетевого импорта** (`net/http`, `net`) и ни одного вызова модели во всём репозитории. Проверяется тестом.
-- Ни одного флакающего теста: распределение исходов считается точным перебором 20 граней, а не сэмплированием.
-- Все тексты, видимые игроку, берутся из `flavour` дела по ключу. Код не конкатенирует прозу.
-- Порог — закрытое множество: `Легко 10`, `Норма 14`, `Трудно 18`.
-- Классы исхода: маржа ≥ +5 крит, 0…+4 успех, −1…−4 частично, ≤ −5 провал. Нат-20 — ступень вверх, нат-1 — ступень вниз.
-- Корроборация: `p = 0.5` на источник, `1 − Π(1 − pᵢ)`, порог действенности `0.8`.
-- Ситуативные модификаторы суммируются и клампятся в `±4`.
-- Маржа ≤ −10 удваивает список цены провала.
+- Go 1.26, `module github.com/kliuchnikovv/dnd`. **Not a single external dependency** — `go.sum` stays empty.
+- **`core` does not import `rules`.** Checked by a test via `go list -deps ./core`.
+- **`core` does not import `math/rand` and contains no strings `d20`, `grit +`, attribute names.** Checked by a grep test.
+- Dependency direction: `cli → core → store`, `cli → rules/threshold`, `rules/threshold → core`, `cases → core`. `store` imports nothing from the project.
+- **Not a single network import** (`net/http`, `net`) and not a single model call in the whole repository. Checked by a test.
+- Not a single flaky test: the outcome distribution is computed by exact enumeration of 20 faces, not by sampling.
+- All texts visible to the player are taken from the case `flavour` by key. The code does not concatenate prose.
+- The threshold is a closed set: `Легко 10`, `Норма 14`, `Трудно 18`.
+- Outcome classes: margin ≥ +5 crit, 0…+4 success, −1…−4 partial, ≤ −5 failure. Nat-20 is a step up, nat-1 is a step down.
+- Corroboration: `p = 0.5` per source, `1 − Π(1 − pᵢ)`, effectiveness threshold `0.8`.
+- Situational modifiers are summed and clamped to `±4`.
+- A margin of ≤ −10 doubles the failure cost list.
 
-## Уточнения спеки, зафиксированные здесь
+## Spec clarifications, fixed here
 
-Три места, где спека оставляла свободу, и реализация её снимает. Это не отход от спеки, а её доведение до кода:
+Three places where the spec left freedom, and the implementation removes it. This is not a departure from the spec, but its bringing down to code:
 
-1. **RNG живёт в отдельном пакете `dice/`, не в `core`.** Спека §4 относит RNG к ядру, но проверка шва §5.5 запрещает `math/rand` в `core/`. Обе цели выполняются так: `core` объявляет интерфейс `Dice`, пакет `dice` реализует именованные стримы.
-2. **ID-типы и строки таблиц живут в `store`, `core` импортирует `store`.** Иначе стрелка `core → store` из §4 разворачивается в цикл.
-3. **Слоты обвинения оперируют токенами, не `FactID`.** Спека §6.2 типизирует поля `Truth` как `FactID`, но «кто» — это сущность, а «почему» — мотив; факт лишь *открывает* токен. Вводится `type Token string`; связь «токен доступен под собранный факт» задаётся в данных дела таблицей `accusation_tokens`.
+1. **The RNG lives in a separate package `dice/`, not in `core`.** The spec §4 assigns the RNG to the core, but the seam check of §5.5 forbids `math/rand` in `core/`. Both goals are met like this: `core` declares the interface `Dice`, the package `dice` implements named streams.
+2. **The ID types and the table rows live in `store`, `core` imports `store`.** Otherwise the arrow `core → store` from §4 turns into a cycle.
+3. **The accusation slots operate on tokens, not `FactID`.** The spec §6.2 types the `Truth` fields as `FactID`, but "who" is an entity, and "why" is a motive; a fact only *opens* a token. A `type Token string` is introduced; the relation "a token is available under a collected fact" is given in the case data by the `accusation_tokens` table.
 
 ---
 
-## Структура файлов
+## File structure
 
 ```
 go.mod
-store/ids.go              типы идентификаторов
-store/rows.go             строки таблиц, колонка в колонку со схемой Postgres
-store/db.go               DB — набор таблиц + запросы по ним
-dice/streams.go           именованные RNG-стримы от seed
-core/verbs.go             реестр 30 глаголов, классы, флаг броска
+store/ids.go              identifier types
+store/rows.go             table rows, column for column with the Postgres schema
+store/db.go               DB — a set of tables + queries over them
+dice/streams.go           named RNG streams from a seed
+core/verbs.go             registry of 30 verbs, classes, roll flag
 core/intent.go            Intent, Args
 core/scene.go             SceneView
 core/resolution.go        Outcome, CostKind, Mutation, RollLog, Resolution, Dice, RuleSystem
-core/knowledge.go         party_knowledge, банк тем, корроборация
-core/clocks.go            тик часов и срабатывание последствия
-core/accusation/truth.go  Truth с редакцией, Form, Check
-core/turn.go              Apply — пятишаговый ход
-core/mutate.go            применение Mutation и исполнение CostKind
-rules/threshold/sheet.go  лист персонажа, теги, применимость
-rules/threshold/mods.go   порог и ситуативные модификаторы
-rules/threshold/resolve.go Resolve, grit, нат-20/нат-1
-rules/threshold/cost.go    выбор цены провала по классу глагола
-cases/schema.go           JSON-форма дела
-cases/load.go             загрузчик
-cases/validate.go         валидатор инвариантов
-cases/harbour/case.json   рукописное дело
-cases/harbour/walkthrough.txt  прохождение до верного обвинения
-cli/parse.go              парсер команд
-cli/render.go             рендер сцены, facts, state, clocks
-cli/repl.go               REPL и скриптовый режим
-cmd/dnd/main.go           флаги и точка входа
+core/knowledge.go         party_knowledge, topic bank, corroboration
+core/clocks.go            clock tick and consequence firing
+core/accusation/truth.go  Truth with redaction, Form, Check
+core/turn.go              Apply — the five-step turn
+core/mutate.go            application of Mutation and execution of CostKind
+rules/threshold/sheet.go  character sheet, tags, applicability
+rules/threshold/mods.go   threshold and situational modifiers
+rules/threshold/resolve.go Resolve, grit, nat-20/nat-1
+rules/threshold/cost.go    choosing the failure cost by verb class
+cases/schema.go           JSON form of a case
+cases/load.go             loader
+cases/validate.go         validator of invariants
+cases/harbour/case.json   hand-written case
+cases/harbour/walkthrough.txt  walkthrough to the correct accusation
+cli/parse.go              command parser
+cli/render.go             render of scene, facts, state, clocks
+cli/repl.go               REPL and scripted mode
+cmd/dnd/main.go           flags and entry point
 ```
 
 ---
 
-### Task 1: Модуль, ID-типы и строки таблиц
+### Task 1: Module, ID types and table rows
 
 **Files:**
 - Create: `go.mod`, `store/ids.go`, `store/rows.go`
 - Test: `store/rows_test.go`
 
 **Interfaces:**
-- Consumes: ничего
-- Produces: `store.FactID`, `store.EntityID`, `store.NodeID`, `store.ClockID`, `store.CharacterID`, `store.Token` (все `string`); структуры `store.Fact`, `store.Gate`, `store.FactHolder`, `store.FactUnlock`, `store.Entity`, `store.Location`, `store.Relation`, `store.Knowledge`, `store.Clock`, `store.Character`
+- Consumes: nothing
+- Produces: `store.FactID`, `store.EntityID`, `store.NodeID`, `store.ClockID`, `store.CharacterID`, `store.Token` (all `string`); the structs `store.Fact`, `store.Gate`, `store.FactHolder`, `store.FactUnlock`, `store.Entity`, `store.Location`, `store.Relation`, `store.Knowledge`, `store.Clock`, `store.Character`
 
-- [ ] **Step 1: Создать модуль**
+- [ ] **Step 1: Create the module**
 
 ```bash
 cd /Users/kliuchnikovv/go/src/github.com/kliuchnikovv/dnd
 go mod init github.com/kliuchnikovv/dnd
 ```
 
-- [ ] **Step 2: Написать падающий тест**
+- [ ] **Step 2: Write the failing test**
 
-Файл `store/rows_test.go`. Тест проверяет ровно одно: строки таблиц сериализуются в JSON теми именами колонок, которые потом станут колонками Postgres. Это не тавтология — именно здесь ловятся расхождения схемы.
+File `store/rows_test.go`. The test checks exactly one thing: the table rows serialize into JSON with the same column names that will later become the Postgres columns. This is not a tautology — this is exactly where schema discrepancies are caught.
 
 ```go
 package store
@@ -130,12 +130,12 @@ func TestKnowledgeCarriesSource(t *testing.T) {
 }
 ```
 
-- [ ] **Step 3: Прогнать тест, убедиться что падает**
+- [ ] **Step 3: Run the test, make sure it fails**
 
 Run: `go test ./store/ -run 'TestFactHolderJSONTags|TestKnowledgeCarriesSource' -v`
 Expected: FAIL — `undefined: FactHolder`, `undefined: Knowledge`
 
-- [ ] **Step 4: Написать `store/ids.go`**
+- [ ] **Step 4: Write `store/ids.go`**
 
 ```go
 // Package store держит строки таблиц в памяти. Структура повторяет будущую
@@ -157,7 +157,7 @@ type (
 )
 ```
 
-- [ ] **Step 5: Написать `store/rows.go`**
+- [ ] **Step 5: Write `store/rows.go`**
 
 ```go
 package store
@@ -263,12 +263,12 @@ type Character struct {
 }
 ```
 
-- [ ] **Step 6: Прогнать тест, убедиться что проходит**
+- [ ] **Step 6: Run the test, make sure it passes**
 
 Run: `go test ./store/ -v`
 Expected: PASS
 
-- [ ] **Step 7: Коммит**
+- [ ] **Step 7: Commit**
 
 ```bash
 git add go.mod store/
@@ -277,17 +277,17 @@ git commit -m "feat(store): ID-типы и строки таблиц по схе
 
 ---
 
-### Task 2: Таблицы `store.DB` и запросы по ним
+### Task 2: The `store.DB` tables and queries over them
 
 **Files:**
 - Create: `store/db.go`
 - Test: `store/db_test.go`
 
 **Interfaces:**
-- Consumes: типы из Task 1
-- Produces: `store.DB` с полями `Facts map[FactID]Fact`, `Holders map[FactID][]FactHolder`, `Unlocks map[FactID][]FactUnlock`, `Entities map[EntityID]Entity`, `Locations map[NodeID]Location`, `Relations []Relation`, `Clocks map[ClockID]*Clock`, `Knowledge []Knowledge`, `Characters map[CharacterID]*Character`; методы `HoldersOf(FactID) []FactHolder`, `Related(a, b EntityID) bool`, `Adjacent(from, to NodeID) bool`, `EntitiesAt(NodeID) []Entity`
+- Consumes: the types from Task 1
+- Produces: `store.DB` with the fields `Facts map[FactID]Fact`, `Holders map[FactID][]FactHolder`, `Unlocks map[FactID][]FactUnlock`, `Entities map[EntityID]Entity`, `Locations map[NodeID]Location`, `Relations []Relation`, `Clocks map[ClockID]*Clock`, `Knowledge []Knowledge`, `Characters map[CharacterID]*Character`; the methods `HoldersOf(FactID) []FactHolder`, `Related(a, b EntityID) bool`, `Adjacent(from, to NodeID) bool`, `EntitiesAt(NodeID) []Entity`
 
-- [ ] **Step 1: Написать падающий тест**
+- [ ] **Step 1: Write the failing test**
 
 `store/db_test.go`:
 
@@ -343,12 +343,12 @@ func TestAdjacentRejectsUnlinkedNodes(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Прогнать тест, убедиться что падает**
+- [ ] **Step 2: Run the test, make sure it fails**
 
 Run: `go test ./store/ -run 'TestRelated|TestEntitiesAt|TestAdjacent' -v`
 Expected: FAIL — `undefined: NewDB`
 
-- [ ] **Step 3: Написать `store/db.go`**
+- [ ] **Step 3: Write `store/db.go`**
 
 ```go
 package store
@@ -418,12 +418,12 @@ func (db *DB) EntitiesAt(n NodeID) []Entity {
 }
 ```
 
-- [ ] **Step 4: Прогнать тест, убедиться что проходит**
+- [ ] **Step 4: Run the test, make sure it passes**
 
 Run: `go test ./store/ -v`
 Expected: PASS
 
-- [ ] **Step 5: Коммит**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add store/db.go store/db_test.go
@@ -432,19 +432,19 @@ git commit -m "feat(store): таблицы DB и запросы по связя�
 
 ---
 
-### Task 3: Именованные RNG-стримы
+### Task 3: Named RNG streams
 
 **Files:**
 - Create: `dice/streams.go`
 - Test: `dice/streams_test.go`
 
 **Interfaces:**
-- Consumes: ничего
+- Consumes: nothing
 - Produces: `dice.NewSource(seed int64) *Source`, `(*Source).Stream(name string) *Stream`, `(*Stream).D20() int`, `(*Stream).Roll(n, sides int) int`, `dice.Fixed(values ...int) *FixedDice`
 
-- [ ] **Step 1: Написать падающий тест**
+- [ ] **Step 1: Write the failing test**
 
-`dice/streams_test.go`. Суть именованных стримов в том, что добавление броска в одну подсистему не сдвигает последовательность в другой — иначе `--seed` перестаёт воспроизводить прогон после любой правки.
+`dice/streams_test.go`. The point of named streams is that adding a roll in one subsystem does not shift the sequence in another — otherwise `--seed` stops reproducing the run after any edit.
 
 ```go
 package dice
@@ -518,12 +518,12 @@ func TestFixedDiceReplaysValuesThenRepeatsLast(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Прогнать тест, убедиться что падает**
+- [ ] **Step 2: Run the test, make sure it fails**
 
 Run: `go test ./dice/ -v`
 Expected: FAIL — `undefined: NewSource`
 
-- [ ] **Step 3: Написать `dice/streams.go`**
+- [ ] **Step 3: Write `dice/streams.go`**
 
 ```go
 // Package dice реализует именованные RNG-стримы. Ядро объявляет интерфейс
@@ -595,12 +595,12 @@ func (f *FixedDice) D20() int {
 func (f *FixedDice) Roll(n, sides int) int { return f.D20() }
 ```
 
-- [ ] **Step 4: Прогнать тест, убедиться что проходит**
+- [ ] **Step 4: Run the test, make sure it passes**
 
 Run: `go test ./dice/ -v`
 Expected: PASS
 
-- [ ] **Step 5: Коммит**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add dice/
@@ -609,19 +609,19 @@ git commit -m "feat(dice): именованные RNG-стримы и фикси
 
 ---
 
-### Task 4: Реестр глаголов
+### Task 4: The verb registry
 
 **Files:**
 - Create: `core/verbs.go`
 - Test: `core/verbs_test.go`
 
 **Interfaces:**
-- Consumes: ничего
-- Produces: `core.Verb` (string), `core.VerbClass` (string) с константами `ClassNone|ClassInvestigate|ClassReason|ClassSocial|ClassMove|ClassAttack|ClassSupport|ClassResource|ClassSkill`, `core.VerbDef{Verb, Class, Rolls, Hard}`, `core.Verbs map[Verb]VerbDef`, `core.LookupVerb(string) (VerbDef, bool)`, `core.AllVerbs() []VerbDef`
+- Consumes: nothing
+- Produces: `core.Verb` (string), `core.VerbClass` (string) with the constants `ClassNone|ClassInvestigate|ClassReason|ClassSocial|ClassMove|ClassAttack|ClassSupport|ClassResource|ClassSkill`, `core.VerbDef{Verb, Class, Rolls, Hard}`, `core.Verbs map[Verb]VerbDef`, `core.LookupVerb(string) (VerbDef, bool)`, `core.AllVerbs() []VerbDef`
 
-- [ ] **Step 1: Написать падающий тест**
+- [ ] **Step 1: Write the failing test**
 
-`core/verbs_test.go`. Число 26 из брифа не совпадает с перечислением; источник истины — перечисление, поэтому тест сверяет состав, а не константу.
+`core/verbs_test.go`. The number 26 from the brief does not match the enumeration; the source of truth is the enumeration, therefore the test compares the composition, not a constant.
 
 ```go
 package core
@@ -696,12 +696,12 @@ func TestLookupVerbRejectsUnknown(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Прогнать тест, убедиться что падает**
+- [ ] **Step 2: Run the test, make sure it fails**
 
 Run: `go test ./core/ -run TestVerb -v`
 Expected: FAIL — `undefined: Verbs`
 
-- [ ] **Step 3: Написать `core/verbs.go`**
+- [ ] **Step 3: Write `core/verbs.go`**
 
 ```go
 // Package core держит граф фактов, знание парти, часы, обвинение и таксономию
@@ -791,12 +791,12 @@ func sortVerbDefs(v []VerbDef) {
 }
 ```
 
-- [ ] **Step 4: Прогнать тест, убедиться что проходит**
+- [ ] **Step 4: Run the test, make sure it passes**
 
 Run: `go test ./core/ -run TestVerb -v`
 Expected: PASS
 
-- [ ] **Step 5: Коммит**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add core/verbs.go core/verbs_test.go
@@ -805,7 +805,7 @@ git commit -m "feat(core): реестр 30 глаголов с классами 
 
 ---
 
-### Task 5: Типы шва — Intent, SceneView, Resolution, Dice, RuleSystem
+### Task 5: The seam types — Intent, SceneView, Resolution, Dice, RuleSystem
 
 **Files:**
 - Create: `core/intent.go`, `core/scene.go`, `core/resolution.go`
@@ -813,9 +813,9 @@ git commit -m "feat(core): реестр 30 глаголов с классами 
 
 **Interfaces:**
 - Consumes: `store` (Task 1), `core.Verb` (Task 4)
-- Produces: `core.Args`, `core.Intent`, `core.SceneView`, `core.Outcome` с `OutcomeFail|OutcomePartial|OutcomeSuccess|OutcomeCrit` и методами `Up()`, `Down()`, `String()`; `core.CostKind` с восемью константами; `core.MutationKind`, `core.Mutation`; `core.RollTerm`, `core.RollLog`; `core.Resolution`; `core.Dice`; `core.RuleSystem`
+- Produces: `core.Args`, `core.Intent`, `core.SceneView`, `core.Outcome` with `OutcomeFail|OutcomePartial|OutcomeSuccess|OutcomeCrit` and the methods `Up()`, `Down()`, `String()`; `core.CostKind` with eight constants; `core.MutationKind`, `core.Mutation`; `core.RollTerm`, `core.RollLog`; `core.Resolution`; `core.Dice`; `core.RuleSystem`
 
-- [ ] **Step 1: Написать падающий тест**
+- [ ] **Step 1: Write the failing test**
 
 `core/resolution_test.go`:
 
@@ -874,12 +874,12 @@ func TestOutcomeStringIsHumanReadable(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Прогнать тест, убедиться что падает**
+- [ ] **Step 2: Run the test, make sure it fails**
 
 Run: `go test ./core/ -run 'TestOutcome|TestEveryCostKind' -v`
 Expected: FAIL — `undefined: Outcome`
 
-- [ ] **Step 3: Написать `core/intent.go`**
+- [ ] **Step 3: Write `core/intent.go`**
 
 ```go
 package core
@@ -906,7 +906,7 @@ type Intent struct {
 }
 ```
 
-- [ ] **Step 4: Написать `core/scene.go`**
+- [ ] **Step 4: Write `core/scene.go`**
 
 ```go
 package core
@@ -959,7 +959,7 @@ func (v SceneView) HasTool(tool string) bool {
 }
 ```
 
-- [ ] **Step 5: Написать `core/resolution.go`**
+- [ ] **Step 5: Write `core/resolution.go`**
 
 ```go
 package core
@@ -1077,12 +1077,12 @@ type RuleSystem interface {
 }
 ```
 
-- [ ] **Step 6: Прогнать тест, убедиться что проходит**
+- [ ] **Step 6: Run the test, make sure it passes**
 
 Run: `go test ./core/ -v`
 Expected: PASS
 
-- [ ] **Step 7: Коммит**
+- [ ] **Step 7: Commit**
 
 ```bash
 git add core/intent.go core/scene.go core/resolution.go core/resolution_test.go
@@ -1091,7 +1091,7 @@ git commit -m "feat(core): типы шва — Intent, SceneView, Resolution, Di
 
 ---
 
-### Task 6: Изоляция `truth` и форма обвинения
+### Task 6: Isolation of `truth` and the accusation form
 
 **Files:**
 - Create: `core/accusation/truth.go`
@@ -1099,11 +1099,11 @@ git commit -m "feat(core): типы шва — Intent, SceneView, Resolution, Di
 
 **Interfaces:**
 - Consumes: `store.Token` (Task 1)
-- Produces: `accusation.Truth`, `accusation.NewTruth(who, how, when, why store.Token) Truth`, `accusation.Form` со слотами `Who/How/When/Why store.Token`, `(Truth).Check(Form) bool`, `accusation.ErrTruthNotSerializable`
+- Produces: `accusation.Truth`, `accusation.NewTruth(who, how, when, why store.Token) Truth`, `accusation.Form` with the slots `Who/How/When/Why store.Token`, `(Truth).Check(Form) bool`, `accusation.ErrTruthNotSerializable`
 
-- [ ] **Step 1: Написать падающий тест**
+- [ ] **Step 1: Write the failing test**
 
-`core/accusation/truth_test.go`. Два разных инварианта: truth не печатается ни при каких обстоятельствах, и частичное совпадение не даёт информации.
+`core/accusation/truth_test.go`. Two different invariants: truth is never printed under any circumstances, and a partial match gives no information.
 
 ```go
 package accusation
@@ -1169,12 +1169,12 @@ func TestCheckReturnsOnlyBool(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Прогнать тест, убедиться что падает**
+- [ ] **Step 2: Run the test, make sure it fails**
 
 Run: `go test ./core/accusation/ -v`
 Expected: FAIL — `undefined: NewTruth`
 
-- [ ] **Step 3: Написать `core/accusation/truth.go`**
+- [ ] **Step 3: Write `core/accusation/truth.go`**
 
 ```go
 // Package accusation изолирует cases.truth. Правильный ответ не покидает этот
@@ -1222,12 +1222,12 @@ func (t Truth) Check(f Form) bool {
 }
 ```
 
-- [ ] **Step 4: Прогнать тест, убедиться что проходит**
+- [ ] **Step 4: Run the test, make sure it passes**
 
 Run: `go test ./core/accusation/ -v`
 Expected: PASS
 
-- [ ] **Step 5: Коммит**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add core/accusation/
@@ -1236,7 +1236,7 @@ git commit -m "feat(core): Truth с редакцией вывода и цело�
 
 ---
 
-### Task 7: Знание парти, банк тем и корроборация
+### Task 7: Party knowledge, topic bank and corroboration
 
 **Files:**
 - Create: `core/knowledge.go`
@@ -1244,9 +1244,9 @@ git commit -m "feat(core): Truth с редакцией вывода и цело�
 
 **Interfaces:**
 - Consumes: `store.DB` (Task 2)
-- Produces: `core.Knowledge` c `NewKnowledge(*store.DB) *Knowledge`, `(*Knowledge).Learn(store.FactID, store.EntityID) bool`, `(*Knowledge).Knows(store.FactID) bool`, `(*Knowledge).Sources(store.FactID) []store.EntityID`, `(*Knowledge).Confidence(store.FactID) float64`, `(*Knowledge).Corroborated(store.FactID) bool`, `(*Knowledge).TopicBank() []store.FactID`; константы `core.SourceConfidence = 0.5`, `core.CorroborationThreshold = 0.8`
+- Produces: `core.Knowledge` with `NewKnowledge(*store.DB) *Knowledge`, `(*Knowledge).Learn(store.FactID, store.EntityID) bool`, `(*Knowledge).Knows(store.FactID) bool`, `(*Knowledge).Sources(store.FactID) []store.EntityID`, `(*Knowledge).Confidence(store.FactID) float64`, `(*Knowledge).Corroborated(store.FactID) bool`, `(*Knowledge).TopicBank() []store.FactID`; the constants `core.SourceConfidence = 0.5`, `core.CorroborationThreshold = 0.8`
 
-- [ ] **Step 1: Написать падающий тест**
+- [ ] **Step 1: Write the failing test**
 
 `core/knowledge_test.go`:
 
@@ -1332,12 +1332,12 @@ func assertClose(t *testing.T, got, want float64) {
 }
 ```
 
-- [ ] **Step 2: Прогнать тест, убедиться что падает**
+- [ ] **Step 2: Run the test, make sure it fails**
 
 Run: `go test ./core/ -run 'TestTwoSources|TestConfidence|TestRelatedSources|TestTopicBank' -v`
 Expected: FAIL — `undefined: NewKnowledge`
 
-- [ ] **Step 3: Написать `core/knowledge.go`**
+- [ ] **Step 3: Write `core/knowledge.go`**
 
 ```go
 package core
@@ -1452,12 +1452,12 @@ func (k *Knowledge) TopicBank() []store.FactID {
 }
 ```
 
-- [ ] **Step 4: Прогнать тест, убедиться что проходит**
+- [ ] **Step 4: Run the test, make sure it passes**
 
 Run: `go test ./core/ -v`
 Expected: PASS
 
-- [ ] **Step 5: Коммит**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add core/knowledge.go core/knowledge_test.go
@@ -1466,7 +1466,8 @@ git commit -m "feat(core): party_knowledge, банк тем и корробор�
 
 ---
 
-### Task 8: Часы давления и их последствия
+
+### Task 8: Pressure clocks and their consequences
 
 **Files:**
 - Create: `core/clocks.go`
@@ -1474,9 +1475,9 @@ git commit -m "feat(core): party_knowledge, банк тем и корробор�
 
 **Interfaces:**
 - Consumes: `store.DB`, `store.Clock`, `store.Consequence` (Tasks 1–2)
-- Produces: `core.Clocks` c `NewClocks(*store.DB) *Clocks`, `(*Clocks).Tick(store.ClockID, int) []store.Consequence`, `(*Clocks).TickAll(int) []store.Consequence`, `(*Clocks).Filled(store.ClockID) bool`, `(*Clocks).Snapshot() []store.Clock`
+- Produces: `core.Clocks` with `NewClocks(*store.DB) *Clocks`, `(*Clocks).Tick(store.ClockID, int) []store.Consequence`, `(*Clocks).TickAll(int) []store.Consequence`, `(*Clocks).Filled(store.ClockID) bool`, `(*Clocks).Snapshot() []store.Clock`
 
-- [ ] **Step 1: Написать падающий тест**
+- [ ] **Step 1: Write the failing test**
 
 `core/clocks_test.go`:
 
@@ -1533,12 +1534,12 @@ func TestTickOnUnknownClockIsNoop(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Прогнать тест, убедиться что падает**
+- [ ] **Step 2: Run the test, make sure it fails**
 
 Run: `go test ./core/ -run TestTick -v`
 Expected: FAIL — `undefined: NewClocks`
 
-- [ ] **Step 3: Написать `core/clocks.go`**
+- [ ] **Step 3: Write `core/clocks.go`**
 
 ```go
 package core
@@ -1610,12 +1611,12 @@ func (c *Clocks) Snapshot() []store.Clock {
 }
 ```
 
-- [ ] **Step 4: Прогнать тест, убедиться что проходит**
+- [ ] **Step 4: Run the test, make sure it passes**
 
 Run: `go test ./core/ -v`
 Expected: PASS
 
-- [ ] **Step 5: Коммит**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add core/clocks.go core/clocks_test.go
@@ -1624,7 +1625,7 @@ git commit -m "feat(core): часы давления с однократным �
 
 ---
 
-### Task 9: Лист персонажа, порог и ситуативные модификаторы
+### Task 9: Character sheet, threshold and situational modifiers
 
 **Files:**
 - Create: `rules/threshold/sheet.go`, `rules/threshold/mods.go`
@@ -1632,11 +1633,11 @@ git commit -m "feat(core): часы давления с однократным �
 
 **Interfaces:**
 - Consumes: `core.Intent`, `core.SceneView`, `core.Verbs` (Tasks 4–5)
-- Produces: `threshold.Sheet{Attrs map[string]int, Tags []Tag, Archetype string, Abilities []string}`, `threshold.Tag{Name, Verbs, NodeTags}`, `threshold.ParseSheet(json.RawMessage) (Sheet, error)`, `(Sheet).Attr(core.Verb) int`, `(Sheet).TagBonus(core.Verb, core.SceneView) int`, `threshold.ThresholdFor(string) int`, `threshold.Situational(core.Intent, core.SceneView) int`, константы `ThresholdEasy=10`, `ThresholdNormal=14`, `ThresholdHard=18`, `SituationalCap=4`
+- Produces: `threshold.Sheet{Attrs map[string]int, Tags []Tag, Archetype string, Abilities []string}`, `threshold.Tag{Name, Verbs, NodeTags}`, `threshold.ParseSheet(json.RawMessage) (Sheet, error)`, `(Sheet).Attr(core.Verb) int`, `(Sheet).TagBonus(core.Verb, core.SceneView) int`, `threshold.ThresholdFor(string) int`, `threshold.Situational(core.Intent, core.SceneView) int`, the constants `ThresholdEasy=10`, `ThresholdNormal=14`, `ThresholdHard=18`, `SituationalCap=4`
 
-**Решение, зафиксированное здесь:** строка «Темнота, дождь, толпа | −2» даёт −2 **однократно**, если присутствует хотя бы один из этих тегов, а не −2 за каждый. Иначе одна дождливая ночная сцена съедает весь бюджет модификаторов и правила перестают быть настраиваемыми.
+**Decision, fixed here:** the row "Темнота, дождь, толпа | −2" gives −2 **once**, if at least one of these tags is present, and not −2 for each. Otherwise one rainy night scene eats the whole modifier budget and the rules stop being tunable.
 
-- [ ] **Step 1: Написать падающий тест**
+- [ ] **Step 1: Write the failing test**
 
 `rules/threshold/mods_test.go`:
 
@@ -1740,12 +1741,12 @@ func TestAttrMapsVerbClassToAttribute(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Прогнать тест, убедиться что падает**
+- [ ] **Step 2: Run the test, make sure it fails**
 
 Run: `go test ./rules/threshold/ -v`
 Expected: FAIL — `undefined: ThresholdFor`
 
-- [ ] **Step 3: Написать `rules/threshold/sheet.go`**
+- [ ] **Step 3: Write `rules/threshold/sheet.go`**
 
 ```go
 // Package threshold — система правил «Порог». Заменяемая часть проекта:
@@ -1824,7 +1825,7 @@ func (s Sheet) TagBonus(v core.Verb, view core.SceneView) int {
 }
 ```
 
-- [ ] **Step 4: Написать `rules/threshold/mods.go`**
+- [ ] **Step 4: Write `rules/threshold/mods.go`**
 
 ```go
 package threshold
@@ -1901,12 +1902,12 @@ func Situational(in core.Intent, view core.SceneView) int {
 }
 ```
 
-- [ ] **Step 5: Прогнать тест, убедиться что проходит**
+- [ ] **Step 5: Run the test, make sure it passes**
 
 Run: `go test ./rules/threshold/ -v`
 Expected: PASS
 
-- [ ] **Step 6: Коммит**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add rules/threshold/sheet.go rules/threshold/mods.go rules/threshold/mods_test.go
@@ -1915,7 +1916,7 @@ git commit -m "feat(rules): лист персонажа, пороги и выч�
 
 ---
 
-### Task 10: Resolve и точный тест распределения
+### Task 10: Resolve and the exact distribution test
 
 **Files:**
 - Create: `rules/threshold/resolve.go`
@@ -1923,11 +1924,11 @@ git commit -m "feat(rules): лист персонажа, пороги и выч�
 
 **Interfaces:**
 - Consumes: Task 9, `core.Resolution`, `core.Dice`
-- Produces: `threshold.System`, `threshold.New() *System`, `(*System).Resolve(core.Intent, core.SceneView, core.Dice) core.Resolution` — реализация `core.RuleSystem`
+- Produces: `threshold.System`, `threshold.New() *System`, `(*System).Resolve(core.Intent, core.SceneView, core.Dice) core.Resolution` — the implementation of `core.RuleSystem`
 
-**Решение, зафиксированное здесь:** grit тратится автоматически на конвертацию выпавшего Провала в Частично, когда `view.Grit > 0`. Второй режим из спеки — «+2 до броска» — требует команды, которой нет в закрытом списке CLI §10 спеки, и переносится в M1b вместе с расширением CLI. Автоконвертация детерминирована, тестируема и не выдумывает игроку новых кнопок.
+**Decision, fixed here:** grit is spent automatically to convert a rolled Failure into a Partial, when `view.Grit > 0`. The second mode from the spec — "+2 before the roll" — requires a command that is not in the closed CLI list of §10 of the spec, and is moved to M1b together with the extension of the CLI. The auto-conversion is deterministic, testable and does not invent new buttons for the player.
 
-- [ ] **Step 1: Написать падающий тест классов исхода**
+- [ ] **Step 1: Write the failing test of the outcome classes**
 
 `rules/threshold/resolve_test.go`:
 
@@ -2056,9 +2057,9 @@ func TestSystemSatisfiesRuleSystem(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Написать точный тест распределения**
+- [ ] **Step 2: Write the exact distribution test**
 
-`rules/threshold/distribution_test.go`. Двадцать граней перечислимы, поэтому доля считается точно — тест никогда не флакает.
+`rules/threshold/distribution_test.go`. Twenty faces are enumerable, therefore the share is computed exactly — the test never flakes.
 
 ```go
 package threshold
@@ -2129,12 +2130,12 @@ func TestPartialStaysNearTwentyPercentAcrossModifiers(t *testing.T) {
 }
 ```
 
-- [ ] **Step 3: Прогнать тесты, убедиться что падают**
+- [ ] **Step 3: Run the tests, make sure they fail**
 
 Run: `go test ./rules/threshold/ -run 'TestMargin|TestNat|TestGrit|TestOutcomeDistribution' -v`
 Expected: FAIL — `undefined: New`
 
-- [ ] **Step 4: Написать `rules/threshold/resolve.go`**
+- [ ] **Step 4: Write `rules/threshold/resolve.go`**
 
 ```go
 package threshold
@@ -2212,21 +2213,21 @@ func classify(margin int) core.Outcome {
 }
 ```
 
-- [ ] **Step 5: Написать заглушку `costFor`, чтобы пакет собрался**
+- [ ] **Step 5: Write the `costFor` stub so that the package builds**
 
-Полная реализация — Task 11. Здесь минимум, ровно чтобы компилировалось и тесты этой задачи прошли. Добавить в конец `rules/threshold/resolve.go`:
+The full implementation is Task 11. Here the minimum, just enough to compile and for this task's tests to pass. Add at the end of `rules/threshold/resolve.go`:
 
 ```go
 // costFor заменяется полной таблицей в rules/threshold/cost.go (Task 11).
 func costFor(core.VerbClass, core.Outcome, int) []core.CostKind { return nil }
 ```
 
-- [ ] **Step 6: Прогнать тесты, убедиться что проходят**
+- [ ] **Step 6: Run the tests, make sure they pass**
 
 Run: `go test ./rules/threshold/ -v`
-Expected: PASS, включая `TestOutcomeDistributionMatchesSpec` со всеми тремя строками таблицы
+Expected: PASS, including `TestOutcomeDistributionMatchesSpec` with all three rows of the table
 
-- [ ] **Step 7: Коммит**
+- [ ] **Step 7: Commit**
 
 ```bash
 git add rules/threshold/resolve.go rules/threshold/resolve_test.go rules/threshold/distribution_test.go
@@ -2235,18 +2236,18 @@ git commit -m "feat(rules): Resolve с классами исхода, нат-20/
 
 ---
 
-### Task 11: Выбор цены провала по классу глагола
+### Task 11: Choosing the failure cost by verb class
 
 **Files:**
 - Create: `rules/threshold/cost.go`
-- Modify: `rules/threshold/resolve.go` — удалить заглушку `costFor` из Task 10
+- Modify: `rules/threshold/resolve.go` — remove the `costFor` stub from Task 10
 - Test: `rules/threshold/cost_test.go`
 
 **Interfaces:**
 - Consumes: `core.CostKind`, `core.VerbClass`, `core.Outcome`
-- Produces: `costFor(core.VerbClass, core.Outcome, int) []core.CostKind` (не экспортируется — вызывается только из `Resolve`)
+- Produces: `costFor(core.VerbClass, core.Outcome, int) []core.CostKind` (not exported — called only from `Resolve`)
 
-- [ ] **Step 1: Написать падающий тест**
+- [ ] **Step 1: Write the failing test**
 
 `rules/threshold/cost_test.go`:
 
@@ -2353,21 +2354,21 @@ func validCost(c core.CostKind) bool {
 }
 ```
 
-- [ ] **Step 2: Прогнать тест, убедиться что падает**
+- [ ] **Step 2: Run the test, make sure it fails**
 
 Run: `go test ./rules/threshold/ -run TestCost -v`
-Expected: FAIL — заглушка возвращает `nil`, тест сообщает «дыра в таксономии»
+Expected: FAIL — the stub returns `nil`, the test reports "a hole in the taxonomy"
 
-- [ ] **Step 3: Удалить заглушку из `resolve.go`**
+- [ ] **Step 3: Remove the stub from `resolve.go`**
 
-Удалить из `rules/threshold/resolve.go` строки:
+Remove from `rules/threshold/resolve.go` the lines:
 
 ```go
 // costFor заменяется полной таблицей в rules/threshold/cost.go (Task 11).
 func costFor(core.VerbClass, core.Outcome, int) []core.CostKind { return nil }
 ```
 
-- [ ] **Step 4: Написать `rules/threshold/cost.go`**
+- [ ] **Step 4: Write `rules/threshold/cost.go`**
 
 ```go
 package threshold
@@ -2429,12 +2430,12 @@ func costFor(class core.VerbClass, out core.Outcome, margin int) []core.CostKind
 }
 ```
 
-- [ ] **Step 5: Прогнать тесты, убедиться что проходят**
+- [ ] **Step 5: Run the tests, make sure they pass**
 
 Run: `go test ./rules/threshold/ -v`
-Expected: PASS — включая распределение из Task 10, которое цена провала не меняет
+Expected: PASS — including the distribution from Task 10, which the failure cost does not change
 
-- [ ] **Step 6: Коммит**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add rules/threshold/cost.go rules/threshold/cost_test.go rules/threshold/resolve.go
@@ -2443,7 +2444,7 @@ git commit -m "feat(rules): полная таблица выбора цены п
 
 ---
 
-### Task 12: Игровое состояние и исполнение мутаций и цены
+### Task 12: Game state and execution of mutations and costs
 
 **Files:**
 - Create: `core/game.go`, `core/mutate.go`
@@ -2451,9 +2452,9 @@ git commit -m "feat(rules): полная таблица выбора цены п
 
 **Interfaces:**
 - Consumes: Tasks 2, 5, 6, 7, 8
-- Produces: `core.Config{DB, Rules, Dice, Truth, Flavour, Start, Actor, Tokens}`, `core.Game`, `core.NewGame(Config) *Game`, поля `(*Game).Node`, `(*Game).Attempts`, `(*Game).Detected`, `(*Game).Disposition map[store.EntityID]int`, `(*Game).Debts map[store.EntityID]int`, `(*Game).K *Knowledge`, `(*Game).C *Clocks`; методы `(*Game).applyMutations([]Mutation)`, `(*Game).executeCosts([]CostKind, Intent) []store.Consequence`, `(*Game).applyConsequences([]store.Consequence)`, `(*Game).Flavour(string) string`
+- Produces: `core.Config{DB, Rules, Dice, Truth, Flavour, Start, Actor, Tokens}`, `core.Game`, `core.NewGame(Config) *Game`, the fields `(*Game).Node`, `(*Game).Attempts`, `(*Game).Detected`, `(*Game).Disposition map[store.EntityID]int`, `(*Game).Debts map[store.EntityID]int`, `(*Game).K *Knowledge`, `(*Game).C *Clocks`; the methods `(*Game).applyMutations([]Mutation)`, `(*Game).executeCosts([]CostKind, Intent) []store.Consequence`, `(*Game).applyConsequences([]store.Consequence)`, `(*Game).Flavour(string) string`
 
-- [ ] **Step 1: Написать падающий тест**
+- [ ] **Step 1: Write the failing test**
 
 `core/mutate_test.go`:
 
@@ -2582,12 +2583,12 @@ func boolInt(b bool) int {
 }
 ```
 
-- [ ] **Step 2: Прогнать тест, убедиться что падает**
+- [ ] **Step 2: Run the test, make sure it fails**
 
 Run: `go test ./core/ -run 'TestMutations|TestUnknownResource|TestEveryCostKind|TestTickClockCost|TestFlavour' -v`
 Expected: FAIL — `undefined: NewGame`
 
-- [ ] **Step 3: Написать `core/game.go`**
+- [ ] **Step 3: Write `core/game.go`**
 
 ```go
 package core
@@ -2658,7 +2659,7 @@ func (g *Game) Flavour(key string) string {
 }
 ```
 
-- [ ] **Step 4: Написать `core/mutate.go`**
+- [ ] **Step 4: Write `core/mutate.go`**
 
 ```go
 package core
@@ -2735,12 +2736,12 @@ func (g *Game) applyConsequences(cs []store.Consequence) {
 }
 ```
 
-- [ ] **Step 5: Прогнать тест, убедиться что проходит**
+- [ ] **Step 5: Run the test, make sure it passes**
 
 Run: `go test ./core/ -v`
 Expected: PASS
 
-- [ ] **Step 6: Коммит**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add core/game.go core/mutate.go core/mutate_test.go
@@ -2749,7 +2750,7 @@ git commit -m "feat(core): игровое состояние, применени
 
 ---
 
-### Task 13: `Apply` — пятишаговый ход
+### Task 13: `Apply` — the five-step turn
 
 **Files:**
 - Create: `core/turn.go`
@@ -2759,7 +2760,7 @@ git commit -m "feat(core): игровое состояние, применени
 - Consumes: Tasks 4–8, 12
 - Produces: `core.TurnResult{Refused bool, Refusal string, FlavourKey string, Learned []Learned, Res *Resolution, Costs []CostKind, Fired []store.Consequence, FalseLead bool, HalfEffect bool}`, `core.Learned{Fact store.FactID, From store.EntityID}`, `(*Game).Apply(Intent) TurnResult`, `(*Game).SceneView(Intent) SceneView`, `(*Game).Available(store.FactID) bool`
 
-- [ ] **Step 1: Написать падающий тест**
+- [ ] **Step 1: Write the failing test**
 
 `core/turn_test.go`:
 
@@ -2899,12 +2900,12 @@ func TestSceneViewHidesFactsAndTruth(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Прогнать тест, убедиться что падает**
+- [ ] **Step 2: Run the test, make sure it fails**
 
 Run: `go test ./core/ -run 'TestUnknownTopic|TestAbsentTarget|TestWrongVerb|TestMandatory|TestGatedFact|TestFailedRoll|TestSceneViewHides' -v`
 Expected: FAIL — `undefined: TurnResult`
 
-- [ ] **Step 3: Написать `core/turn.go`**
+- [ ] **Step 3: Write `core/turn.go`**
 
 ```go
 package core
@@ -3105,12 +3106,12 @@ func (g *Game) flavourKey(in Intent) string {
 func refuse(msg string) TurnResult { return TurnResult{Refused: true, Refusal: msg} }
 ```
 
-- [ ] **Step 4: Прогнать тест, убедиться что проходит**
+- [ ] **Step 4: Run the test, make sure it passes**
 
 Run: `go test ./core/ -v`
 Expected: PASS
 
-- [ ] **Step 5: Коммит**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add core/turn.go core/turn_test.go
@@ -3119,11 +3120,11 @@ git commit -m "feat(core): пятишаговый ход с отказами, ma
 
 ---
 
-### Task 14: Противоречия и `compare` без броска
+### Task 14: Contradictions and `compare` without a roll
 
 **Files:**
-- Modify: `store/rows.go` — добавить тип `Contradiction`; `store/db.go` — добавить поле `Contradictions []Contradiction`; `store/rows.go` — добавить `Tags []string` в `Location`
-- Modify: `core/turn.go` — заменить временную реализацию `nodeTags`
+- Modify: `store/rows.go` — add the type `Contradiction`; `store/db.go` — add the field `Contradictions []Contradiction`; `store/rows.go` — add `Tags []string` to `Location`
+- Modify: `core/turn.go` — replace the temporary implementation of `nodeTags`
 - Create: `core/compare.go`
 - Test: `core/compare_test.go`
 
@@ -3131,7 +3132,7 @@ git commit -m "feat(core): пятишаговый ход с отказами, ma
 - Consumes: Tasks 2, 7, 13
 - Produces: `store.Contradiction{A, B store.FactID, Reveals store.FactID, FlavourKey string}`, `store.DB.Contradictions`, `store.Location.Tags`, `(*Game).Compare(a, b store.FactID) TurnResult`
 
-- [ ] **Step 1: Написать падающий тест**
+- [ ] **Step 1: Write the failing test**
 
 `core/compare_test.go`:
 
@@ -3226,14 +3227,14 @@ func TestNodeTagsComeFromCase(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Прогнать тест, убедиться что падает**
+- [ ] **Step 2: Run the test, make sure it fails**
 
 Run: `go test ./core/ -run 'TestCompare|TestNodeTags' -v`
 Expected: FAIL — `unknown field Tags`, `undefined: Compare`
 
-- [ ] **Step 3: Расширить `store`**
+- [ ] **Step 3: Extend `store`**
 
-В `store/rows.go` добавить поле в `Location`:
+In `store/rows.go` add a field to `Location`:
 
 ```go
 type Location struct {
@@ -3244,7 +3245,7 @@ type Location struct {
 }
 ```
 
-И новый тип в конец `store/rows.go`:
+And a new type at the end of `store/rows.go`:
 
 ```go
 // Contradiction — пара фактов, чьё сопоставление открывает третий факт.
@@ -3257,15 +3258,15 @@ type Contradiction struct {
 }
 ```
 
-В `store/db.go` добавить поле в `DB`:
+In `store/db.go` add a field to `DB`:
 
 ```go
 	Contradictions []Contradiction
 ```
 
-- [ ] **Step 4: Заменить временный `nodeTags` в `core/turn.go`**
+- [ ] **Step 4: Replace the temporary `nodeTags` in `core/turn.go`**
 
-Заменить:
+Replace:
 
 ```go
 func (g *Game) nodeTags(n store.NodeID) []string {
@@ -3273,7 +3274,7 @@ func (g *Game) nodeTags(n store.NodeID) []string {
 }
 ```
 
-на:
+with:
 
 ```go
 func (g *Game) nodeTags(n store.NodeID) []string {
@@ -3281,7 +3282,7 @@ func (g *Game) nodeTags(n store.NodeID) []string {
 }
 ```
 
-- [ ] **Step 5: Написать `core/compare.go`**
+- [ ] **Step 5: Write `core/compare.go`**
 
 ```go
 package core
@@ -3319,21 +3320,21 @@ func (g *Game) Compare(a, b store.FactID) TurnResult {
 const ReasoningSource store.EntityID = "e_reasoning"
 ```
 
-- [ ] **Step 6: Добавить временную заглушку `applyUnlocksFor`**
+- [ ] **Step 6: Add the temporary `applyUnlocksFor` stub**
 
-Полная реализация — Task 15. В конец `core/compare.go`:
+The full implementation is Task 15. At the end of `core/compare.go`:
 
 ```go
 // applyUnlocksFor заменяется полной реализацией в core/unlocks.go (Task 15).
 func (g *Game) applyUnlocksFor(store.FactID) {}
 ```
 
-- [ ] **Step 7: Прогнать тесты, убедиться что проходят**
+- [ ] **Step 7: Run the tests, make sure they pass**
 
 Run: `go test ./core/ -v`
 Expected: PASS
 
-- [ ] **Step 8: Коммит**
+- [ ] **Step 8: Commit**
 
 ```bash
 git add store/ core/compare.go core/compare_test.go core/turn.go
@@ -3342,18 +3343,18 @@ git commit -m "feat(core): противоречия в данных и compare �
 
 ---
 
-### Task 15: Спящие факты и разблокировки
+### Task 15: Dormant facts and unlocks
 
 **Files:**
 - Create: `core/unlocks.go`
-- Modify: `core/compare.go` — удалить заглушку `applyUnlocksFor`; `core/turn.go` — вызвать `applyUnlocksFor` после каждого выученного факта и учесть `latent` в `holderFor`
+- Modify: `core/compare.go` — remove the `applyUnlocksFor` stub; `core/turn.go` — call `applyUnlocksFor` after each learned fact and take `latent` into account in `holderFor`
 - Test: `core/unlocks_test.go`
 
 **Interfaces:**
 - Consumes: Tasks 7, 13, 14
 - Produces: `(*Game).applyUnlocksFor(store.FactID)`, `(*Game).Unlocked(kind, id string) bool`, `(*Game).ReachableNodes() []store.NodeID`
 
-- [ ] **Step 1: Написать падающий тест**
+- [ ] **Step 1: Write the failing test**
 
 `core/unlocks_test.go`:
 
@@ -3449,21 +3450,21 @@ func TestReachableNodesRespectLocks(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Прогнать тест, убедиться что падает**
+- [ ] **Step 2: Run the test, make sure it fails**
 
 Run: `go test ./core/ -run 'TestLatent|TestLearningUnlocks|TestUnlocksFire|TestReachable' -v`
 Expected: FAIL — `undefined: Unlocked`
 
-- [ ] **Step 3: Удалить заглушку из `core/compare.go`**
+- [ ] **Step 3: Remove the stub from `core/compare.go`**
 
-Удалить строки:
+Remove the lines:
 
 ```go
 // applyUnlocksFor заменяется полной реализацией в core/unlocks.go (Task 15).
 func (g *Game) applyUnlocksFor(store.FactID) {}
 ```
 
-- [ ] **Step 4: Написать `core/unlocks.go`**
+- [ ] **Step 4: Write `core/unlocks.go`**
 
 ```go
 package core
@@ -3514,9 +3515,9 @@ func (g *Game) nodeLocked(n store.NodeID) bool {
 }
 ```
 
-- [ ] **Step 5: Добавить поле `unlocked` в `core/game.go`**
+- [ ] **Step 5: Add the field `unlocked` to `core/game.go`**
 
-В структуру `Game` добавить поле, в `NewGame` — его инициализацию:
+In the `Game` struct add a field, in `NewGame` — its initialization:
 
 ```go
 	unlocked map[string]bool
@@ -3526,9 +3527,9 @@ func (g *Game) nodeLocked(n store.NodeID) bool {
 		unlocked:    map[string]bool{},
 ```
 
-- [ ] **Step 6: Учесть `latent` и разблокировки в `core/turn.go`**
+- [ ] **Step 6: Take `latent` and the unlocks into account in `core/turn.go`**
 
-В `holderFor` после проверки `requirementsMet` добавить:
+In `holderFor`, after the `requirementsMet` check, add:
 
 ```go
 		if h.Latent && !g.Unlocked("topic", string(h.FactID)) {
@@ -3536,7 +3537,7 @@ func (g *Game) nodeLocked(n store.NodeID) bool {
 		}
 ```
 
-В `Apply` — вызвать разблокировки после каждой записи факта. В ветке без броска и в ветке применения исхода заменить блок записи на:
+In `Apply` — call the unlocks after each fact record. In the branch without a roll and in the branch of applying the outcome, replace the record block with:
 
 ```go
 		if g.K.Learn(holder.FactID, holder.HolderID) {
@@ -3545,9 +3546,9 @@ func (g *Game) nodeLocked(n store.NodeID) bool {
 		}
 ```
 
-(во второй ветке переменная называется `out`, а не `res` — заменить соответственно)
+(in the second branch the variable is called `out`, not `res` — replace accordingly)
 
-Также в `validate` заменить проверку прохода по узлу, чтобы запертый узел давал отказ:
+Also in `validate` replace the node traversal check, so that a locked node gives a refusal:
 
 ```go
 	if in.Args.Node != "" {
@@ -3560,12 +3561,12 @@ func (g *Game) nodeLocked(n store.NodeID) bool {
 	}
 ```
 
-- [ ] **Step 7: Прогнать тесты, убедиться что проходят**
+- [ ] **Step 7: Run the tests, make sure they pass**
 
 Run: `go test ./core/ -v`
 Expected: PASS
 
-- [ ] **Step 8: Коммит**
+- [ ] **Step 8: Commit**
 
 ```bash
 git add core/unlocks.go core/unlocks_test.go core/game.go core/turn.go core/compare.go
@@ -3574,7 +3575,7 @@ git commit -m "feat(core): спящие держатели и разблокир
 
 ---
 
-### Task 16: Форма обвинения — токены, попытки, цена
+### Task 16: The accusation form — tokens, attempts, the price
 
 **Files:**
 - Create: `core/accuse.go`
@@ -3584,7 +3585,7 @@ git commit -m "feat(core): спящие держатели и разблокир
 - Consumes: Tasks 6, 7, 8, 12
 - Produces: `(*Game).AvailableTokens(slot string) []store.Token`, `(*Game).Accuse(accusation.Form) AccusationResult`, `core.AccusationResult{Refused bool, Refusal string, Correct bool, Attempt int, Fired []store.Consequence}`
 
-- [ ] **Step 1: Написать падающий тест**
+- [ ] **Step 1: Write the failing test**
 
 `core/accuse_test.go`:
 
@@ -3711,12 +3712,12 @@ func TestIncompleteFormIsRefusedWithoutCost(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Прогнать тест, убедиться что падает**
+- [ ] **Step 2: Run the test, make sure it fails**
 
 Run: `go test ./core/ -run 'TestToken|TestAccusation|TestCorrect|TestEveryAttempt|TestPartialMatch|TestIncomplete' -v`
 Expected: FAIL — `undefined: AvailableTokens`
 
-- [ ] **Step 3: Написать `core/accuse.go`**
+- [ ] **Step 3: Write `core/accuse.go`**
 
 ```go
 package core
@@ -3783,12 +3784,12 @@ func (g *Game) tokenAvailable(slot string, tok store.Token) bool {
 }
 ```
 
-- [ ] **Step 4: Прогнать тесты, убедиться что проходят**
+- [ ] **Step 4: Run the tests, make sure they pass**
 
 Run: `go test ./core/ -v`
 Expected: PASS
 
-- [ ] **Step 5: Коммит**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add core/accuse.go core/accuse_test.go
@@ -3797,7 +3798,7 @@ git commit -m "feat(core): форма обвинения с токенами п�
 
 ---
 
-### Task 17: Формат дела и загрузчик
+### Task 17: The case format and the loader
 
 **Files:**
 - Create: `cases/schema.go`, `cases/load.go`
@@ -3805,11 +3806,11 @@ git commit -m "feat(core): форма обвинения с токенами п�
 
 **Interfaces:**
 - Consumes: `store`, `core`, `core/accusation`
-- Produces: `cases.File` (JSON-форма дела), `cases.Load(path string) (*core.Config, error)`, `cases.Parse([]byte) (*core.Config, error)`
+- Produces: `cases.File` (the JSON form of a case), `cases.Load(path string) (*core.Config, error)`, `cases.Parse([]byte) (*core.Config, error)`
 
-- [ ] **Step 1: Написать тестовые данные**
+- [ ] **Step 1: Write the test data**
 
-`cases/testdata/minimal.json` — минимальное валидное дело, на котором проверяется загрузчик:
+`cases/testdata/minimal.json` — the minimal valid case on which the loader is checked:
 
 ```json
 {
@@ -3865,7 +3866,7 @@ git commit -m "feat(core): форма обвинения с токенами п�
 }
 ```
 
-- [ ] **Step 2: Написать падающий тест**
+- [ ] **Step 2: Write the failing test**
 
 `cases/load_test.go`:
 
@@ -3954,12 +3955,12 @@ func TestBrokenJSONReportsPath(t *testing.T) {
 }
 ```
 
-- [ ] **Step 3: Прогнать тест, убедиться что падает**
+- [ ] **Step 3: Run the test, make sure it fails**
 
 Run: `go test ./cases/ -v`
 Expected: FAIL — `undefined: Load`
 
-- [ ] **Step 4: Написать `cases/schema.go`**
+- [ ] **Step 4: Write `cases/schema.go`**
 
 ```go
 // Package cases загружает рукописное дело из JSON и проверяет его инварианты.
@@ -4017,7 +4018,7 @@ type File struct {
 }
 ```
 
-- [ ] **Step 5: Написать `cases/load.go`**
+- [ ] **Step 5: Write `cases/load.go`**
 
 ```go
 package cases
@@ -4104,12 +4105,12 @@ func Parse(raw []byte) (*core.Config, error) {
 }
 ```
 
-- [ ] **Step 6: Прогнать тесты, убедиться что проходят**
+- [ ] **Step 6: Run the tests, make sure they pass**
 
 Run: `go test ./cases/ -v`
 Expected: PASS
 
-- [ ] **Step 7: Коммит**
+- [ ] **Step 7: Commit**
 
 ```bash
 git add cases/
@@ -4118,18 +4119,18 @@ git commit -m "feat(cases): JSON-форма дела и загрузчик в т
 
 ---
 
-### Task 18: Валидатор инвариантов дела
+### Task 18: The validator of case invariants
 
 **Files:**
 - Create: `cases/validate.go`
-- Modify: `cases/load.go` — вызвать `Validate` в конце `Parse`
+- Modify: `cases/load.go` — call `Validate` at the end of `Parse`
 - Test: `cases/validate_test.go`
 
 **Interfaces:**
 - Consumes: Task 17
-- Produces: `validateFile(File) error` — не экспортируется, вызывается из `Parse`; возвращает все нарушения разом, а не первое
+- Produces: `validateFile(File) error` — not exported, called from `Parse`; returns all violations at once, not the first
 
-- [ ] **Step 1: Написать падающий тест**
+- [ ] **Step 1: Write the failing test**
 
 `cases/validate_test.go`:
 
@@ -4215,12 +4216,12 @@ func TestValidatorReportsEveryViolationAtOnce(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Прогнать тест, убедиться что падает**
+- [ ] **Step 2: Run the test, make sure it fails**
 
 Run: `go test ./cases/ -run TestValidat -v`
 Expected: FAIL — `undefined: decodeFile`
 
-- [ ] **Step 3: Написать `cases/validate.go`**
+- [ ] **Step 3: Write `cases/validate.go`**
 
 ```go
 package cases
@@ -4410,9 +4411,9 @@ func revealedByCompare(f File, id store.FactID) bool {
 }
 ```
 
-- [ ] **Step 4: Дописать вспомогательную функцию в тест**
+- [ ] **Step 4: Write the helper function into the test**
 
-`decodeFile` живёт в тестовом файле, а не в `validate.go`: импорт `testing` в обычном файле тянет тестовый пакет в бинарь. Добавить в начало `cases/validate_test.go` (и `"encoding/json"` в его импорты):
+`decodeFile` lives in the test file, not in `validate.go`: importing `testing` in a regular file pulls the test package into the binary. Add at the beginning of `cases/validate_test.go` (and `"encoding/json"` to its imports):
 
 ```go
 func decodeFile(t *testing.T, raw []byte) File {
@@ -4425,9 +4426,9 @@ func decodeFile(t *testing.T, raw []byte) File {
 }
 ```
 
-- [ ] **Step 5: Вызвать валидатор из `Parse`**
+- [ ] **Step 5: Call the validator from `Parse`**
 
-В `cases/load.go`, в конце `Parse`, перед `return`:
+In `cases/load.go`, at the end of `Parse`, before `return`:
 
 ```go
 	if err := validateFile(f); err != nil {
@@ -4435,12 +4436,12 @@ func decodeFile(t *testing.T, raw []byte) File {
 	}
 ```
 
-- [ ] **Step 6: Прогнать тесты, убедиться что проходят**
+- [ ] **Step 6: Run the tests, make sure they pass**
 
 Run: `go test ./cases/ -v`
 Expected: PASS
 
-- [ ] **Step 7: Коммит**
+- [ ] **Step 7: Commit**
 
 ```bash
 git add cases/validate.go cases/validate_test.go cases/load.go
@@ -4449,7 +4450,7 @@ git commit -m "feat(cases): валидатор инвариантов дела, 
 
 ---
 
-### Task 19: Парсер команд
+### Task 19: The command parser
 
 **Files:**
 - Create: `cli/parse.go`
@@ -4457,9 +4458,9 @@ git commit -m "feat(cases): валидатор инвариантов дела, 
 
 **Interfaces:**
 - Consumes: `core.Intent`, `core.Verbs`
-- Produces: `cli.Command{Kind CommandKind, Intent core.Intent, Facts []store.FactID, Text string}`, `cli.CommandKind` с `CmdAction|CmdCompare|CmdAccuse|CmdFacts|CmdState|CmdClocks|CmdHelp|CmdQuit`, `cli.Parse(line string) (Command, error)`
+- Produces: `cli.Command{Kind CommandKind, Intent core.Intent, Facts []store.FactID, Text string}`, `cli.CommandKind` with `CmdAction|CmdCompare|CmdAccuse|CmdFacts|CmdState|CmdClocks|CmdHelp|CmdQuit`, `cli.Parse(line string) (Command, error)`
 
-- [ ] **Step 1: Написать падающий тест**
+- [ ] **Step 1: Write the failing test**
 
 `cli/parse_test.go`:
 
@@ -4580,12 +4581,12 @@ func TestParseRejectsWrongArity(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Прогнать тест, убедиться что падает**
+- [ ] **Step 2: Run the test, make sure it fails**
 
 Run: `go test ./cli/ -v`
 Expected: FAIL — `undefined: Parse`
 
-- [ ] **Step 3: Написать `cli/parse.go`**
+- [ ] **Step 3: Write `cli/parse.go`**
 
 ```go
 // Package cli — структурированный ввод и рендер. Никакого естественного языка:
@@ -4715,12 +4716,12 @@ func withPrefix(s, prefix string) string {
 }
 ```
 
-- [ ] **Step 4: Прогнать тесты, убедиться что проходят**
+- [ ] **Step 4: Run the tests, make sure they pass**
 
 Run: `go test ./cli/ -v`
 Expected: PASS
 
-- [ ] **Step 5: Коммит**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add cli/parse.go cli/parse_test.go
@@ -4729,7 +4730,7 @@ git commit -m "feat(cli): структурированный парсер ком
 
 ---
 
-### Task 20: Рендер, REPL, скриптовый режим и точка входа
+### Task 20: Render, REPL, scripted mode and the entry point
 
 **Files:**
 - Create: `cli/render.go`, `cli/repl.go`, `cmd/dnd/main.go`
@@ -4737,9 +4738,9 @@ git commit -m "feat(cli): структурированный парсер ком
 
 **Interfaces:**
 - Consumes: Tasks 12–19
-- Produces: `cli.Render{}` с методами `Scene(*core.Game) string`, `Turn(*core.Game, core.TurnResult) string`, `Facts(*core.Game) string`, `State(*core.Game) string`, `Clocks(*core.Game) string`, `Help() string`; `cli.Session{Game *core.Game, In io.Reader, Out io.Writer}`, `cli.NewSession(*core.Game, io.Reader, io.Writer) *Session`, `(*Session).Run() error`
+- Produces: `cli.Render{}` with the methods `Scene(*core.Game) string`, `Turn(*core.Game, core.TurnResult) string`, `Facts(*core.Game) string`, `State(*core.Game) string`, `Clocks(*core.Game) string`, `Help() string`; `cli.Session{Game *core.Game, In io.Reader, Out io.Writer}`, `cli.NewSession(*core.Game, io.Reader, io.Writer) *Session`, `(*Session).Run() error`
 
-- [ ] **Step 1: Написать падающий тест рендера**
+- [ ] **Step 1: Write the failing test of the render**
 
 `cli/render_test.go`:
 
@@ -4808,9 +4809,9 @@ func TestHelpListsEveryPlayerCommand(t *testing.T) {
 }
 ```
 
-Вспомогательные функции `renderGame` и `refusedResult` — в том же файле: `renderGame` строит игру из `../cases/testdata/minimal.json` через `cases.Load` и `core.NewGame`, подставляя `threshold.New()` и `dice.NewSource(1).Stream("resolve")`; `refusedResult(msg)` возвращает `core.TurnResult{Refused: true, Refusal: msg}`.
+The helper functions `renderGame` and `refusedResult` — in the same file: `renderGame` builds a game from `../cases/testdata/minimal.json` via `cases.Load` and `core.NewGame`, substituting `threshold.New()` and `dice.NewSource(1).Stream("resolve")`; `refusedResult(msg)` returns `core.TurnResult{Refused: true, Refusal: msg}`.
 
-- [ ] **Step 2: Написать падающий тест REPL**
+- [ ] **Step 2: Write the failing test of the REPL**
 
 `cli/repl_test.go`:
 
@@ -4861,14 +4862,14 @@ func TestSameSeedSameTranscript(t *testing.T) {
 }
 ```
 
-Вспомогательная `transcript(t, seed, script)` строит игру с `dice.NewSource(seed)`, прогоняет `NewSession(...).Run()` и возвращает содержимое буфера.
+The helper `transcript(t, seed, script)` builds a game with `dice.NewSource(seed)`, runs `NewSession(...).Run()` and returns the contents of the buffer.
 
-- [ ] **Step 3: Прогнать тесты, убедиться что падают**
+- [ ] **Step 3: Run the tests, make sure they fail**
 
 Run: `go test ./cli/ -run 'TestRefusal|TestScriptMode' -v`
 Expected: FAIL — `undefined: Render`
 
-- [ ] **Step 4: Написать `cli/render.go`**
+- [ ] **Step 4: Write `cli/render.go`**
 
 ```go
 package cli
@@ -5000,7 +5001,7 @@ quit                            выйти
 }
 ```
 
-- [ ] **Step 5: Написать `cli/repl.go`**
+- [ ] **Step 5: Write `cli/repl.go`**
 
 ```go
 package cli
@@ -5119,7 +5120,7 @@ func (s *Session) accuse() {
 }
 ```
 
-- [ ] **Step 6: Написать `cmd/dnd/main.go`**
+- [ ] **Step 6: Write `cmd/dnd/main.go`**
 
 ```go
 // Команда dnd — консольный прототип детективной игры. Ни одного вызова LLM.
@@ -5169,12 +5170,12 @@ func main() {
 }
 ```
 
-- [ ] **Step 7: Прогнать тесты и сборку**
+- [ ] **Step 7: Run the tests and the build**
 
 Run: `go build ./... && go test ./... -v`
 Expected: PASS
 
-- [ ] **Step 8: Коммит**
+- [ ] **Step 8: Commit**
 
 ```bash
 git add cli/ cmd/
@@ -5183,7 +5184,7 @@ git commit -m "feat(cli): рендер сцены, REPL, скриптовый р
 
 ---
 
-### Task 21: Рукописное дело «Гавань»
+### Task 21: The hand-written case "Harbour"
 
 **Files:**
 - Create: `cases/harbour/case.json`
@@ -5191,49 +5192,49 @@ git commit -m "feat(cli): рендер сцены, REPL, скриптовый р
 
 **Interfaces:**
 - Consumes: Tasks 17–18
-- Produces: играбельное дело, проходящее `cases.Load` и валидатор
+- Produces: a playable case, passing `cases.Load` and the validator
 
-**Дело.** Сборщик податей Халден найден мёртвым на складе у пристани. Убийца — писарь гильдии Токе: Халден потребовал ревизию и нашёл подчистку в гроссбухе, которую делал Токе. Ложный подозреваемый — кузнец Ивар, который был Халдену должен и в ту ночь исчез из таверны.
+**The case.** The tax collector Halden was found dead in the warehouse by the quay. The killer is the guild clerk Toke: Halden demanded an audit and found a falsification in the ledger, which Toke had made. The false suspect is the blacksmith Ivar, who owed Halden money and who disappeared from the tavern that night.
 
-**Правильный ответ (`truth`):** `who: toke`, `how: seal_cord`, `when: night_before_tide`, `why: audit_shortfall`.
+**The correct answer (`truth`):** `who: toke`, `how: seal_cord`, `when: night_before_tide`, `why: audit_shortfall`.
 
-**Локации:** `n_quay` (Пристань, теги `rain`), `n_warehouse` (Склад, `dark, indoors`), `n_forge` (Кузница, `indoors`), `n_guildhall` (Контора гильдии, `indoors`), `n_tavern` (Таверна, `crowd`). Смежность: пристань — со складом, кузницей и конторой; таверна — с кузницей.
+**Locations:** `n_quay` (Quay, tags `rain`), `n_warehouse` (Warehouse, `dark, indoors`), `n_forge` (Forge, `indoors`), `n_guildhall` (Guild office, `indoors`), `n_tavern` (Tavern, `crowd`). Adjacency: the quay — with the warehouse, the forge and the guild office; the tavern — with the forge.
 
-**Сущности:** `e_body` (thing), `e_ledger` (record, в конторе), `e_lock` (thing, на складе), `e_toke` (npc, контора), `e_ivar` (npc, кузница), `e_sigrid` (npc, вдова Халдена, кузница), `e_nils` (npc, мальчишка-посыльный, пристань), `e_bern` (npc, стражник, пристань), `e_tidebook` (record, книга приливов, контора).
+**Entities:** `e_body` (thing), `e_ledger` (record, in the guild office), `e_lock` (thing, in the warehouse), `e_toke` (npc, guild office), `e_ivar` (npc, forge), `e_sigrid` (npc, Halden's widow, forge), `e_nils` (npc, errand boy, quay), `e_bern` (npc, watchman, quay), `e_tidebook` (record, tide book, guild office).
 
-**Связи (`relations`)** — определяют, кто за независимые источники не считается: `e_sigrid ↔ e_nils` (тётка и племянник), `e_toke ↔ e_ledger` (гроссбух ведёт Токе), `e_ivar ↔ e_sigrid` (соседи по кузнице).
+**Relations (`relations`)** — they determine who is not counted as independent sources: `e_sigrid ↔ e_nils` (aunt and nephew), `e_toke ↔ e_ledger` (the ledger is kept by Toke), `e_ivar ↔ e_sigrid` (neighbours at the forge).
 
-**Факты:**
+**Facts:**
 
-| id | что | mandatory-держатель | gate |
+| id | what | mandatory holder | gate |
 |---|---|---|---|
-| `f_body_found` | тело на складе | стартовый факт | — |
-| `f_ligature` | борозда от шнура на шее | `e_body` | `examine`, easy |
-| `f_seal_cord` | шнур — от печати гильдии | `e_body` | `examine`, normal, requires `f_ligature` |
-| `f_lock_intact` | замок не взломан — был ключ | `e_lock` | `examine`, easy |
-| `f_toke_has_key` | ключ есть у писаря | `e_bern` | `question`, normal |
-| `f_ledger_erasure` | подчистка в гроссбухе | `e_ledger` | `examine`, normal |
-| `f_shortfall` | недостача в кассе | `e_ledger` | `cross_reference`, hard, requires `f_ledger_erasure` |
-| `f_toke_keeps_ledger` | гроссбух ведёт Токе | `e_toke` | `question`, easy |
-| `f_halden_asked_audit` | Халден требовал ревизию | `e_sigrid` | `question`, normal |
-| `f_tide_night` | склад заперт до прилива | `e_tidebook` | `examine`, easy |
-| `f_toke_at_quay` | Токе видели у пристани ночью | `e_nils` | `stake_out`/`question`, normal, **latent** |
-| `f_ivar_debt` | Ивар был должен Халдену | `e_sigrid` | `question`, easy |
-| `f_ivar_alibi` | Ивар всю ночь был в таверне | `e_ivar` | `question`, normal |
-| `f_toke_paid_debts` | Токе внезапно расплатился | `e_nils` | `question`, normal |
-| `f_toke_lied` | вывод: Токе солгал о ночи | — | открывается `compare` |
+| `f_body_found` | the body in the warehouse | start fact | — |
+| `f_ligature` | the groove from the cord on the neck | `e_body` | `examine`, easy |
+| `f_seal_cord` | the cord — from the guild seal | `e_body` | `examine`, normal, requires `f_ligature` |
+| `f_lock_intact` | the lock was not forced — there was a key | `e_lock` | `examine`, easy |
+| `f_toke_has_key` | the clerk has the key | `e_bern` | `question`, normal |
+| `f_ledger_erasure` | the falsification in the ledger | `e_ledger` | `examine`, normal |
+| `f_shortfall` | the shortfall in the cashbox | `e_ledger` | `cross_reference`, hard, requires `f_ledger_erasure` |
+| `f_toke_keeps_ledger` | Toke keeps the ledger | `e_toke` | `question`, easy |
+| `f_halden_asked_audit` | Halden demanded an audit | `e_sigrid` | `question`, normal |
+| `f_tide_night` | the warehouse was locked until the tide | `e_tidebook` | `examine`, easy |
+| `f_toke_at_quay` | Toke was seen at the quay at night | `e_nils` | `stake_out`/`question`, normal, **latent** |
+| `f_ivar_debt` | Ivar owed Halden money | `e_sigrid` | `question`, easy |
+| `f_ivar_alibi` | Ivar was in the tavern all night | `e_ivar` | `question`, normal |
+| `f_toke_paid_debts` | Toke suddenly settled his debts | `e_nils` | `question`, normal |
+| `f_toke_lied` | the conclusion: Toke lied about the night | — | opened by `compare` |
 
-**Разблокировки (`fact_unlocks`):** `f_ledger_erasure` открывает тему `f_toke_at_quay` (спящую) и узел `n_warehouse`; `f_seal_cord` открывает тему `f_toke_keeps_ledger`.
+**Unlocks (`fact_unlocks`):** `f_ledger_erasure` opens the topic `f_toke_at_quay` (the dormant one) and the node `n_warehouse`; `f_seal_cord` opens the topic `f_toke_keeps_ledger`.
 
-**Противоречие:** `f_ivar_alibi` × `f_ivar_debt` не противоречат — это ловушка ложного следа. Настоящее противоречие: `f_toke_at_quay` × `f_toke_keeps_ledger` → раскрывает `f_toke_lied`, ключ `compare.toke_lied`.
+**The contradiction:** `f_ivar_alibi` × `f_ivar_debt` do not contradict each other — this is the false lead trap. The real contradiction: `f_toke_at_quay` × `f_toke_keeps_ledger` → reveals `f_toke_lied`, key `compare.toke_lied`.
 
-**Три независимых источника на каждый truth-факт** — обязательное условие валидатора. Для `f_shortfall`: `e_ledger`, `e_sigrid`, `e_bern` (между ними нет рёбер). Для `f_toke_at_quay`: `e_nils`, `e_bern`, `e_ivar`. Для `f_seal_cord`: `e_body`, `e_toke`, `e_bern`. Для `f_tide_night`: `e_tidebook`, `e_bern`, `e_ivar`.
+**Three independent sources for each truth fact** — a mandatory condition of the validator. For `f_shortfall`: `e_ledger`, `e_sigrid`, `e_bern` (there are no edges between them). For `f_toke_at_quay`: `e_nils`, `e_bern`, `e_ivar`. For `f_seal_cord`: `e_body`, `e_toke`, `e_bern`. For `f_tide_night`: `e_tidebook`, `e_bern`, `e_ivar`.
 
-**Часы:** `c_tide` («Прилив», 6 сегментов, `on_cost`) — при заполнении склад заливает, держатель `e_lock` исчезает (`remove_holders: ["f_lock_intact"]`), но `f_lock_intact` к этому моменту достижим и от `e_bern`. `c_suspicion` («Слухи», 8 сегментов, `on_cost`) — при заполнении Токе становится враждебен.
+**Clocks:** `c_tide` ("Tide", 6 segments, `on_cost`) — when filled, the warehouse floods, the holder `e_lock` disappears (`remove_holders: ["f_lock_intact"]`), but by that moment `f_lock_intact` is also reachable from `e_bern`. `c_suspicion` ("Rumours", 8 segments, `on_cost`) — when filled, Toke becomes hostile.
 
-**Токены обвинения:** `who`: `toke` (под `f_toke_lied`), `ivar` (под `f_ivar_debt`), `sigrid` (под `f_halden_asked_audit`). `how`: `seal_cord` (под `f_seal_cord`), `hammer` (под `f_ivar_debt`). `when`: `night_before_tide` (под `f_tide_night`), `morning` (под `f_body_found`). `why`: `audit_shortfall` (под `f_shortfall`), `unpaid_debt` (под `f_ivar_debt`).
+**Accusation tokens:** `who`: `toke` (under `f_toke_lied`), `ivar` (under `f_ivar_debt`), `sigrid` (under `f_halden_asked_audit`). `how`: `seal_cord` (under `f_seal_cord`), `hammer` (under `f_ivar_debt`). `when`: `night_before_tide` (under `f_tide_night`), `morning` (under `f_body_found`). `why`: `audit_shortfall` (under `f_shortfall`), `unpaid_debt` (under `f_ivar_debt`).
 
-- [ ] **Step 1: Написать падающий тест**
+- [ ] **Step 1: Write the failing test**
 
 `cases/harbour/case_test.go`:
 
@@ -5292,35 +5293,35 @@ func TestEveryTruthFactHasThreeIndependentSources(t *testing.T) {
 }
 ```
 
-Вспомогательная `storeFact(s string) store.FactID` — тривиальная конверсия, объявить в том же файле.
+The helper `storeFact(s string) store.FactID` — a trivial conversion, declare it in the same file.
 
-- [ ] **Step 2: Прогнать тест, убедиться что падает**
+- [ ] **Step 2: Run the test, make sure it fails**
 
 Run: `go test ./cases/harbour/ -v`
-Expected: FAIL — файла `case.json` нет
+Expected: FAIL — the file `case.json` does not exist
 
-- [ ] **Step 3: Написать `cases/harbour/case.json`**
+- [ ] **Step 3: Write `cases/harbour/case.json`**
 
-Собрать файл по таблицам выше в формате `cases.File` (Task 17). Требования к содержимому:
+Assemble the file according to the tables above in the format of `cases.File` (Task 17). Requirements for the content:
 
-- **Флейвор пишется настоящей прозой.** Ключи: `look.<node>` для каждой из пяти локаций; `<verb>.<entity>.<fact>` для каждой пары держатель-факт; `<verb>.<entity>` для осмотров без факта; `compare.toke_lied`; `compare.nothing`; `clock.tide.filled`; `clock.suspicion.filled`. Каждый текст — две-четыре живых фразы, а не подпись к строке таблицы.
-- **Голоса различаются.** У `e_bern` — служебная сухость, у `e_nils` — торопливость и лишние детали, у `e_sigrid` — усталая точность, у `e_toke` — вежливые уклонения, у `e_ivar` — раздражение. Поле `voice` заполняется и используется автором при письме.
-- **Ложный след держится на правде.** Ивар действительно был должен и действительно исчез из таверны — просто не за тем. Ни одна реплика не лжёт игроку прямо, кроме реплик Токе о ночи.
-- `start_facts`: `f_body_found` от `e_body`.
-- `start`: `n_quay`. `character`: `mind 3`, `edge 1`, `body 0`, `will 0`, теги `портовый` (`question`, `search`) и `дознаватель` (`cross_reference`, `examine`), `grit 3`, архетип `inspector`.
+- **The flavour is written in real prose.** Keys: `look.<node>` for each of the five locations; `<verb>.<entity>.<fact>` for each holder-fact pair; `<verb>.<entity>` for the examinations without a fact; `compare.toke_lied`; `compare.nothing`; `clock.tide.filled`; `clock.suspicion.filled`. Each text is two to four living phrases, not a caption to a table row.
+- **The voices differ.** `e_bern` — official dryness, `e_nils` — haste and superfluous detail, `e_sigrid` — tired precision, `e_toke` — polite evasions, `e_ivar` — irritation. The `voice` field is filled in and used by the author when writing.
+- **The false lead rests on truth.** Ivar really did owe money and really did disappear from the tavern — just not for that reason. Not a single line lies to the player directly, except Toke's lines about the night.
+- `start_facts`: `f_body_found` from `e_body`.
+- `start`: `n_quay`. `character`: `mind 3`, `edge 1`, `body 0`, `will 0`, tags `портовый` (`question`, `search`) and `дознаватель` (`cross_reference`, `examine`), `grit 3`, archetype `inspector`.
 
-- [ ] **Step 4: Прогнать тесты, убедиться что проходят**
+- [ ] **Step 4: Run the tests, make sure they pass**
 
 Run: `go test ./cases/harbour/ -v`
 Expected: PASS
 
-- [ ] **Step 5: Сыграть дело руками и починить, что не играется**
+- [ ] **Step 5: Play the case by hand and fix whatever does not play**
 
 Run: `go run ./cmd/dnd --case cases/harbour/case.json --seed 3`
 
-Пройти дело от первой сцены до обвинения вручную. Это единственный шаг плана, где судит человек, а не тест: если расследование не ощущается игрой, дальше чинится дело, а не код.
+Walk the case from the first scene to the accusation by hand. This is the only step of the plan where a human judges, not a test: if the investigation does not feel like a game, the case gets fixed, not the code.
 
-- [ ] **Step 6: Коммит**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add cases/harbour/
@@ -5329,21 +5330,21 @@ git commit -m "feat(cases): рукописное дело «Гавань» с н
 
 ---
 
-### Task 22: Сквозные тесты — прохождение, достижимость, шов, отсутствие LLM
+### Task 22: End-to-end tests — walkthrough, reachability, the seam, absence of LLM
 
 **Files:**
 - Create: `cases/harbour/walkthrough.txt`, `e2e/walkthrough_test.go`, `e2e/reachability_test.go`, `e2e/architecture_test.go`
-- Test: те же файлы
+- Test: the same files
 
 **Interfaces:**
-- Consumes: всё предыдущее
-- Produces: зелёный DoD
+- Consumes: everything before
+- Produces: a green DoD
 
-- [ ] **Step 1: Написать `cases/harbour/walkthrough.txt`**
+- [ ] **Step 1: Write `cases/harbour/walkthrough.txt`**
 
-Скрипт команд, проходящий дело от первой сцены до верного обвинения. Пишется после Task 21 руками, сверяясь с реальным выводом игры. Комментарии строками с `#` разрешены — парсер их пропускает.
+A script of commands, passing the case from the first scene to the correct accusation. It is written by hand after Task 21, checking against the real game output. Comments on a line with `#` are allowed — the parser skips them.
 
-- [ ] **Step 2: Написать тест прохождения**
+- [ ] **Step 2: Write the walkthrough test**
 
 `e2e/walkthrough_test.go`:
 
@@ -5402,9 +5403,9 @@ func TestWalkthroughIsReproducible(t *testing.T) {
 }
 ```
 
-- [ ] **Step 3: Написать тест достижимости**
+- [ ] **Step 3: Write the reachability test**
 
-`e2e/reachability_test.go`. Двести прогонов случайного агента: инвариант — дело не может стать нерешаемым.
+`e2e/reachability_test.go`. Two hundred runs of a random agent: the invariant — the case cannot become unsolvable.
 
 ```go
 package e2e
@@ -5508,9 +5509,9 @@ func revealedByCompare(g *core.Game, f store.FactID) bool {
 }
 ```
 
-- [ ] **Step 4: Написать архитектурные тесты**
+- [ ] **Step 4: Write the architecture tests**
 
-`e2e/architecture_test.go`. Шов и запрет на LLM проверяются механически — обещание в документе не проверяется ничем.
+`e2e/architecture_test.go`. The seam and the prohibition of LLM are checked mechanically — a promise in a document is checked by nothing.
 
 ```go
 package e2e
@@ -5605,17 +5606,17 @@ func TestNoExternalDependencies(t *testing.T) {
 }
 ```
 
-- [ ] **Step 5: Прогнать весь набор**
+- [ ] **Step 5: Run the whole set**
 
 Run: `go test ./... -v`
-Expected: PASS во всех пакетах
+Expected: PASS in all packages
 
-- [ ] **Step 6: Прогнать прохождение как игру**
+- [ ] **Step 6: Run the walkthrough as a game**
 
 Run: `go run ./cmd/dnd --case cases/harbour/case.json --seed 3 --script cases/harbour/walkthrough.txt`
-Expected: вывод заканчивается строкой «Обвинение верно.»
+Expected: the output ends with the line "Обвинение верно."
 
-- [ ] **Step 7: Коммит**
+- [ ] **Step 7: Commit**
 
 ```bash
 git add e2e/ cases/harbour/walkthrough.txt
@@ -5624,20 +5625,20 @@ git commit -m "test: сквозное прохождение, достижимо
 
 ---
 
-### Task 23: Отдых, гипотезы и покрытие всех глаголов
+### Task 23: Rest, hypotheses and coverage of all verbs
 
 **Files:**
 - Create: `core/rest.go`
-- Modify: `core/game.go` — поле `Theories []string`; `core/turn.go` — обработка `theorize`; `cli/parse.go` — команда `rest`; `cli/repl.go` — диалог отдыха; `cli/render.go` — гипотезы в `state` и `rest` в `help`
+- Modify: `core/game.go` — the field `Theories []string`; `core/turn.go` — the handling of `theorize`; `cli/parse.go` — the command `rest`; `cli/repl.go` — the rest dialogue; `cli/render.go` — the hypotheses in `state` and `rest` in `help`
 - Test: `core/rest_test.go`, `core/allverbs_test.go`
 
 **Interfaces:**
 - Consumes: Tasks 8, 12, 13, 19, 20
-- Produces: `core.RestKind` с `RestShort|RestLong`, `(*Game).RestPreview(RestKind) []store.ClockID`, `(*Game).Rest(RestKind) TurnResult`, `(*Game).Theories []string`, `cli.CmdRest`
+- Produces: `core.RestKind` with `RestShort|RestLong`, `(*Game).RestPreview(RestKind) []store.ClockID`, `(*Game).Rest(RestKind) TurnResult`, `(*Game).Theories []string`, `cli.CmdRest`
 
-**Почему отдельной задачей.** Спека §7.5 требует отдыха, а закрытый список CLI §10 команды под него не содержит: это дыра самой спеки, а не плана. Здесь она закрывается командой `rest short|long`. Длинный отдых — структурный переход: цена предъявляется **до** решения, иначе игрок платит вслепую.
+**Why a separate task.** The spec §7.5 requires rest, and the closed CLI list of §10 contains no command for it: this is a hole in the spec itself, not in the plan. Here it is closed by the command `rest short|long`. A long rest is a structural transition: the price is presented **before** the decision, otherwise the player pays blind.
 
-- [ ] **Step 1: Написать падающий тест отдыха**
+- [ ] **Step 1: Write the failing test of rest**
 
 `core/rest_test.go`:
 
@@ -5716,9 +5717,9 @@ func TestLongRestWithoutHarmStillCosts(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Написать тест покрытия всех глаголов**
+- [ ] **Step 2: Write the test of coverage of all verbs**
 
-`core/allverbs_test.go`. Спека §11 требует, чтобы ни один глагол не упирался в необработанный путь.
+`core/allverbs_test.go`. The spec §11 requires that not a single verb runs into an unhandled path.
 
 ```go
 package core
@@ -5773,12 +5774,12 @@ func TestTheorizeIsRecordedAndCostsNothing(t *testing.T) {
 var _ = store.FactID("")
 ```
 
-- [ ] **Step 3: Прогнать тесты, убедиться что падают**
+- [ ] **Step 3: Run the tests, make sure they fail**
 
 Run: `go test ./core/ -run 'TestShortRest|TestLongRest|TestRestPreview|TestEveryVerbResolves|TestTheorize' -v`
 Expected: FAIL — `undefined: RestShort`
 
-- [ ] **Step 4: Написать `core/rest.go`**
+- [ ] **Step 4: Write `core/rest.go`**
 
 ```go
 package core
@@ -5832,15 +5833,15 @@ func (g *Game) Rest(kind RestKind) TurnResult {
 }
 ```
 
-- [ ] **Step 5: Записывать гипотезы**
+- [ ] **Step 5: Record the hypotheses**
 
-В `core/game.go` добавить в структуру `Game`:
+In `core/game.go` add to the `Game` struct:
 
 ```go
 	Theories []string
 ```
 
-В `core/turn.go`, в начале `Apply`, сразу после разбора `def`:
+In `core/turn.go`, at the beginning of `Apply`, right after parsing `def`:
 
 ```go
 	if in.Verb == "theorize" {
@@ -5852,9 +5853,9 @@ func (g *Game) Rest(kind RestKind) TurnResult {
 	}
 ```
 
-- [ ] **Step 6: Добавить `rest` в CLI**
+- [ ] **Step 6: Add `rest` to the CLI**
 
-В `cli/parse.go` — новый вид команды и её разбор:
+In `cli/parse.go` — the new command kind and its parsing:
 
 ```go
 	CmdRest
@@ -5868,7 +5869,7 @@ func (g *Game) Rest(kind RestKind) TurnResult {
 		return Command{Kind: CmdRest, Text: rest[0]}, nil
 ```
 
-В `cli/repl.go`, в `dispatch`:
+In `cli/repl.go`, in `dispatch`:
 
 ```go
 	case CmdRest:
@@ -5882,15 +5883,15 @@ func (g *Game) Rest(kind RestKind) TurnResult {
 		fmt.Fprint(s.Out, r.Turn(g, g.Rest(kind)))
 ```
 
-(в теле `dispatch` переменная игры называется `g` — использовать `g.RestPreview`)
+(in the body of `dispatch` the game variable is called `g` — use `g.RestPreview`)
 
-В `cli/render.go` — строка в `Help()`:
+In `cli/render.go` — the line in `Help()`:
 
 ```
 rest short|long                 короткий или длинный отдых
 ```
 
-и вывод гипотез в `State`:
+and the output of the hypotheses in `State`:
 
 ```go
 	if len(g.Theories) > 0 {
@@ -5903,18 +5904,18 @@ rest short|long                 короткий или длинный отды�
 	}
 ```
 
-(перевести `State` на `strings.Builder` целиком, если так чище)
+(convert `State` to `strings.Builder` entirely, if that is cleaner)
 
-- [ ] **Step 7: Добавить тексты отдыха в дело**
+- [ ] **Step 7: Add the rest texts to the case**
 
-В `cases/harbour/case.json` — ключи `rest.short`, `rest.long`, `theorize.recorded` настоящей прозой. Валидатор их не требует, но `Flavour` вернёт `[ключ]` в выводе, и это заметно сразу.
+In `cases/harbour/case.json` — the keys `rest.short`, `rest.long`, `theorize.recorded` in real prose. The validator does not require them, but `Flavour` will return `[ключ]` in the output, and that is noticeable right away.
 
-- [ ] **Step 8: Прогнать весь набор**
+- [ ] **Step 8: Run the whole set**
 
 Run: `go test ./... -v`
 Expected: PASS
 
-- [ ] **Step 9: Коммит**
+- [ ] **Step 9: Commit**
 
 ```bash
 git add core/rest.go core/rest_test.go core/allverbs_test.go core/game.go core/turn.go cli/ cases/harbour/case.json
@@ -5925,8 +5926,8 @@ git commit -m "feat: отдых, запись гипотез и покрытие
 
 ## Definition of done
 
-- [ ] `go test ./...` зелёный целиком
-- [ ] `go run ./cmd/dnd --case cases/harbour/case.json --seed 3 --script cases/harbour/walkthrough.txt` заканчивается верным обвинением
-- [ ] Дело проходится вручную через CLI от первой сцены до обвинения
-- [ ] `go.mod` без единой внешней зависимости
-- [ ] Ни одного вызова LLM и ни одного сетевого импорта
+- [ ] `go test ./...` is green overall
+- [ ] `go run ./cmd/dnd --case cases/harbour/case.json --seed 3 --script cases/harbour/walkthrough.txt` ends with the correct accusation
+- [ ] The case is passed by hand through the CLI from the first scene to the accusation
+- [ ] `go.mod` without a single external dependency
+- [ ] Not a single LLM call and not a single network import

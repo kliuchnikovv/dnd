@@ -1,111 +1,118 @@
-# Порог от позиции. План реализации для Claude Code
+# Threshold from Position. Implementation Plan for Claude Code
 
-Дата: 2026-08-21
-Дизайн: `docs/superpowers/specs/2026-08-21-difficulty-from-position-design.md`
+Date: 2026-08-21
+Design: `docs/superpowers/specs/2026-08-21-difficulty-from-position-design.md`
 ADR: `docs/adr/0001-layered-world-trusted-core.md` (action item №3)
-Исполнитель: локальный Claude Code (Go 1.26, `go test ./...`)
+Executor: local Claude Code (Go 1.26, `go test ./...`)
 
-## Как запускать
+## How to run
 
-> Прочитай `docs/adr/0001-layered-world-trusted-core.md`,
-> `docs/superpowers/specs/2026-08-21-difficulty-from-position-design.md` и этот
-> план. Выполни **Фазу 1**, TDD, тест раньше кода. После фазы — `go test ./...`,
-> коммить на зелёном. К следующей фазе — с моего слова.
+> Read `docs/adr/0001-layered-world-trusted-core.md`,
+> `docs/superpowers/specs/2026-08-21-difficulty-from-position-design.md` and this
+> plan. Execute **Phase 1**, TDD, test before code. After the phase — `go test ./...`,
+> commit on green. Next phase — on my word.
 
-## Инварианты (во всех фазах)
+## Invariants (in all phases)
 
-1. `DifficultyFor` — чистая функция, детерминизм как у `Situational`.
-2. Ни один вход не приходит от LLM-нарратора; `Opposed`/`Exposed` ставит ядро.
-3. Авторский `gate.threshold` сильнее: судимое им действие не меняется.
-   `e2e/*`, распределение исходов и достижимость — зелёные.
-4. Граница домена: код в `rules/threshold`, `core` его не импортирует.
-   `e2e/architecture_test.go` зелёный.
-5. `go test ./...` зелёный после каждой фазы.
-
----
-
-## Фаза 1 — Сигналы позиции в SceneView
-
-Цель: у ядра есть чем судить, без участия текста модели.
-
-Тронуть:
-- `core/scene.go` (тип `SceneView`): добавить `Opposed bool` (цель активно
-  мешает действию) и `Exposed bool` (цель открыта/беспомощна). Прокомментировать
-  «ставит ядро из состояния, не нарратор».
-- `core/…` где собирается `SceneView` (`Game.SceneView`): заполнять новые поля из
-  состояния. В M1a детективном бою нет → оба обычно `false`; выставить там, где
-  состояние их явно даёт (напр. `Exposed` при связанном/оглушённом — пока может
-  быть заглушено `false`, важно завести канал).
-
-Тесты: `SceneView` несёт новые поля; сборка их проставляет из состояния
-детерминированно.
+1. `DifficultyFor` is a pure function, determinism like `Situational`.
+2. Not a single input comes from the LLM-narrator; `Opposed`/`Exposed` are set
+   by the core.
+3. The authored `gate.threshold` is stronger: an action judged by it does not
+   change. `e2e/*`, the distribution of outcomes and reachability stay green.
+4. Domain boundary: the code is in `rules/threshold`, `core` does not import it.
+   `e2e/architecture_test.go` is green.
+5. `go test ./...` is green after each phase.
 
 ---
 
-## Фаза 2 — Функция сложности
+## Phase 1 — Position signals in SceneView
 
-Цель: порог от позиции для несудимого действия; авторский гейт сильнее.
+Goal: the core has something to judge with, without the participation of the
+model's text.
 
-Тронуть `rules/threshold/`:
-- `mods.go` (или новый `difficulty.go`): `DifficultyFor(in core.Intent, view
+Touch:
+- `core/scene.go` (type `SceneView`): add `Opposed bool` (the target actively
+  hinders the action) and `Exposed bool` (the target is open/helpless).
+  Comment "the core sets it from the state, not the narrator".
+- `core/…` where `SceneView` is assembled (`Game.SceneView`): fill the new
+  fields from the state. In the M1a detective combat there is none → both are
+  usually `false`; set them where the state clearly gives them (e.g. `Exposed`
+  when bound/deafened — for now it may be stubbed as `false`, it is important to
+  establish the channel).
+
+Tests: `SceneView` carries the new fields; their assembly sets them from the
+state deterministically.
+
+---
+
+## Phase 2 — The difficulty function
+
+Goal: threshold from position for an unjudgeable action; the authored gate is
+stronger.
+
+Touch `rules/threshold/`:
+- `mods.go` (or a new `difficulty.go`): `DifficultyFor(in core.Intent, view
   core.SceneView) string` → `"easy"|"normal"|"hard"`:
-  - если `view.GateThreshold != ""` → вернуть его (авторский сильнее);
-  - иначе база `"normal"`; ступень к `"hard"` при `view.Opposed` (или adverse
-    без инструмента); ступень к `"easy"` при `view.Exposed` (или явный рычаг без
-    `Opposed`); **не больше одной ступени**.
-- `resolve.go` `Resolve`: заменить `th := ThresholdFor(view.GateThreshold)` на
-  `th := ThresholdFor(DifficultyFor(in, view))`. Поведение при заданном гейте не
-  меняется (функция вернёт тот же гейт).
+  - if `view.GateThreshold != ""` → return it (the authored is stronger);
+  - otherwise the base `"normal"`; a step towards `"hard"` with `view.Opposed`
+    (or adverse without a tool); a step towards `"easy"` with `view.Exposed`
+    (or an explicit lever without `Opposed`); **no more than one step**.
+- `resolve.go` `Resolve`: replace `th := ThresholdFor(view.GateThreshold)` with
+  `th := ThresholdFor(DifficultyFor(in, view))`. The behaviour with a given gate
+  does not change (the function will return the same gate).
 
-Тесты (table-driven, точный разбор как в тесте факторов):
-- гейт задан → порог равен гейту при любых `Opposed/Exposed`;
-- гейта нет, нейтрально → Норма;
-- гейта нет, `Opposed` → Трудно; `Exposed` → Легко;
-- одновременно `Opposed`+`Exposed` → не выходит за одну ступень (решить
-  приоритет: противодействие перевешивает — вернуть Норма или Трудно, зафиксировать
-  тестом);
-- распределение исходов из §11 исходной спеки остаётся прежним для судимых
-  гейтом действий.
-
----
-
-## Фаза 3 — Тест частоты порога
-
-Цель: поймать неверно назначенный порог до игры, не после.
-
-Тронуть:
-- `rules/threshold/…_test.go`: на наборе типовых `SceneView` печатать долю
-  Легко/Норма/Трудно для несудимых действий. Порог, дающий Трудно (или Легко)
-  почти всегда, — ошибка; тест падает при перекосе выше порога (в духе теста
-  факторов). Числа — метрика, не «на глаз».
+Tests (table-driven, exact parsing as in the factor test):
+- a gate is set → the threshold equals the gate under any `Opposed/Exposed`;
+- no gate, neutral → Normal;
+- no gate, `Opposed` → Hard; `Exposed` → Easy;
+- `Opposed`+`Exposed` at the same time → it does not go beyond one step (decide
+  the priority: opposition outweighs — return Normal or Hard, fix it with a
+  test);
+- the outcome distribution from §11 of the original spec stays the same for
+  actions judged by a gate.
 
 ---
 
-## Фаза 4 — Граница с парсером (подсказка класса для импровизации)
+## Phase 3 — The threshold frequency test
 
-Цель: несудимое/импровизированное действие доходит до броска, но порог всё равно
-ставит ядро.
+Goal: catch an incorrectly assigned threshold before the game, not after.
 
-Тронуть:
-- `intent/…`: если свободный текст не ложится на глагол, но описывает физическое
-  действие, парсер вправе **предложить класс** (`attack`/`skill`/`move`/…) как
-  подсказку о форме — недоверенную. (Минимально: расширить `reply`/валидацию
-  каналом «импровизация + предложенный класс».)
-- `core/turn.go`: принять предложенный класс как форму, но **порог и легальность
-  решать ядром** (`DifficultyFor`), не парсером. Полная модель реестра
-  импровизированных глаголов — отдельный дизайн; здесь только канал + судейство.
+Touch:
+- `rules/threshold/…_test.go`: on a set of typical `SceneView` print the share
+  of Easy/Normal/Hard for unjudgeable actions. A threshold that yields Hard (or
+  Easy) almost always is a bug; the test fails on a skew above the threshold
+  (in the spirit of the factor test). The numbers are a metric, not "by eye".
 
-Тесты: импровизированное действие получает порог от `DifficultyFor`, а не от
-подсказки парсера; подсказка класса не влияет на порог.
+---
 
-## Фаза 5 — Проверка на катке
+## Phase 4 — The boundary with the parser (a class hint for improvisation)
 
-Сыграть `--nl` короткий бой/сцену: убедиться, что удар по открытой цели ощутимо
-легче, по сопротивляющейся — тяжелее, и что порог не зависит от формулировок
-игрока или прозы Мастера — только от позиции.
+Goal: an unjudgeable/improvised action reaches the roll, but the threshold is
+still set by the core.
 
-## Замечание на будущее (не в этой работе)
+Touch:
+- `intent/…`: if the free text does not fit a verb, but describes a physical
+  action, the parser may **propose a class** (`attack`/`skill`/`move`/…) as a
+  hint about form — untrusted. (Minimally: extend `reply`/validation with a
+  channel "improvisation + proposed class".)
+- `core/turn.go`: accept the proposed class as the form, but **the threshold
+  and legality are decided by the core** (`DifficultyFor`), not by the parser.
+  The full model of an improvised verb registry is a separate design; here only
+  the channel + judging.
 
-Находки катки, ждущие своих ADR-пунктов: called-shot/части цели, дистанция и
-досягаемость оружия, sustain/длящиеся действия, совмещённые действия, расход и
-потеря предметов. Порог-от-позиции — фундамент под первые два.
+Tests: an improvised action gets the threshold from `DifficultyFor`, not from
+the parser's hint; the class hint does not affect the threshold.
+
+## Phase 5 — A check on a session
+
+Play `--nl` a short combat/scene: make sure that a strike at an open target is
+noticeably easier, at a resisting one — harder, and that the threshold does not
+depend on the player's formulations or the Master's prose — only on the
+position.
+
+## A note for the future (not in this work)
+
+The findings of the session waiting for their ADR items: called shots/body
+parts, weapon range and reachability, sustains/continuing actions, combined
+actions, consumption and loss of items. Threshold-from-position is the
+foundation under the first two.

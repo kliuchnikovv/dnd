@@ -1,104 +1,104 @@
-# API мутаций ядра. План реализации для Claude Code
+# Core mutation API. Implementation plan for Claude Code
 
-Дата: 2026-08-21
-Дизайн: `docs/superpowers/specs/2026-08-21-core-mutation-api-design.md`
+Date: 2026-08-21
+Design: `docs/superpowers/specs/2026-08-21-core-mutation-api-design.md`
 ADR: `docs/adr/0001-layered-world-trusted-core.md` (action item №2)
-Зависит от: капабилити-таблица ролей (`2026-08-21-role-capabilities-*`)
-Исполнитель: локальный Claude Code (Go 1.26, `go test ./...`)
+Depends on: the role capability table (`2026-08-21-role-capabilities-*`)
+Executor: local Claude Code (Go 1.26, `go test ./...`)
 
-## Как запускать
+## How to run
 
-> Прочитай `docs/adr/0001-layered-world-trusted-core.md`,
-> `docs/superpowers/specs/2026-08-21-core-mutation-api-design.md` и этот план.
-> Выполни **Фазу 1**, TDD. После фазы — `go test ./...`, коммить на зелёном.
-> К следующей фазе — с моего слова.
+> Read `docs/adr/0001-layered-world-trusted-core.md`,
+> `docs/superpowers/specs/2026-08-21-core-mutation-api-design.md` and this plan.
+> Execute **Phase 1**, TDD. After the phase — `go test ./...`, commit on green.
+> Wait for my word before the next phase.
 
-## Инварианты (во всех фазах)
+## Invariants (in all phases)
 
-1. Состояние меняется только через `Apply` или `ProposeMutation`; иного пути нет.
-2. Доверенный путь правил (`Resolution.Mutations` → `applyMutations`) не меняется
-   и капабилити-гейтом не облагается.
-3. Недоверенный вид не касается фактов дела, `party_knowledge`, токенов, `truth`,
-   механики броска — конструктивно (нет такого вида) и через инвариант-гейт.
-4. Граница домена: `ProposeMutation`/валидаторы в `core`; капабилити-гейт над
-   доменом; `core` не импортирует `llm`. `e2e/architecture_test.go` зелёный.
-5. `go test ./...` зелёный после каждой фазы.
-
----
-
-## Фаза 1 — Расширить набор мутаций и стор канона
-
-Тронуть `core/`, `store/`:
-- `core` `MutationKind`: добавить `MutCanonAmbient` (и объявить `MutWorldEvent`
-  как форму без обработчика). У `Mutation` добавить поле `Text string` для
-  payload канона (числовым видам не мешает).
-- `store`: стор ambient-канона — `map[canonKey]string`, ключ `(CaseID, topic)`;
-  методы `Canon(case, topic) (string, bool)`, `PutCanon(case, topic, text)`.
-  Если стор канона уже заведён работой по Мастеру — переиспользовать, не дублировать.
-
-Тесты: put/get канона; ключ по `(case, topic)`; повтор возвращает то же.
+1. The state changes only through `Apply` or `ProposeMutation`; there is no other path.
+2. The trusted rules path (`Resolution.Mutations` → `applyMutations`) does not change
+   and is not subject to the capability gate.
+3. An untrusted kind does not touch the facts of the case, `party_knowledge`, the tokens, `truth`,
+   the roll mechanics — constructively (there is no such kind) and through the invariant gate.
+4. The domain boundary: `ProposeMutation`/the validators live in `core`; the capability gate lives above
+   the domain; `core` does not import `llm`. `e2e/architecture_test.go` is green.
+5. `go test ./...` is green after each phase.
 
 ---
 
-## Фаза 2 — Валидируемый вход ProposeMutation
+## Phase 1 — Extend the set of mutations and the canon side
 
-Тронуть `core/mutate.go`:
-- `func (g *Game) ProposeMutation(m Mutation) (Applied, Refusal)` (типы результата
-  — что применено / причина отказа):
-  - `MutCanonAmbient`: топик не из пространства имён фактов дела; текст непуст;
-    по занятому ключу — вернуть существующее (идемпотентно), при конфликте — отказ;
-    иначе `PutCanon` и вернуть applied.
-  - числовые виды на этом пути: **не принимаются** от недоверенного предложителя
-    (они — прерогатива правил); отказ с причиной.
-  - неизвестный вид → отказ (в отличие от `applyMutations`, который молчит).
-- `applyMutations` (доверенный путь правил) не трогаем.
+Touch `core/`, `store/`:
+- `core` `MutationKind`: add `MutCanonAmbient` (and declare `MutWorldEvent`
+  as a shape without a handler). Add a `Text string` field to `Mutation` for the
+  canon payload (it does not get in the way of numeric kinds).
+- `store`: the ambient canon side — a `map[canonKey]string`, the key `(CaseID, topic)`;
+  the methods `Canon(case, topic) (string, bool)`, `PutCanon(case, topic, text)`.
+  If the canon side is already in place from the Master's work — reuse it, do not duplicate.
 
-Тесты: `MutCanonAmbient` валидный → applied + канон записан; топик-как-факт-дела →
-отказ; пустой текст → отказ; повтор ключа → идемпотентно; `MutHarm` через
-`ProposeMutation` → отказ; неизвестный вид → отказ.
+Tests: put/get of the canon; the key is `(case, topic)`; a repeat returns the same.
 
 ---
 
-## Фаза 3 — Капабилити-гейт над доменом
+## Phase 2 — The validatable input ProposeMutation
 
-Тронуть оркестратор (`cli`/`master`/новый тонкий слой над `core`):
-- Функция-гейт: `(proposerRole, Mutation) → ok|refuse`, где допустимость вида
-  берётся из капабилити-таблицы (`ProposeCanonAmbient` → `MutCanonAmbient`;
-  `ProposeWorldMutation` → `MutWorldEvent`). Роль без нужного `Proposes` — отказ
-  до вызова ядра.
-- Порядок: капабилити-гейт (над доменом) → `core.ProposeMutation` (инвариант).
-  Оба должны пройти.
+Touch `core/mutate.go`:
+- `func (g *Game) ProposeMutation(m Mutation) (Applied, Refusal)` (the result types
+  — what was applied / the reason for the refusal):
+  - `MutCanonAmbient`: the topic is not from the namespace of the case's facts; the text is non-empty;
+    for an already-taken key — return the existing one (idempotently), on a conflict — a refusal;
+    otherwise `PutCanon` and return applied.
+  - numeric kinds on this path: **not accepted** from an untrusted proposer
+    (they are the prerogative of the rules); a refusal with a reason.
+  - an unknown kind → a refusal (unlike `applyMutations`, which stays silent).
+- Do not touch `applyMutations` (the trusted rules path).
 
-Тесты: роль с `ProposeCanonAmbient` проводит канон; роль без него — отказ на
-гейте, ядро не вызвано; роль не может провести числовой вид ни на гейте, ни в ядре.
-
----
-
-## Фаза 4 — Инвариант «единственная граница»
-
-Тронуть `e2e/architecture_test.go` (или соседний тест в пакете):
-- проверить, что запись состояния идёт только через `Apply`/`ProposeMutation`:
-  минимально — что мутирующие методы стора (`PutCanon`, тики часов, сдвиг
-  диспозиции и т.п.) вызываются только из `core`, а слой над доменом ходит через
-  `ProposeMutation`, а не в стор напрямую. Где полноценно проверить сложно —
-  зафиксировать инвариант комментарием + точечным тестом на ключевые пути.
-
-Тесты: попытка недоверенного слоя писать в стор мимо `ProposeMutation` не
-компилируется/не проходит (по возможности), либо покрыта тестом на отсутствие
-таких вызовов.
+Tests: a valid `MutCanonAmbient` → applied + the canon written; a topic-as-a-case-fact →
+a refusal; empty text → a refusal; a repeated key → idempotent; `MutHarm` through
+`ProposeMutation` → a refusal; an unknown kind → a refusal.
 
 ---
 
-## Фаза 5 — Связь с журналом и проверка
+## Phase 3 — The capability gate above the domain
 
-Тронуть точку интеграции с ADR-0002 (если журнал уже реализован):
-- принятая мутация отдаёт applied → журнал дописывает событие; отказ → аудит.
-  Если журнал ещё не готов — оставить шов (возврат applied/refusal) и TODO-ссылку.
+Touch the orchestrator (`cli`/`master`/a new thin layer above `core`):
+- The gate function: `(proposerRole, Mutation) → ok|refuse`, where the admissibility of a kind
+  is taken from the capability table (`ProposeCanonAmbient` → `MutCanonAmbient`;
+  `ProposeWorldMutation` → `MutWorldEvent`). A role without the required `Proposes` — a refusal
+  before the core is called.
+- The order: the capability gate (above the domain) → `core.ProposeMutation` (the invariant).
+  Both must pass.
 
-Проверка: `go test ./...` зелёный; диф читаемый; доверенный путь правил и
-существующие e2e не тронуты.
+Tests: a role with `ProposeCanonAmbient` passes the canon; a role without it — a refusal at the
+gate, the core is not called; a role cannot pass a numeric kind neither at the gate nor in the core.
 
-## Дальше (не в этой работе)
+---
 
-`MutWorldEvent` + воркер мира; runtime read-scope поверх этой границы; серверный
-бэкенд и конфликты канона между парти.
+## Phase 4 — The invariant "a single boundary"
+
+Touch `e2e/architecture_test.go` (or a neighbouring test in the package):
+- Verify that the state is written only through `Apply`/`ProposeMutation`:
+  at minimum — that the mutating store methods (`PutCanon`, the clock ticks, a shift of
+  disposition, etc.) are called only from `core`, and that the layer above the domain goes through
+  `ProposeMutation`, and not straight to the store. Where a full check is hard —
+  fix the invariant with a comment + a targeted test on the key paths.
+
+Tests: an attempt by an untrusted layer to write to the store bypassing `ProposeMutation` does not
+compile/does not pass (if possible), or is covered by a test for the absence of
+such calls.
+
+---
+
+## Phase 5 — Connection to the log and verification
+
+Touch the integration point with ADR-0002 (if the log is already implemented):
+- an accepted mutation returns applied → the log appends the event; a refusal → the audit.
+  If the log is not ready yet — leave the seam (the return of applied/refusal) and a TODO link.
+
+Verification: `go test ./...` is green; the diff is readable; the trusted rules path and the
+existing e2e are untouched.
+
+## What comes next (not in this work)
+
+`MutWorldEvent` + the world worker; runtime read-scope on top of this boundary; a server
+backend and canon conflicts between parties.

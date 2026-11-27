@@ -1,50 +1,50 @@
-# D&D-приключение как второй трек. Implementation Plan
+# D&D adventure as a second track. Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Ввести на движок второй трек «правило × сценарий» — упрощённое подмножество D&D 5e (`rules/dnd5e/`) и архетип solo-приключения (`core/scenarios/adventure/`), с первым игровым кейсом «Ночной маяк». Существующий «Порог × детектив» продолжает играться идентично.
+**Goal:** Introduce into the engine a second "rule × scenario" track — a simplified subset of D&D 5e (`rules/dnd5e/`) and the archetype of a solo adventure (`core/scenarios/adventure/`), with the first play case "Night Lighthouse". The existing "Threshold × detective" continues to be played identically.
 
-**Architecture:** Вводится `core.Scenario` — второй ортогональный шов рядом с `RuleSystem`. Нынешняя детективная логика (accuse/corroboration/hunch) переезжает за шов в `core/scenarios/deduction/` без смены поведения. Ядро получает опциональные HP/AC на сущности и `Encounter` для инициативной ленты; D&D-правила и AI монстров живут за швами.
+**Architecture:** `core.Scenario` is introduced — a second orthogonal seam next to `RuleSystem`. The current detective logic (accuse/corroboration/hunch) moves behind the seam into `core/scenarios/deduction/` without a change of behaviour. The core gets optional HP/AC on entities and `Encounter` for the initiative ribbon; the D&D rules and the monster AI live behind the seams.
 
-**Tech Stack:** Go 1.22+ (см. `go.mod`); тесты — стандартный `testing`, dice — существующая `dice.Source` (детерминированная); JSON-схема кейса — `cases.File`.
+**Tech Stack:** Go 1.22+ (see `go.mod`); tests — the standard `testing`, dice — the existing `dice.Source` (deterministic); the case JSON schema — `cases.File`.
 
-**Spec:** `docs/superpowers/specs/2026-09-01-dnd-adventure-track-design.md` — план ссылается на её §-параграфы и не повторяет обоснования.
+**Spec:** `docs/superpowers/specs/2026-09-01-dnd-adventure-track-design.md` — the plan refers to its §-paragraphs and does not repeat the justifications.
 
 ## Global Constraints
 
-- **Регрессия на каждом шаге:** после каждой задачи `go test ./...` должен пройти зелёным. `harbour` и `forte_merlo` — гейт всех фаз, ломать их запрещено.
-- **Обратная совместимость `case.json`:** отсутствие полей `scenario:` / `rules:` читается как `"deduction"` / `"threshold"` соответственно. Существующие кейсы правки не требуют.
-- **Не строим то, чего нет в спеке:** реакции, заклинания, классы, партия, encounter builder — за границей плана (см. §11 спеки).
-- **Идиома `core`:** ядро не импортирует ни `rules/*`, ни `cli/*`. Сценарии живут в `core/scenarios/*` — им импорт `core` разрешён, но и там нет обратного импорта в `core`.
-- **Комментарии в стиле репозитория:** каждый экспортированный тип и функция несёт короткий комментарий по-русски, в тоне существующего кода (см. `core/game.go`, `master/master.go`).
-- **Commit-conventions:** `feat:`, `fix:`, `refactor:`, `test:`, `docs:` префиксы; тело коммита — что и зачем; каждый коммит — из тела одной задачи плана.
+- **Regression at every step:** after every task `go test ./...` must pass green. `harbour` and `forte_merlo` — a gate of all phases, breaking them is forbidden.
+- **Backward compatibility of `case.json`:** the absence of the fields `scenario:` / `rules:` is read as `"deduction"` / `"threshold"` respectively. Existing cases require no edits.
+- **We do not build what is not in the spec:** reactions, spells, classes, a party, an encounter builder — beyond the boundary of the plan (see §11 of the spec).
+- **The idiom of `core`:** the core imports neither `rules/*` nor `cli/*`. Scenarios live in `core/scenarios/*` — they are allowed to import `core`, but even there there is no reverse import into `core`.
+- **Comments in the style of the repository:** every exported type and function carries a short comment in Russian, in the tone of the existing code (see `core/game.go`, `master/master.go`).
+- **Commit-conventions:** the prefixes `feat:`, `fix:`, `refactor:`, `test:`, `docs:`; the commit body — what and why; each commit — from the body of a single plan task.
 
 ---
 
-## Обзор фаз
+## Phase overview
 
-| Фаза | Тема | Задачи |
+| Phase | Topic | Tasks |
 |---|---|---|
-| 1 | Сценарный шов + перенос детектива | 1-4 |
-| 2 | Ядерные добавки под бой | 5-8 |
-| 3 | Правила `rules/dnd5e/` | 9-15 |
-| 4 | Archetype `adventure` | 16-19 |
-| 5 | Клиент / turn-view | 20-21 |
-| 6 | Кейс «Ночной маяк» | 22-23 |
-| 7 | Обкатка | 24 |
+| 1 | The scenario seam + moving the detective | 1-4 |
+| 2 | Core additions for combat | 5-8 |
+| 3 | The rules `rules/dnd5e/` | 9-15 |
+| 4 | The archetype `adventure` | 16-19 |
+| 5 | Client / turn-view | 20-21 |
+| 6 | The case "Night Lighthouse" | 22-23 |
+| 7 | Shakeout | 24 |
 
 ---
 
-## Фаза 1. Сценарный шов и перенос детектива
+## Phase 1. The scenario seam and moving the detective
 
-### Task 1: Ввести интерфейс `core.Scenario` и registry
+### Task 1: Introduce the interface `core.Scenario` and the registry
 
 **Files:**
 - Create: `core/scenario.go`
 - Create: `core/scenario_test.go`
 
 **Interfaces:**
-- Consumes: ничего.
+- Consumes: nothing.
 - Produces:
   ```go
   type ScenarioKind string
@@ -70,7 +70,7 @@
   func LookupScenario(k ScenarioKind) (Scenario, bool)
   ```
 
-- [ ] **Step 1: Написать провальный тест**
+- [ ] **Step 1: Write a failing test**
 
 ```go
 // core/scenario_test.go
@@ -101,12 +101,12 @@ func (s stubScenario) Panel(*Game) Panel { return Panel{} }
 func (s stubScenario) NPCTurn(*Game, store.EntityID) (Intent, bool) { return Intent{}, false }
 ```
 
-- [ ] **Step 2: Запустить тест — должен упасть**
+- [ ] **Step 2: Run the test — it must fail**
 
 Run: `go test ./core/... -run TestScenarioRegistry -v`
 Expected: `undefined: RegisterScenario` / `undefined: Scenario`.
 
-- [ ] **Step 3: Реализовать `core/scenario.go`**
+- [ ] **Step 3: Implement `core/scenario.go`**
 
 ```go
 // Package core — Scenario. Второй ортогональный шов рядом с RuleSystem
@@ -171,19 +171,19 @@ func LookupScenario(k ScenarioKind) (Scenario, bool) {
 }
 ```
 
-Add `VerbDef` shim if not exists — grep first: `grep -n "type VerbDef" core/*.go`. Verbs already defined; use existing type.
+Add a `VerbDef` shim if it does not exist — grep first: `grep -n "type VerbDef" core/*.go`. Verbs are already defined; use the existing type.
 
-- [ ] **Step 4: Запустить тест — должен пройти**
+- [ ] **Step 4: Run the test — it must pass**
 
 Run: `go test ./core/... -run TestScenarioRegistry -v`
 Expected: PASS.
 
-- [ ] **Step 5: Общая регрессия**
+- [ ] **Step 5: Full regression**
 
 Run: `go test ./...`
-Expected: все зелёные (мы ничего не сломали, только добавили).
+Expected: all green (we broke nothing, we only added).
 
-- [ ] **Step 6: Коммит**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add core/scenario.go core/scenario_test.go
@@ -192,23 +192,23 @@ git commit -m "feat(core): ввести шов Scenario (интерфейс и r
 
 ---
 
-### Task 2: Подключить `Scenario` к `Game` и прокинуть через `cases.Load`
+### Task 2: Wire `Scenario` to `Game` and pass it through `cases.Load`
 
 **Files:**
-- Modify: `core/game.go` — добавить `Scenario Scenario` в `Config` и `Game`, конструктор.
-- Modify: `cases/schema.go` — поле `Scenario ScenarioKind` в `File`.
-- Modify: `cases/load.go` — читать поле, ставить сценарий через `LookupScenario`, fallback на `deduction`.
+- Modify: `core/game.go` — add `Scenario Scenario` to `Config` and `Game`, the constructor.
+- Modify: `cases/schema.go` — the field `Scenario ScenarioKind` in `File`.
+- Modify: `cases/load.go` — read the field, set the scenario through `LookupScenario`, fallback to `deduction`.
 - Create: `cases/load_scenario_test.go`.
 
 **Interfaces:**
-- Consumes: `core.RegisterScenario/LookupScenario` из Task 1.
+- Consumes: `core.RegisterScenario/LookupScenario` from Task 1.
 - Produces:
   ```go
   cfg.Scenario core.Scenario  // не nil после cases.Load; дефолт — deduction
   g.Scenario   core.Scenario  // копия из cfg
   ```
 
-- [ ] **Step 1: Тест на fallback**
+- [ ] **Step 1: A test for the fallback**
 
 ```go
 // cases/load_scenario_test.go
@@ -241,7 +241,7 @@ func TestLoadRespectsExplicitAdventure(t *testing.T) {
 }
 ```
 
-Плюс helper (тест ожидает наличие фикстуры; adventure ещё не зарегистрирован, поэтому второй тест ловит именно понятную ошибку):
+Plus a helper (the test expects the fixture to be present; adventure is not registered yet, so the second test catches exactly the clear error):
 
 ```go
 func parseWithScenario(t *testing.T, kind string) (*core.Config, error) {
@@ -254,14 +254,14 @@ func parseWithScenario(t *testing.T, kind string) (*core.Config, error) {
 }
 ```
 
-- [ ] **Step 2: Запустить — тесты падают**
+- [ ] **Step 2: Run — the tests fail**
 
 Run: `go test ./cases/... -run TestLoadDefaultsToDeductionScenario -v`
-Expected: `undefined: cfg.Scenario` / нет поля `Scenario` у `File`.
+Expected: `undefined: cfg.Scenario` / no field `Scenario` on `File`.
 
-- [ ] **Step 3: Добавить поле в схему**
+- [ ] **Step 3: Add the field to the schema**
 
-В `cases/schema.go` в `type File struct`, после `Archetype`:
+In `cases/schema.go` in `type File struct`, after `Archetype`:
 
 ```go
     // Scenario — какой архетип держит цель и условие победы. Отсутствует —
@@ -269,11 +269,11 @@ Expected: `undefined: cfg.Scenario` / нет поля `Scenario` у `File`.
     Scenario core.ScenarioKind `json:"scenario"`
 ```
 
-Импорт `core` в `cases/schema.go`.
+Import `core` in `cases/schema.go`.
 
-- [ ] **Step 4: Добавить поле в `core.Config` и `core.Game`**
+- [ ] **Step 4: Add the field to `core.Config` and `core.Game`**
 
-В `core/game.go`, в `type Config struct` (после `Rules`):
+In `core/game.go`, in `type Config struct` (after `Rules`):
 
 ```go
     // Scenario — архетип прогона: держит цель, условие победы, панель
@@ -281,11 +281,11 @@ Expected: `undefined: cfg.Scenario` / нет поля `Scenario` у `File`.
     Scenario Scenario
 ```
 
-В `type Game struct` — то же поле; в `NewGame(cfg Config)` — `g.Scenario = cfg.Scenario`.
+In `type Game struct` — the same field; in `NewGame(cfg Config)` — `g.Scenario = cfg.Scenario`.
 
-- [ ] **Step 5: Проставить сценарий в `cases.Parse`**
+- [ ] **Step 5: Set the scenario in `cases.Parse`**
 
-В `cases/load.go`, `Parse`, ближе к концу перед `return cfg, nil`:
+In `cases/load.go`, `Parse`, closer to the end before `return cfg, nil`:
 
 ```go
     kind := f.Scenario
@@ -299,44 +299,44 @@ Expected: `undefined: cfg.Scenario` / нет поля `Scenario` у `File`.
     cfg.Scenario = sc
 ```
 
-- [ ] **Step 6: Запустить тесты**
+- [ ] **Step 6: Run the tests**
 
 Run: `go test ./cases/... -run TestLoad -v`
-Expected: `TestLoadDefaultsToDeductionScenario` пока падает — deduction ещё не зарегистрирован. Это ОК, следующая задача — регистрация.
+Expected: `TestLoadDefaultsToDeductionScenario` still fails — deduction is not registered yet. This is OK, the next task is the registration.
 
 Run: `go test ./...`
-Expected: fixture-случай (deduction не зарегистрирован) падает; helper-тест по adventure — падает с понятной ошибкой (это желаемое поведение). Отметить в коммите.
+Expected: the fixture case (deduction is not registered) fails; the helper test for adventure — fails with a clear error (this is the desired behaviour). Note it in the commit.
 
-Ветка ломается до Task 3 намеренно — коммит здесь пустого сценария оставил бы движок в неисполнимом состоянии; делаем Task 3 без коммита Task 2 и коммитим двумя порциями после Task 3.
+The branch is deliberately broken until Task 3 — a commit of an empty scenario here would leave the engine in an unexecutable state; we do Task 3 without committing Task 2 and commit in two portions after Task 3.
 
-- [ ] **Step 7: Собрать в один коммит после Task 3** — сейчас не коммитим; переходим к Task 3.
+- [ ] **Step 7: Assemble into one commit after Task 3** — we do not commit now; we move on to Task 3.
 
 ---
 
-### Task 3: Перенести детектив в `core/scenarios/deduction/`
+### Task 3: Move the detective into `core/scenarios/deduction/`
 
-Крупная задача — единственный рефакторинг «двигаем файлы» в плане. Разделена на подшаги.
+A big task — the only "we move files" refactoring in the plan. It is split into sub-steps.
 
 **Files:**
 - Create: `core/scenarios/deduction/scenario.go`
 - Move: `core/hunch.go` → `core/scenarios/deduction/hunch.go`
 - Move: `core/accusation/*.go` → `core/scenarios/deduction/accusation/*.go`
-- Modify: все файлы `core/`, где импортировался `hunch` или `accusation` — на новый путь.
-- Modify: тесты, переехавшие вместе с кодом.
+- Modify: all files of `core/` where `hunch` or `accusation` was imported — to the new path.
+- Modify: the tests that moved along with the code.
 
 **Interfaces:**
-- Consumes: `core.RegisterScenario` из Task 1, `core.Scenario` контракт.
-- Produces: `import _ "github.com/kliuchnikovv/dnd/core/scenarios/deduction"` регистрирует архетип с именем `"deduction"`.
+- Consumes: `core.RegisterScenario` from Task 1, the `core.Scenario` contract.
+- Produces: `import _ "github.com/kliuchnikovv/dnd/core/scenarios/deduction"` registers the archetype with the name `"deduction"`.
 
-- [ ] **Step 1: Разведать импорты**
+- [ ] **Step 1: Scout the imports**
 
 ```bash
 grep -rn "kliuchnikovv/dnd/core/accusation\|\.Hunch\|core\.Accus" --include="*.go" | grep -v _test | sort -u
 ```
 
-Ожидаем ~5-10 мест: `cli/`, `server/`, `cmd/dnd/`, `view/`.
+Expect ~5-10 places: `cli/`, `server/`, `cmd/dnd/`, `view/`.
 
-- [ ] **Step 2: Скопировать (не переместить) файлы**
+- [ ] **Step 2: Copy (do not move) the files**
 
 ```bash
 mkdir -p core/scenarios/deduction/accusation
@@ -345,9 +345,9 @@ cp core/hunch_test.go  core/scenarios/deduction/hunch_test.go
 cp core/accusation/*.go core/scenarios/deduction/accusation/
 ```
 
-В скопированных: заменить `package core` → `package deduction`; `package accusation` остаётся (лежит по-прежнему подпакетом). Импорты внутри копий: обращения к типам ядра — `core.<X>` вместо голых имён (в оригинале голые имена — тот же пакет).
+In the copies: replace `package core` → `package deduction`; `package accusation` stays (it still lies as a subpackage). Imports inside the copies: references to core types — `core.<X>` instead of bare names (in the original they are bare names — the same package).
 
-- [ ] **Step 3: Написать `scenario.go`**
+- [ ] **Step 3: Write `scenario.go`**
 
 ```go
 // Package deduction — архетип детектива за швом Scenario. Внутри — граф
@@ -401,32 +401,32 @@ func (s *scenario) NPCTurn(*core.Game, store.EntityID) (core.Intent, bool) {
 }
 ```
 
-Если в `accusation/` пока нет функций `Victory/Defeat/Verbs` — добавить их адаптерами над существующей логикой (см. `core/accusation/*.go`, `hunch.go`, где это уже реализовано).
+If `accusation/` does not yet have the functions `Victory/Defeat/Verbs` — add them as adapters over the existing logic (see `core/accusation/*.go`, `hunch.go`, where this is already implemented).
 
-- [ ] **Step 4: Обновить импорты в `cli/`, `server/`, `cmd/dnd/`, `view/`**
+- [ ] **Step 4: Update the imports in `cli/`, `server/`, `cmd/dnd/`, `view/`**
 
-Заменить `github.com/kliuchnikovv/dnd/core/accusation` на `github.com/kliuchnikovv/dnd/core/scenarios/deduction/accusation` там, где импорт использовался. Проверить каждый файл вручную:
+Replace `github.com/kliuchnikovv/dnd/core/accusation` with `github.com/kliuchnikovv/dnd/core/scenarios/deduction/accusation` where the import was used. Check each file by hand:
 
 ```bash
 git grep -l 'kliuchnikovv/dnd/core/accusation'
 ```
 
-- [ ] **Step 5: Удалить оригиналы из `core/`**
+- [ ] **Step 5: Delete the originals from `core/`**
 
 ```bash
 git rm core/hunch.go core/hunch_test.go
 git rm -r core/accusation
 ```
 
-- [ ] **Step 6: Прописать импорт в главных точках**
+- [ ] **Step 6: Wire the import into the main entry points**
 
-Добавить в `cmd/dnd/main.go` и `cmd/server/main.go` (или где init):
+Add to `cmd/dnd/main.go` and `cmd/server/main.go` (or wherever init is):
 
 ```go
 _ "github.com/kliuchnikovv/dnd/core/scenarios/deduction"
 ```
 
-Также в `cases/load.go` — импорт для теста Task 2:
+Also in `cases/load.go` — the import for the Task 2 test:
 
 ```go
 import (
@@ -435,7 +435,7 @@ import (
 )
 ```
 
-- [ ] **Step 7: Собрать и прогнать все тесты**
+- [ ] **Step 7: Build and run all the tests**
 
 Run:
 ```bash
@@ -443,11 +443,11 @@ go build ./...
 go test ./...
 ```
 
-Ожидание: harbour и forte_merlo зелёные; `TestLoadDefaultsToDeductionScenario` из Task 2 зелёный; всё поведение бит-в-бит.
+Expectation: harbour and forte_merlo are green; `TestLoadDefaultsToDeductionScenario` from Task 2 is green; all behaviour is bit-for-bit.
 
-Если что-то падает: смотрим на импорты (Step 4) — 90% ошибок здесь.
+If something fails: look at the imports (Step 4) — 90% of the errors are there.
 
-- [ ] **Step 8: Коммит (объединённый с Task 2)**
+- [ ] **Step 8: Commit (merged with Task 2)**
 
 ```bash
 git add -A
@@ -465,25 +465,25 @@ git commit -m "refactor(core): вынести детектив за шов Scena
 
 ---
 
-### Task 4: Гейт фазы 1 — регрессия и тест агностичности
+### Task 4: The gate of phase 1 — regression and the agnosticism test
 
 **Files:**
-- Create: `core/architecture_test.go` — расширить (или создать) агностичность.
+- Create: `core/architecture_test.go` — extend (or create) the agnosticism.
 - Test files existing.
 
 **Interfaces:**
-- Consumes: всё из Task 1-3.
-- Produces: гарантия что фаза 1 закрыта.
+- Consumes: everything from Tasks 1-3.
+- Produces: the guarantee that phase 1 is closed.
 
-- [ ] **Step 1: Проверить, есть ли architecture_test**
+- [ ] **Step 1: Check whether there is an architecture_test**
 
 ```bash
 find . -name "architecture_test.go" -not -path "*/worktrees/*"
 ```
 
-Если есть — расширить. Если нет — создать. Ниже — минимальная версия.
+If there is one — extend it. If not — create it. Below is a minimal version.
 
-- [ ] **Step 2: Тест на границу core → не импортирует rules/scenarios конкретики**
+- [ ] **Step 2: A test for the boundary core → does not import rules/scenarios specifics**
 
 ```go
 // core/architecture_test.go
@@ -509,20 +509,20 @@ func TestCoreDoesNotImportRules(t *testing.T) {
 }
 ```
 
-- [ ] **Step 3: Запустить**
+- [ ] **Step 3: Run**
 
 Run: `go test ./core/... -run TestCoreDoesNotImportRules -v`
-Expected: PASS. Если провалилось — Task 3 неполно, ищем оставшийся импорт.
+Expected: PASS. If it failed — Task 3 is incomplete, look for the remaining import.
 
-- [ ] **Step 4: Полная регрессия**
+- [ ] **Step 4: Full regression**
 
 ```bash
 go test ./...
 ```
 
-Все зелёные. Если e2e-детектив сломан — стоп и разбираемся.
+All green. If the e2e detective is broken — stop and figure it out.
 
-- [ ] **Step 5: Коммит**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add core/architecture_test.go
@@ -531,20 +531,20 @@ git commit -m "test(core): архитектурный тест — core не з�
 
 ---
 
-## Фаза 2. Ядерные добавки под бой
+## Phase 2. Core additions for combat
 
-### Task 5: HP, MaxHP, AC на сущности
+### Task 5: HP, MaxHP, AC on an entity
 
 **Files:**
-- Modify: `store/rows.go` — расширить `type Entity`.
-- Modify: `cases/schema.go` — принять поля через JSON.
-- Modify: `cases/load.go` — уже читается через `db.Entities[e.ID] = e`, работает.
+- Modify: `store/rows.go` — extend `type Entity`.
+- Modify: `cases/schema.go` — accept the fields via JSON.
+- Modify: `cases/load.go` — already read via `db.Entities[e.ID] = e`, it works.
 - Create: `store/rows_hp_test.go`.
 
 **Interfaces:**
-- Produces: `Entity.HP`, `Entity.MaxHP`, `Entity.AC` int. Нулевое значение — «не участвует».
+- Produces: `Entity.HP`, `Entity.MaxHP`, `Entity.AC` int. The zero value — "does not participate".
 
-- [ ] **Step 1: Тест**
+- [ ] **Step 1: The test**
 
 ```go
 // store/rows_hp_test.go
@@ -574,11 +574,11 @@ func TestEntityJSONWithoutHPFieldsIsZero(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Запустить — падает** (полей ещё нет).
+- [ ] **Step 2: Run — it fails** (the fields do not exist yet).
 
-- [ ] **Step 3: Добавить поля**
+- [ ] **Step 3: Add the fields**
 
-В `store/rows.go`, в `type Entity struct`, после `Node`:
+In `store/rows.go`, in `type Entity struct`, after `Node`:
 
 ```go
     // HP/MaxHP — здоровье в D&D-механике. Ноль у сущности, не участвующей
@@ -591,14 +591,14 @@ func TestEntityJSONWithoutHPFieldsIsZero(t *testing.T) {
     AC    int `json:"ac,omitempty"`
 ```
 
-- [ ] **Step 4: Запустить — проходит**.
+- [ ] **Step 4: Run — it passes**.
 
-- [ ] **Step 5: Полная регрессия**
+- [ ] **Step 5: Full regression**
 
 Run: `go test ./...`
-Expected: harbour/forte_merlo зелёные — они не используют HP/AC.
+Expected: harbour/forte_merlo are green — they do not use HP/AC.
 
-- [ ] **Step 6: Коммит**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add store/rows.go store/rows_hp_test.go
@@ -607,12 +607,12 @@ git commit -m "feat(store): HP/MaxHP/AC на сущности (опционал�
 
 ---
 
-### Task 6: `core.Encounter` и `Game.Encounter`
+### Task 6: `core.Encounter` and `Game.Encounter`
 
 **Files:**
 - Create: `core/encounter.go`
 - Create: `core/encounter_test.go`
-- Modify: `core/game.go` — добавить `Encounter *Encounter`.
+- Modify: `core/game.go` — add `Encounter *Encounter`.
 
 **Interfaces:**
 - Produces:
@@ -629,7 +629,7 @@ git commit -m "feat(store): HP/MaxHP/AC на сущности (опционал�
   func (e *Encounter) Reset()    // ActionState очистить в начале хода сущности
   ```
 
-- [ ] **Step 1: Тесты**
+- [ ] **Step 1: The tests**
 
 ```go
 // core/encounter_test.go
@@ -662,9 +662,9 @@ func TestEncounterResetClearsActions(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Запустить — падает** (нет `Encounter`).
+- [ ] **Step 2: Run — it fails** (there is no `Encounter`).
 
-- [ ] **Step 3: Реализовать**
+- [ ] **Step 3: Implement**
 
 ```go
 // core/encounter.go
@@ -717,18 +717,18 @@ func (e *Encounter) Reset() {
 }
 ```
 
-Добавить в `Game`:
+Add to `Game`:
 
 ```go
 // Encounter — состояние боя. nil — бой не идёт.
 Encounter *Encounter
 ```
 
-- [ ] **Step 4: Проходит**.
+- [ ] **Step 4: It passes**.
 
-- [ ] **Step 5: Регрессия**.
+- [ ] **Step 5: Regression**.
 
-- [ ] **Step 6: Коммит**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add core/encounter.go core/encounter_test.go core/game.go
@@ -737,11 +737,11 @@ git commit -m "feat(core): Encounter — инициативная лента и 
 
 ---
 
-### Task 7: Мутации HP/условий/боя
+### Task 7: Mutations of HP/conditions/combat
 
 **Files:**
-- Modify: `core/resolution.go` — новые `MutationKind` константы.
-- Modify: `core/mutate.go` — apply-функции.
+- Modify: `core/resolution.go` — new `MutationKind` constants.
+- Modify: `core/mutate.go` — the apply functions.
 - Create: `core/mutate_combat_test.go`.
 
 **Interfaces:**
@@ -757,16 +757,16 @@ git commit -m "feat(core): Encounter — инициативная лента и 
   // Mutation.Target уже есть; для HPDelta.Delta используем существующее числовое поле (см. core/resolution.go, поле Amount int).
   ```
 
-- [ ] **Step 1: Прочитать существующее**
+- [ ] **Step 1: Read the existing code**
 
 ```bash
 head -60 core/resolution.go
 grep -n "func .*apply\|Apply\|MutHarm" core/mutate.go
 ```
 
-Понять форму `Mutation` и apply-функции. Ниже — тесты и код по образцу существующего.
+Understand the shape of `Mutation` and the apply functions. Below — tests and code following the pattern of the existing one.
 
-- [ ] **Step 2: Тесты**
+- [ ] **Step 2: The tests**
 
 ```go
 // core/mutate_combat_test.go
@@ -822,11 +822,11 @@ func TestMutEncounterStartAndEnd(t *testing.T) {
 }
 ```
 
-`Mutation.Order`, `Mutation.Amount` — поля структуры Mutation, если их нет — добавить.
+`Mutation.Order`, `Mutation.Amount` — fields of the Mutation struct; if they are absent — add them.
 
-- [ ] **Step 3: Расширить `Mutation`**
+- [ ] **Step 3: Extend `Mutation`**
 
-В `core/resolution.go`:
+In `core/resolution.go`:
 
 ```go
 type Mutation struct {
@@ -845,7 +845,7 @@ type Mutation struct {
 }
 ```
 
-Существующие поля сохранить. Плюс новые константы:
+Keep the existing fields. Plus the new constants:
 
 ```go
 const (
@@ -858,9 +858,9 @@ const (
 )
 ```
 
-- [ ] **Step 4: Реализовать apply**
+- [ ] **Step 4: Implement apply**
 
-В `core/mutate.go`, в диспетчере `apply` (или соответствующем switch по `Kind`):
+In `core/mutate.go`, in the dispatcher `apply` (or the corresponding switch on `Kind`):
 
 ```go
 case MutHPDelta:
@@ -888,11 +888,11 @@ case MutAdvanceInitiative:
     if g.Encounter != nil { g.Encounter.Advance() }
 ```
 
-Функцию `setCondition` реализовать здесь же — карта на сущности с ttl (см. §6.3 спеки).
+Implement the `setCondition` function right here — a map on the entity with a ttl (see §6.3 of the spec).
 
-- [ ] **Step 5: Тесты проходят**. Регрессия.
+- [ ] **Step 5: The tests pass**. Regression.
 
-- [ ] **Step 6: Коммит**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add core/resolution.go core/mutate.go core/mutate_combat_test.go
@@ -901,17 +901,17 @@ git commit -m "feat(core): мутации HP/условий/боевой лен�
 
 ---
 
-### Task 8: Хуки применения хода — «не твой ход» и NPCTurn
+### Task 8: Hooks for applying a turn — "it's not your turn" and NPCTurn
 
 **Files:**
-- Modify: `core/game.go` (метод `Apply`) — проверка «твой ли ход» и цикл NPC-ходов.
+- Modify: `core/game.go` (the method `Apply`) — the check "is it your turn" and the loop of NPC turns.
 - Create: `core/game_encounter_test.go`.
 
 **Interfaces:**
 - Consumes: `Scenario.NPCTurn`, `Encounter`.
-- Produces: поведение `Apply` под боем — отказ, если не твой такт; цикл до возврата хода игроку.
+- Produces: the behaviour of `Apply` under combat — a refusal if it is not your turn; a loop until the turn returns to the player.
 
-- [ ] **Step 1: Тест на отказ вне такта**
+- [ ] **Step 1: A test for the refusal outside your turn**
 
 ```go
 // core/game_encounter_test.go
@@ -953,11 +953,11 @@ func (s stubNPCScenario) Panel(*Game) Panel { return Panel{} }
 func (s stubNPCScenario) NPCTurn(*Game, store.EntityID) (Intent, bool) { return s.turn, true }
 ```
 
-- [ ] **Step 2: Тесты падают** — Apply не проверяет ход.
+- [ ] **Step 2: The tests fail** — Apply does not check the turn.
 
-- [ ] **Step 3: Правка `Apply`**
+- [ ] **Step 3: Fix `Apply`**
 
-В `core/game.go`, в начале `Apply(intent Intent)`:
+In `core/game.go`, at the beginning of `Apply(intent Intent)`:
 
 ```go
     if g.Encounter != nil && intent.Actor != "" {
@@ -967,7 +967,7 @@ func (s stubNPCScenario) NPCTurn(*Game, store.EntityID) (Intent, bool) { return 
     }
 ```
 
-В конце `Apply`, после существующего резолва/мутаций:
+At the end of `Apply`, after the existing resolution/mutations:
 
 ```go
     if g.Encounter != nil {
@@ -995,11 +995,11 @@ func (s stubNPCScenario) NPCTurn(*Game, store.EntityID) (Intent, bool) { return 
     }
 ```
 
-Где `applyOne` — внутренняя функция, повторяющая тело `Apply` без нашего хука. Если рефакторить сложно — сделать `Apply` идемпотентной по хуку через флаг `inNPCTurn bool` в приёмнике.
+Where `applyOne` — an internal function repeating the body of `Apply` without our hook. If refactoring is hard — make `Apply` idempotent with respect to the hook via an `inNPCTurn bool` flag in the receiver.
 
-- [ ] **Step 4: Тесты проходят**. Регрессия.
+- [ ] **Step 4: The tests pass**. Regression.
 
-- [ ] **Step 5: Коммит**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add core/game.go core/game_encounter_test.go
@@ -1008,14 +1008,14 @@ git commit -m "feat(core): хуки Apply для боя — отказ вне т
 
 ---
 
-## Фаза 3. Правила `rules/dnd5e/`
+## Phase 3. The rules `rules/dnd5e/`
 
-### Task 9: Лист персонажа + модификаторы
+### Task 9: Character sheet + modifiers
 
 **Files:**
 - Create: `rules/dnd5e/sheet.go`, `rules/dnd5e/sheet_test.go`.
 
-- [ ] **Step 1: Тесты**
+- [ ] **Step 1: The tests**
 
 ```go
 // rules/dnd5e/sheet_test.go
@@ -1043,9 +1043,9 @@ func TestParseSheetEmptyDoesNotPanic(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Тесты падают** — пакета нет.
+- [ ] **Step 2: The tests fail** — there is no package.
 
-- [ ] **Step 3: Реализация**
+- [ ] **Step 3: The implementation**
 
 ```go
 // Package dnd5e — упрощённое подмножество D&D 5e за швом core.RuleSystem.
@@ -1109,11 +1109,11 @@ func (s Sheet) SaveProficient(ability string) bool {
 }
 ```
 
-При unmarshal через теги: если предпочитаете snake_case в JSON — добавить `json:"str"` и т.д. явно.
+On unmarshal via tags: if you prefer snake_case in JSON — add `json:"str"` and etc. explicitly.
 
-- [ ] **Step 4: Тесты проходят**.
+- [ ] **Step 4: The tests pass**.
 
-- [ ] **Step 5: Коммит**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add rules/dnd5e/sheet.go rules/dnd5e/sheet_test.go
@@ -1122,7 +1122,7 @@ git commit -m "feat(dnd5e): лист персонажа и модификато�
 
 ---
 
-### Task 10: Парсер dice-строк
+### Task 10: Parser for dice strings
 
 **Files:**
 - Create: `rules/dnd5e/dice.go`, `rules/dnd5e/dice_test.go`.
@@ -1135,7 +1135,7 @@ git commit -m "feat(dnd5e): лист персонажа и модификато�
   func (d DiceSpec) Roll(dice core.Dice, sheet Sheet, crit bool) int
   ```
 
-- [ ] **Step 1: Тесты**
+- [ ] **Step 1: The tests**
 
 ```go
 package dnd5e
@@ -1171,9 +1171,9 @@ func TestParseDiceInvalid(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Падает — нет пакета**.
+- [ ] **Step 2: It fails — there is no package**.
 
-- [ ] **Step 3: Реализация**
+- [ ] **Step 3: The implementation**
 
 ```go
 // rules/dnd5e/dice.go
@@ -1216,11 +1216,11 @@ func ParseDice(s string) (DiceSpec, error) {
 }
 ```
 
-`Roll` вынесем в отдельной задаче (Task 12), где будет доступ к `core.Dice`.
+We will move `Roll` into a separate task (Task 12), where there will be access to `core.Dice`.
 
-- [ ] **Step 4: Тесты проходят**.
+- [ ] **Step 4: The tests pass**.
 
-- [ ] **Step 5: Коммит**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add rules/dnd5e/dice.go rules/dnd5e/dice_test.go
@@ -1229,12 +1229,12 @@ git commit -m "feat(dnd5e): парсер dice-строк"
 
 ---
 
-### Task 11: Skill → Ability маппинг
+### Task 11: Skill → Ability mapping
 
 **Files:**
 - Create: `rules/dnd5e/skills.go`, `rules/dnd5e/skills_test.go`.
 
-- [ ] **Step 1: Тест**
+- [ ] **Step 1: The test**
 
 ```go
 package dnd5e
@@ -1261,9 +1261,9 @@ func TestSkillAbilityUnknownIsEmpty(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Падает — нет функции**.
+- [ ] **Step 2: It fails — there is no function**.
 
-- [ ] **Step 3: Реализация**
+- [ ] **Step 3: The implementation**
 
 ```go
 // rules/dnd5e/skills.go
@@ -1294,7 +1294,7 @@ func SkillAbility(skill string) string {
 }
 ```
 
-- [ ] **Step 4: Проходит**. Коммит:
+- [ ] **Step 4: It passes**. Commit:
 
 ```bash
 git add rules/dnd5e/skills.go rules/dnd5e/skills_test.go
@@ -1303,19 +1303,19 @@ git commit -m "feat(dnd5e): таблица skill→ability"
 
 ---
 
-### Task 12: Резолв — `check`, `attack`, `save`
+### Task 12: Resolution — `check`, `attack`, `save`
 
-Крупная задача, разбита по подшагам. Держим три ветки резолва в трёх файлах + сборщик `resolve.go`.
+A big task, split into sub-steps. We keep the three branches of resolution in three files + the assembler `resolve.go`.
 
 **Files:**
 - Create: `rules/dnd5e/check.go`, `rules/dnd5e/attack.go`, `rules/dnd5e/save.go`, `rules/dnd5e/resolve.go`.
 - Create: `rules/dnd5e/check_test.go`, `rules/dnd5e/attack_test.go`, `rules/dnd5e/save_test.go`.
 
 **Interfaces:**
-- Consumes: `Sheet`, `DiceSpec`, `SkillAbility`, `core.RuleSystem` контракт.
-- Produces: `dnd5e.System` реализует `core.RuleSystem`; конструктор `New()`.
+- Consumes: `Sheet`, `DiceSpec`, `SkillAbility`, the `core.RuleSystem` contract.
+- Produces: `dnd5e.System` implements `core.RuleSystem`; the constructor `New()`.
 
-- [ ] **Step 1: Тест check**
+- [ ] **Step 1: The check test**
 
 ```go
 // rules/dnd5e/check_test.go
@@ -1350,9 +1350,9 @@ func TestCheckPassWhenRollBeatsDC(t *testing.T) {
 }
 ```
 
-Для deterministic-тестов проще инжектить d20 через мок или задать seed так, чтобы значения были известны. Пример выше использует `dice.NewSource`; итеративно откалибровать: сначала посмотреть, что выдаёт `RollD20(d)` при seed 1, использовать полученное значение в assert.
+For deterministic tests it is simpler to inject the d20 via a mock or to set the seed such that the values are known. The example above uses `dice.NewSource`; iteratively calibrate: first see what `RollD20(d)` yields at seed 1, and use the obtained value in the assert.
 
-Практический подход: unit-тест `check` через параметр-функцию `rollD20 func() int` — заменяемую на константу. Дизайн:
+A practical approach: a unit test of `check` via the function parameter `rollD20 func() int` — replaceable with a constant. Design:
 
 ```go
 type rollFn func() int
@@ -1366,9 +1366,9 @@ func check(s Sheet, verb, skill string, dc int, roll rollFn) core.Resolution {
 }
 ```
 
-И тесты на `check(sheet, verb, skill, dc, func() int { return 12 })`. Это чище, чем гонять `dice.Source` — сам детерминированный резолв в `System.Resolve` использует `rollD20(d)` обёртку.
+And tests on `check(sheet, verb, skill, dc, func() int { return 12 })`. This is cleaner than driving `dice.Source` — the deterministic resolution itself in `System.Resolve` uses the `rollD20(d)` wrapper.
 
-- [ ] **Step 2: Тесты падают**.
+- [ ] **Step 2: The tests fail**.
 
 - [ ] **Step 3: `rules/dnd5e/check.go`**
 
@@ -1393,7 +1393,7 @@ func check(s Sheet, skill string, dc int, roll int) core.Resolution {
 }
 ```
 
-- [ ] **Step 4: `rules/dnd5e/attack.go`** (с крит-удвоением)
+- [ ] **Step 4: `rules/dnd5e/attack.go`** (with crit doubling)
 
 ```go
 package dnd5e
@@ -1418,7 +1418,7 @@ func attack(s Sheet, weaponAbility string, ac int, roll int,
 }
 ```
 
-`Resolution.Damage` — новое поле. Добавить в `core/resolution.go`.
+`Resolution.Damage` — a new field. Add it to `core/resolution.go`.
 
 - [ ] **Step 5: `rules/dnd5e/save.go`**
 
@@ -1492,17 +1492,17 @@ func resolveSave(s Sheet, in core.Intent, view core.SceneView, d core.Dice) core
 }
 ```
 
-`SceneView.TargetAC`, `SceneView.DC`, `SceneView.SaveAbility` — новые поля, добавить в `core/scene.go` (или где `SceneView`). `core.ClassAttack`, `core.ClassSave` — новые классы в реестре глаголов; `core.OutcomeCritical` — новый исход, если ещё нет.
+`SceneView.TargetAC`, `SceneView.DC`, `SceneView.SaveAbility` — new fields, add them to `core/scene.go` (or wherever `SceneView` is). `core.ClassAttack`, `core.ClassSave` — new classes in the verb registry; `core.OutcomeCritical` — a new outcome, if there is not one yet.
 
-- [ ] **Step 7: Прогнать unit-тесты**
+- [ ] **Step 7: Run the unit tests**
 
 ```bash
 go test ./rules/dnd5e/... -v
 ```
 
-Итерировать по недостающим кускам (`SceneView.DC`, `Resolution.Damage`, `OutcomeCritical`).
+Iterate over the missing pieces (`SceneView.DC`, `Resolution.Damage`, `OutcomeCritical`).
 
-- [ ] **Step 8: Коммит**
+- [ ] **Step 8: Commit**
 
 ```bash
 git add rules/dnd5e/{check,attack,save,resolve}.go rules/dnd5e/{check,attack,save}_test.go core/scene.go core/resolution.go
@@ -1511,7 +1511,7 @@ git commit -m "feat(dnd5e): резолв — check/attack/save"
 
 ---
 
-### Task 13: Инициатива
+### Task 13: Initiative
 
 **Files:**
 - Create: `rules/dnd5e/initiative.go`, `rules/dnd5e/initiative_test.go`.
@@ -1519,7 +1519,7 @@ git commit -m "feat(dnd5e): резолв — check/attack/save"
 **Interfaces:**
 - Produces: `func Initiative(participants []Participant, d core.Dice) []store.EntityID`.
 
-- [ ] **Step 1: Тесты**
+- [ ] **Step 1: The tests**
 
 ```go
 package dnd5e
@@ -1547,7 +1547,7 @@ func TestInitiativeSortsByDexInitiative(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Реализация**
+- [ ] **Step 2: The implementation**
 
 ```go
 // rules/dnd5e/initiative.go
@@ -1584,7 +1584,7 @@ func Initiative(ps []Participant, d core.Dice) []store.EntityID {
 }
 ```
 
-- [ ] **Step 3: Тесты**. Коммит:
+- [ ] **Step 3: The tests**. Commit:
 
 ```bash
 git add rules/dnd5e/initiative.go rules/dnd5e/initiative_test.go
@@ -1593,12 +1593,12 @@ git commit -m "feat(dnd5e): расчёт инициативы"
 
 ---
 
-### Task 14: ExtraVerbs D&D
+### Task 14: ExtraVerbs of D&D
 
 **Files:**
 - Create: `rules/dnd5e/verbs.go`, `rules/dnd5e/verbs_test.go`.
 
-- [ ] **Step 1: Тесты**
+- [ ] **Step 1: The tests**
 
 ```go
 package dnd5e
@@ -1625,7 +1625,7 @@ func TestSkillOfVerb(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Реализация**
+- [ ] **Step 2: The implementation**
 
 ```go
 // rules/dnd5e/verbs.go
@@ -1670,11 +1670,11 @@ func DCOfIntent(in core.Intent, view core.SceneView) int {
 const DefaultDC = 12
 ```
 
-`SceneView.CheckDC(v, target string) int` — новый метод, читает `checks:` секцию из view. Форма определится в Task 22 при авторстве кейса; здесь оставить стаб «есть карта».
+`SceneView.CheckDC(v, target string) int` — a new method, reads the `checks:` section from the view. The form will be determined in Task 22 during the authoring of the case; here leave a stub "the map exists".
 
-Классы глаголов `ClassAttack`, `ClassSave`, `ClassCheck`, `ClassMove`, `ClassRecover`: добавить в реестр `core/verb.go`, если недостающие.
+The verb classes `ClassAttack`, `ClassSave`, `ClassCheck`, `ClassMove`, `ClassRecover`: add to the registry `core/verb.go`, if missing.
 
-- [ ] **Step 3: Проходит**. Коммит:
+- [ ] **Step 3: It passes**. Commit:
 
 ```bash
 git add rules/dnd5e/verbs.go rules/dnd5e/verbs_test.go core/verb.go core/scene.go
@@ -1683,12 +1683,12 @@ git commit -m "feat(dnd5e): ExtraVerbs — attack/hide/sneak/trap/lock/flee/rest
 
 ---
 
-### Task 15: Гейт фазы 3 — Sanity integration
+### Task 15: The gate of phase 3 — Sanity integration
 
 **Files:**
 - Create: `rules/dnd5e/integration_test.go`.
 
-- [ ] **Step 1: Тест сборки** через `System.Resolve` на простом кейсе
+- [ ] **Step 1: A build test** via `System.Resolve` on a simple case
 
 ```go
 package dnd5e
@@ -1715,9 +1715,9 @@ func TestSystemResolvesHide(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Проход + регрессия**.
+- [ ] **Step 2: Pass + regression**.
 
-- [ ] **Step 3: Коммит**
+- [ ] **Step 3: Commit**
 
 ```bash
 git add rules/dnd5e/integration_test.go
@@ -1726,17 +1726,17 @@ git commit -m "test(dnd5e): интеграция System.Resolve"
 
 ---
 
-## Фаза 4. Archetype `adventure`
+## Phase 4. The archetype `adventure`
 
-### Task 16: Пакет `core/scenarios/adventure/`
+### Task 16: The package `core/scenarios/adventure/`
 
 **Files:**
 - Create: `core/scenarios/adventure/scenario.go`, `.._test.go`.
 
 **Interfaces:**
-- Produces: `_ import` регистрирует `"adventure"` в registry.
+- Produces: `_ import` registers `"adventure"` in the registry.
 
-- [ ] **Step 1: Тест регистрации**
+- [ ] **Step 1: The registration test**
 
 ```go
 package adventure_test
@@ -1755,7 +1755,7 @@ func TestAdventureRegistered(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Реализация**
+- [ ] **Step 2: The implementation**
 
 ```go
 // Package adventure — solo D&D-приключение за швом Scenario. Победа —
@@ -1806,9 +1806,9 @@ func (s *scenario) Defeat(g *core.Game) (bool, string) {
 }
 ```
 
-`g.HasItem(itemID)`, `readVictorySpec(g)`, `buildPanel(g)`, `npcTurn(g, id)` — заглушки, реализуем в следующих задачах фазы.
+`g.HasItem(itemID)`, `readVictorySpec(g)`, `buildPanel(g)`, `npcTurn(g, id)` — stubs, we implement them in the next tasks of the phase.
 
-- [ ] **Step 3: Проход**. Коммит:
+- [ ] **Step 3: Pass**. Commit:
 
 ```bash
 git add core/scenarios/adventure/
@@ -1817,13 +1817,13 @@ git commit -m "feat(scenarios): каркас архетипа adventure"
 
 ---
 
-### Task 17: Victory-спецификация из `case.json`
+### Task 17: The Victory specification from `case.json`
 
 **Files:**
-- Modify: `cases/schema.go` — поле `Victory`.
+- Modify: `cases/schema.go` — the field `Victory`.
 - Create: `core/scenarios/adventure/victory.go`, `_test.go`.
 
-- [ ] **Step 1: Тест**
+- [ ] **Step 1: The test**
 
 ```go
 func TestVictoryReturnWith(t *testing.T) {
@@ -1840,9 +1840,9 @@ func TestVictoryWrongNodeOrItem(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2-4: Реализация** — читать `Case.Victory` (поле в File) через специальную функцию `readVictorySpec(g)`. Спец кладём в `g.Extras["adventure.victory"]` при загрузке кейса (в `cases/load.go` — если сценарий adventure).
+- [ ] **Step 2-4: The implementation** — read `Case.Victory` (a field in File) via the special function `readVictorySpec(g)`. We put the spec into `g.Extras["adventure.victory"]` when loading the case (in `cases/load.go` — if the scenario is adventure).
 
-- [ ] **Step 5: Коммит**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add ...
@@ -1851,14 +1851,14 @@ git commit -m "feat(adventure): victory-спецификация return_with"
 
 ---
 
-### Task 18: AI монстров
+### Task 18: The AI of monsters
 
 **Files:**
 - Create: `core/scenarios/adventure/ai.go`, `_test.go`.
 
-- [ ] **Step 1: Тест** — есть враг в узле → intent `attack` на него. Нет — intent `move_zone` к ближайшему.
+- [ ] **Step 1: The test** — there is an enemy in the node → an intent `attack` on it. There is none — an intent `move_zone` towards the nearest one.
 
-- [ ] **Step 2-4: Реализация**
+- [ ] **Step 2-4: The implementation**
 
 ```go
 func npcTurn(g *core.Game, id store.EntityID) (core.Intent, bool) {
@@ -1877,9 +1877,9 @@ func npcTurn(g *core.Game, id store.EntityID) (core.Intent, bool) {
 }
 ```
 
-`stepToward` — BFS по `Location.Adjacent`.
+`stepToward` — a BFS over `Location.Adjacent`.
 
-- [ ] **Step 5: Коммит**
+- [ ] **Step 5: Commit**
 
 ```bash
 git commit -m "feat(adventure): AI монстров — атаковать или подойти"
@@ -1887,19 +1887,19 @@ git commit -m "feat(adventure): AI монстров — атаковать ил�
 
 ---
 
-### Task 19: Гейт фазы 4 — mini-adventure e2e
+### Task 19: The gate of phase 4 — mini-adventure e2e
 
 **Files:**
 - Create: `cases/testdata/mini_adventure.json`.
 - Create: `core/scenarios/adventure/mini_e2e_test.go`.
 
-Мини-кейс: 2 узла (`n_start`, `n_end`), 1 монстр (`e_orc`), 1 предмет (`i_gem`), герой добывает и возвращается. Плей-план: attack → attack → attack → move_zone → win.
+The mini-case: 2 nodes (`n_start`, `n_end`), 1 monster (`e_orc`), 1 item (`i_gem`), the hero obtains it and returns. The play-plan: attack → attack → attack → move_zone → win.
 
-- [ ] **Step 1-4: Написать фикстуру + тест, играющий его до Victory=true**. Тест использует `dice.NewSource(seed)` — детерминированный.
+- [ ] **Step 1-4: Write the fixture + the test that plays it until Victory=true**. The test uses `dice.NewSource(seed)` — deterministic.
 
-- [ ] **Step 5: Полная регрессия**. `harbour` и `forte_merlo` зелёные — гейт фазы 4.
+- [ ] **Step 5: Full regression**. `harbour` and `forte_merlo` are green — the gate of phase 4.
 
-- [ ] **Step 6: Коммит**
+- [ ] **Step 6: Commit**
 
 ```bash
 git commit -m "test(adventure): mini-кейс e2e — гейт фазы 4"
@@ -1907,16 +1907,16 @@ git commit -m "test(adventure): mini-кейс e2e — гейт фазы 4"
 
 ---
 
-## Фаза 5. Клиент / turn-view
+## Phase 5. Client / turn-view
 
-### Task 20: `Panel(g)` для adventure
+### Task 20: `Panel(g)` for adventure
 
 **Files:**
-- Modify: `core/scenarios/adventure/scenario.go` (или create panel.go).
-- Modify: `view/build.go` (или где формируется turn-view) — если Panel уходит через turn-view.
-- Test: юнит-тесты панели.
+- Modify: `core/scenarios/adventure/scenario.go` (or create panel.go).
+- Modify: `view/build.go` (or wherever the turn-view is formed) — if Panel goes through the turn-view.
+- Test: unit tests of the panel.
 
-- [ ] **Step 1: Тест**
+- [ ] **Step 1: The test**
 
 ```go
 func TestAdventurePanelHasHealthMapInventoryInitiative(t *testing.T) {
@@ -1936,9 +1936,9 @@ func TestAdventurePanelHasHealthMapInventoryInitiative(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2-4: Реализация** `buildPanel(g)` — соберёт секции по спеке §8.
+- [ ] **Step 2-4: The implementation** `buildPanel(g)` — will collect the sections per §8 of the spec.
 
-- [ ] **Step 5: Коммит**
+- [ ] **Step 5: Commit**
 
 ```bash
 git commit -m "feat(adventure): Panel — health/map/inventory/initiative"
@@ -1946,22 +1946,22 @@ git commit -m "feat(adventure): Panel — health/map/inventory/initiative"
 
 ---
 
-### Task 21: Рендер `Panel` в клиенте
+### Task 21: Rendering of `Panel` in the client
 
 **Files:**
-- Modify: `client/...` (RN, точный путь смотреть в repo — вероятно `client/src/components/panel/`).
+- Modify: `client/...` (RN, look for the exact path in the repo — probably `client/src/components/panel/`).
 
-Клиент рисует секции по `kind`; для adventure — HP-бар, список узлов, список предметов, инициатива. Детективный casebook — отдельная реализация, не трогаем.
+The client draws the sections by `kind`; for adventure — an HP bar, a list of nodes, a list of items, initiative. The detective casebook — a separate implementation, we do not touch it.
 
-- [ ] **Step 1: Разведать**
+- [ ] **Step 1: Scout**
 
 ```bash
 grep -rn "Panel\|panel" client/src/ | head
 ```
 
-- [ ] **Step 2-4: Добавить рендерер `AdventurePanel`, роутинг по типу**. Ручной прогон mini_adventure.
+- [ ] **Step 2-4: Add the `AdventurePanel` renderer, routing by type**. A manual run of mini_adventure.
 
-- [ ] **Step 5: Коммит**
+- [ ] **Step 5: Commit**
 
 ```bash
 git commit -m "feat(client): рендер AdventurePanel"
@@ -1969,18 +1969,18 @@ git commit -m "feat(client): рендер AdventurePanel"
 
 ---
 
-## Фаза 6. Кейс «Ночной маяк»
+## Phase 6. The case "Night Lighthouse"
 
-### Task 22: `cases/lighthouse/case.json` — контент
+### Task 22: `cases/lighthouse/case.json` — the content
 
 **Files:**
 - Create: `cases/lighthouse/case.json`.
 
-Автомат-тест регрессии: `cases.Load("cases/lighthouse/case.json")` без ошибок.
+The regression smoke test: `cases.Load("cases/lighthouse/case.json")` without errors.
 
-Содержимое по §7 спеки: 6 узлов, герой Кей, Талан-призрак (большая карточка), гарпёныши, вор, кристалл, ключ, verbs через adventure/dnd5e.
+The content per §7 of the spec: 6 nodes, the hero Kay, the ghost Talon (a large card), harpies, the thief, the crystal, the key, verbs via adventure/dnd5e.
 
-- [ ] **Step 1: Смок-тест загрузки**
+- [ ] **Step 1: The loading smoke test**
 
 ```go
 func TestLighthouseLoads(t *testing.T) {
@@ -1992,21 +1992,21 @@ func TestLighthouseLoads(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Написать JSON** — 6 узлов, ~5 сущностей, ~8 предметов, диалоги Талана (voice/life/talks_about/open_threads богато), встречи (гарпёныши, вор), checks/traps DCs, victory-спец.
+- [ ] **Step 2: Write the JSON** — 6 nodes, ~5 entities, ~8 items, Talon's dialogues (voice/life/talks_about/open_threads richly), encounters (harpies, the thief), checks/traps DCs, the victory spec.
 
-Полное содержимое JSON превышает разумный формат одной задачи. Автор пишет по разделам:
+The full JSON content exceeds a reasonable single-task size. The author writes it by sections:
 - `locations` (6)
-- `entities` (герой + 5 NPC/монстра)
-- `items` (амулет-кристалл, ключ, зелья, snарягу)
-- `character.sheet` (Кей)
-- `dossiers` (Талан в первую очередь — Голос/Быт/Talks/OpenThreads)
-- `flavour` (реплики по глаголам)
+- `entities` (the hero + 5 NPCs/monsters)
+- `items` (the amulet-crystal, the key, potions, gear)
+- `character.sheet` (Kay)
+- `dossiers` (Talon first of all — Voice/Life/Talks/OpenThreads)
+- `flavour` (replies by verbs)
 - `victory: {type:"return_with", item:"i_lightcrystal", node:"n_shore"}`
 - `scenario:"adventure"`, `rules:"dnd5e"`
 
-- [ ] **Step 3: Играется руками** (или скриптом-плей-планом до победы). Тест — `TestLighthouseCompletableViaPlayPlan`.
+- [ ] **Step 3: It is playable by hand** (or via a script play-plan until victory). The test — `TestLighthouseCompletableViaPlayPlan`.
 
-- [ ] **Step 4: Коммит**
+- [ ] **Step 4: Commit**
 
 ```bash
 git add cases/lighthouse/
@@ -2015,16 +2015,16 @@ git commit -m "feat(cases): контент — Ночной маяк (D&D-advent
 
 ---
 
-### Task 23: Гейт фазы 6 — e2e прогон
+### Task 23: The gate of phase 6 — e2e run
 
 **Files:**
 - Create: `e2e/lighthouse_test.go`.
 
-- [ ] **Step 1: Играть кейс от старта до победы** через существующий e2e-фреймворк. Детерм. seed, известный порядок ходов.
+- [ ] **Step 1: Play the case from the start to victory** via the existing e2e framework. A deterministic seed, a known order of turns.
 
-- [ ] **Step 2: Регрессия — harbour/forte_merlo зелёные**.
+- [ ] **Step 2: Regression — harbour/forte_merlo are green**.
 
-- [ ] **Step 3: Коммит**
+- [ ] **Step 3: Commit**
 
 ```bash
 git commit -m "test(e2e): Ночной маяк проходится"
@@ -2032,18 +2032,18 @@ git commit -m "test(e2e): Ночной маяк проходится"
 
 ---
 
-## Фаза 7. Обкатка
+## Phase 7. Shakeout
 
-### Task 24: Prompt-тюнинг реплик под adventure
+### Task 24: Prompt-tuning of replies for adventure
 
-Талан-призрак — не рыбак с пристани; голос другой. Пройти живьём, поправить `replySystem` секции сценария, где ляжет.
+The ghost Talon — not a fisherman from the harbour; a different voice. Play it live, fix the `replySystem` section of the scenario where it falls flat.
 
-- [ ] **Step 1: Играть кейс, ловить реплики**.
-- [ ] **Step 2: Правки в `master/master.go` (replySystem или новая ветка на призрачных NPC)**.
-- [ ] **Step 3: Регрессия — harbour**.
-- [ ] **Step 4: Коммит(ы)**.
+- [ ] **Step 1: Play the case, catch the replies**.
+- [ ] **Step 2: Fixes in `master/master.go` (replySystem or a new branch for ghostly NPCs)**.
+- [ ] **Step 3: Regression — harbour**.
+- [ ] **Step 4: Commit(s)**.
 
-Задача открытая, дошивать по мере находок. Не блокирует «готово».
+The task is open-ended, to be finished as findings come. It does not block "done".
 
 ---
 
@@ -2051,25 +2051,25 @@ git commit -m "test(e2e): Ночной маяк проходится"
 
 **Spec coverage:**
 
-| Раздел спеки | Задача |
+| Section of the spec | Task |
 |---|---|
-| §3 Сценарный шов | Task 1-4 |
-| §4 Правила dnd5e | Task 9-15 |
-| §5 Точки роста | закладываются в задачах Task 9 (sheet), Task 10 (dice), Task 14 (verbs) — «добавить, не переписывать» |
-| §6 Ядерные добавки | Task 5-8 |
-| §7 Кейс «Ночной маяк» | Task 22-23 |
-| §8 Panel клиенту | Task 20-21 |
-| §9 Гейты | Task 4, 8, 15, 19, 23 |
-| §10 План работ | всё |
-| §11 Что оставлено на потом | явно не покрывается — так и должно быть |
+| §3 The scenario seam | Task 1-4 |
+| §4 The dnd5e rules | Task 9-15 |
+| §5 Growth points | laid down in the tasks Task 9 (sheet), Task 10 (dice), Task 14 (verbs) — "add, don't rewrite" |
+| §6 Core additions | Task 5-8 |
+| §7 The case "Night Lighthouse" | Task 22-23 |
+| §8 Panel to the client | Task 20-21 |
+| §9 Gates | Task 4, 8, 15, 19, 23 |
+| §10 Work plan | everything |
+| §11 What is left for later | explicitly not covered — and so it should be |
 
-**Placeholder scan:** grep — ниже, при финальной вычитке.
+**Placeholder scan:** grep — below, at the final read-through.
 
-**Type consistency:** `Scenario` interface одинаково подаётся во всех задачах; поля `Sheet` совпадают в Task 9 и Task 12; `Encounter.Order` / `Turn` / `Round` — стабильно от Task 6 до Task 8; `Mutation` расширяется одним разом в Task 7 (`Amount`, `Condition`, `Order`); `VictorySpec` появляется в Task 17 и используется в Task 22.
+**Type consistency:** the `Scenario` interface is presented identically in all tasks; the fields of `Sheet` match in Task 9 and Task 12; `Encounter.Order` / `Turn` / `Round` — stable from Task 6 to Task 8; `Mutation` is extended all at once in Task 7 (`Amount`, `Condition`, `Order`); `VictorySpec` appears in Task 17 and is used in Task 22.
 
-**Что оставлено на разведку исполнителем:**
-- `client/src/components/panel/` — точная структура RN-клиента; исполнитель разведает при Task 21.
-- `SceneView` — точная форма расширения полей `DC/TargetAC/SaveAbility/CheckDC` определяется при Task 12 из существующего `core/scene.go`.
-- Публичное API `accusation` — какие точно функции переезжают, определит исполнитель при Task 3 по grep-у `accusation.` в CLI/server/view.
+**What is left for the executor to scout:**
+- `client/src/components/panel/` — the exact structure of the RN client; the executor scouts it at Task 21.
+- `SceneView` — the exact form of extending the fields `DC/TargetAC/SaveAbility/CheckDC` is determined at Task 12 from the existing `core/scene.go`.
+- The public API of `accusation` — which functions exactly move, the executor determines at Task 3 by grepping `accusation.` in CLI/server/view.
 
-Эти три точки — реальная разведка, не placeholder. План описывает контракт, исполнитель уточняет форму.
+These three points are real scouting, not placeholders. The plan describes the contract, the executor clarifies the form.

@@ -1,187 +1,203 @@
-# Диалоговый актёр и Мастер-власть. План реализации для Claude Code
+# Dialogue Actor and Master-Authority. Implementation Plan for Claude Code
 
-Дата: 2026-08-21
-Дизайн: `docs/superpowers/specs/2026-08-21-dialogue-actor-master-authority-design.md`
-Исполнитель: локальный Claude Code (нужен Go 1.26, `go test ./...`)
+Date: 2026-08-21
+Design: `docs/superpowers/specs/2026-08-21-dialogue-actor-master-authority-design.md`
+Executor: local Claude Code (Go 1.26 needed, `go test ./...`)
 
-## Как запускать
+## How to run it
 
-Открыть `claude` в корне репозитория и вести пофазно:
+Open `claude` at the root of the repository and work phase by phase:
 
-> Прочитай `docs/superpowers/specs/2026-08-21-dialogue-actor-master-authority-design.md`
-> и этот план. Выполни **Фазу 1**. Работай TDD: тест раньше кода. После фазы
-> прогони `go test ./...` — коммить только на зелёном. Не переходи к следующей
-> фазе без моего слова.
+> Read `docs/superpowers/specs/2026-08-21-dialogue-actor-master-authority-design.md`
+> and this plan. Execute **Phase 1**. Work TDD: test before code. After the phase
+> run `go test ./...` — commit only on green. Do not move to the next
+> phase without my word.
 
-Одна фаза — один обозримый диф. Не сливать фазы: каждая обязана оставлять билд
-зелёным сама по себе.
+One phase — one reviewable diff. Do not merge phases: each must leave the build
+green on its own.
 
-## Инварианты (держать во всех фазах)
+## Invariants (to hold in all phases)
 
-1. **Граница домена.** `core`, `rules`, `store`, `cases`, `dice` НЕ импортируют
-   `llm`, `intent`, `actor`, новый `master`/`narrator`, `net/http`. Это уже
-   проверяет `e2e/architecture_test.go` — он должен остаться зелёным. Новый код
-   Мастера живёт НАД доменом, как `actor/`.
-2. **Изоляция правды.** `cases.truth` не попадает ни в актёра, ни в Мастера, ни
-   в guard. Материал актёра — только `party_knowledge` + его секреты (намёк, не
-   раскрытие) + затравка + `grants` Мастера. Гарантировано типом; не обходить.
-3. **Решаемость by-design.** Факты дела не канонизируются импровизацией. Путь
-   `mandatory` к каждому факту нетронут. `e2e/*walkthrough*`,
-   `e2e/reachability_test.go`, «40 seed из 40» — остаются зелёными (LLM-слой в
-   них не входит).
-4. **Детерминизм.** Структурные команды воспроизводятся `(seed, script)`.
-   Ничего недетерминированного в `core` не добавлять. Память и разговор
-   недетерминированны сознательно и живут вне домена.
-5. **`go test ./...` зелёный после каждой фазы.** Красный коммит недопустим.
-
----
-
-## Фаза 1 — Память разговора (без LLM, от строгости не зависит)
-
-Цель: актёр помнит, что говорил. Пока прежний однокадровый, но с историей в
-контексте.
-
-Тронуть:
-- `store/dossier.go`: добавить тип `Exchange struct { Player, Reply string; Turn int }`
-  и поле `History []Exchange` в `Dossier` (отношенческий слой, per-party).
-- `core/dossiers.go`: методы
-  - `Remember(e store.EntityID, player, reply string, turn int)` — аппендит в
-    `DossierFor(e, party).History`, бампит `Version`; при длине > N сворачивает
-    самое старое в `Summary` (одна строка-выжимка) и обрезает до N.
-  - `Recent(e store.EntityID) []Exchange` — последние N в стабильном порядке.
-  - Константа `historyCap` (старт N=12).
-- `actor/actor.go`: в `Situation` добавить `History []Exchange`; в `renderPrompt`
-  вывести «Из этого разговора:» перед репликой игрока (кто что сказал).
-- `actor/actor.go` `GameVoicer.Voice`: после получения `line` вызвать
-  `v.Game.D.Remember(target, playerText, line, turn)`. Номер хода протянуть —
-  он уже есть в `cli.Session.turn`; если недоступен в voicer, передать через
-  `Situation`/контекст.
-
-Тесты (TDD, `core/dossiers_test.go`):
-- запомнил → `Recent` вернул в порядке;
-- переполнение N → старое свёрнуто в `Summary`, длина обрезана;
-- разные парти — разные истории (ключ `DossierKey`);
-- `Remember` не трогает мировой слой.
-
-Проверка: `go test ./...` зелёный; `architecture_test` зелёный (история — чистый
-`store`).
+1. **The domain boundary.** `core`, `rules`, `store`, `cases`, `dice` do NOT
+   import `llm`, `intent`, `actor`, the new `master`/`narrator`, `net/http`.
+   This is already checked by `e2e/architecture_test.go` — it must stay green.
+   The new Master code lives ABOVE the domain, like `actor/`.
+2. **Isolation of the truth.** `cases.truth` reaches neither the actor, nor the
+   Master, nor the guard. The actor's material is only `party_knowledge` + its
+   secrets (a hint, not a disclosure) + the bait + the Master's `grants`.
+   Guaranteed by the type; do not work around it.
+3. **Solvability by-design.** Case facts are not canonicalised by improvisation.
+   The `mandatory` path to each fact is untouched. `e2e/*walkthrough*`,
+   `e2e/reachability_test.go`, "40 seeds out of 40" — stay green (the LLM layer
+   is not part of them).
+4. **Determinism.** Structural commands are reproduced by `(seed, script)`. Add
+   nothing nondeterministic in `core`. Memory and conversation are deliberately
+   nondeterministic and live outside the domain.
+5. **`go test ./...` green after every phase.** A red commit is unacceptable.
 
 ---
 
-## Фаза 2 — Затравка мира (данные)
+## Phase 1 — Conversation memory (no LLM, independent of strictness)
 
-Цель: у Мастера и актёра есть авторская рамка мира, за которую можно
-цепляться, не выдумывая.
+Goal: the actor remembers what it said. Still the old one-shot actor for now,
+but with the history in context.
 
-Тронуть:
-- `cases/schema.go`: у записи `Dossiers[i]` добавить `Life string` (быт
-  конкретного персонажа: смена, привычки, о чём ворчит). На уровне `File` —
-  `Setting string` (сеттинг-библия кейса: место, время, уклад, погода, что
-  «все и так знают»).
-- `store`/`core`: протащить `Setting` до места, где собирается промпт (можно
-  через `core.Game` полем `Setting string`, читается только слоем над доменом).
-  `Life` лечь в мировой слой досье (`store.Dossier.Summary` НЕ трогать — это
-  впечатления; завести отдельное поле `Life` в `Dossier` мирового слоя, либо
-  положить в `WorldDossier`).
-- `cases/harbour/case.json`: написать `setting` и `life` для Берна и Нильса
-  настоящим текстом (не заглушки).
-- `cases/validate.go`: `setting`/`life` необязательны; новых required-инвариантов
-  не вводить.
+Touch:
+- `store/dossier.go`: add the type `Exchange struct { Player, Reply string; Turn int }`
+  and the field `History []Exchange` to `Dossier` (the relational layer, per-party).
+- `core/dossiers.go`: methods
+  - `Remember(e store.EntityID, player, reply string, turn int)` — appends to
+    `DossierFor(e, party).History`, bumps `Version`; when the length exceeds N
+    it folds the oldest into `Summary` (a one-line digest) and trims to N.
+  - `Recent(e store.EntityID) []Exchange` — the last N in a stable order.
+  - The constant `historyCap` (starting at N=12).
+- `actor/actor.go`: add `History []Exchange` to `Situation`; in `renderPrompt`
+  print "From this conversation:" before the player's line (who said what).
+- `actor/actor.go` `GameVoicer.Voice`: after getting `line`, call
+  `v.Game.D.Remember(target, playerText, line, turn)`. Pass the turn number
+  through — it already exists in `cli.Session.turn`; if it is not reachable in
+  the voicer, pass it via `Situation`/context.
 
-Тесты: загрузчик читает поля; `cases/load_test.go` расширить; существующие
-кейс-тесты зелёные.
+Tests (TDD, `core/dossiers_test.go`):
+- remembered → `Recent` returned it in order;
+- overflow of N → the old one folded into `Summary`, length trimmed;
+- different parties — different histories (the `DossierKey` key);
+- `Remember` does not touch the world layer.
 
----
-
-## Фаза 3 — Диалоговый актёр (Мастер и guard пока выключены)
-
-Цель: увидеть сырое поведение персонажа с памятью и от первого лица.
-
-Тронуть `actor/actor.go`:
-- Новый `systemPrompt` ОТ ЛИЦА человека: «Ты — {Name}. Ты {Voice}. Ты здесь
-  живёшь.» Явно: три источника знания — что знаешь сам (ниже), что уже сказано
-  в этом разговоре, что сообщит Мастер. Чего не знаешь — не выдумываешь: ставишь
-  запрос `needs`.
-- Снять закрытый набор ходов как несущий механизм. `movesFor`/`Act`/`Classify`
-  и enum `Move` — не удалять сразу, а перестать гейтить ими выдачу; оставить как
-  необязательный хинт. (Чистку — отдельной фазой, чтобы диф читался.)
-- Схема ответа: `{ "line": string, "needs": [string]?, "hinting_secret": bool? }`.
-  `needs` — о чём спрашивают, чего у персонажа нет.
-- `Line`: пока `needs` игнорируется (Мастера ещё нет) — просто отдаём `line`,
-  на пустой строке падаем на переписанный (Фаза 5) человечный шаблон.
-- Guard пока не подключать (`WithGuard` не вызывать в этой фазе флагом, см. ниже).
-
-Флаг наблюдения: в `cmd/dnd` завести `-guard-lines=false` по умолчанию на время
-Фаз 3–4, чтобы видеть сырое; вернуть `true` в Фазе 5.
-
-Тесты: с `llm/fake.go` — актёр отдаёт `line` из фейкового ответа; `needs`
-разбираются; память из Фазы 1 попадает в промпт (проверить содержимым `Input`).
+Verification: `go test ./...` green; `architecture_test` green (the history is
+pure `store`).
 
 ---
 
-## Фаза 4 — Мастер как власть над миром
+## Phase 2 — World bait (data)
 
-Цель: подключить `RoleNarrator`; актёр запрашивает данные, Мастер их даёт и
-канонизирует; сцена и исход идут прозой Мастера.
+Goal: the Master and the actor have an authored world frame to hang onto
+without making things up.
 
-Новый пакет `master/` (над доменом, как `actor/`):
-- `Master` с `*llm.Gateway`, роль `llm.RoleNarrator`.
-- `Narrate(ctx, frame, scene, outcome) (string, error)` — проза сцены/исхода.
-  `frame` = авторский `flavour` как рамка (не противоречить), `outcome` =
-  класс исхода/что узнали (КЛЮЧ факта, не truth)/цена. Механические строки
-  (`[d20=…]`, `+ узнали`, `цена`) остаются как есть — Мастер их не заменяет.
-- `Grant(ctx, needs, canon, scene) (grants, refusals, error)` — решает ambient,
-  канонизирует (`canon=true`), возвращает. Отказ — законный исход.
-- Guard границы Мастера: Мастер не вправе вводить содержание, похожее на дело.
-  (Проверку переиспользовать из Фазы 5.)
+Touch:
+- `cases/schema.go`: for the `Dossiers[i]` record add `Life string` (the daily
+  life of a specific character: shift, habits, what they grumble about). At the
+  `File` level — `Setting string` (the case's setting bible: place, time,
+  order of life, weather, what "everyone knows anyway").
+- `store`/`core`: plumb `Setting` through to the place where the prompt is
+  assembled (possibly via `core.Game` with the field `Setting string`, read
+  only by the layer above the domain). `Life` should land in the world layer of
+  the dossier (`store.Dossier.Summary` must NOT be touched — that is
+  impressions; introduce a separate field `Life` in the world-layer `Dossier`,
+  or put it in `WorldDossier`).
+- `cases/harbour/case.json`: write `setting` and `life` for Bern and Nils with
+  real text (not stubs).
+- `cases/validate.go`: `setting`/`life` are optional; do not introduce new
+  required invariants.
 
-Канон мира (домен, детерминированное чтение):
-- `core`/`store`: таблица ambient-канона, ключ `(CaseID, topic)` → текст.
-  Читается слоем над доменом; писать через `core.Game.CanonPut/CanonGet`.
-  Заведено рядом с `store/future.go` (форма под `WorldEvent`), но M-now — простой
-  `map` в `store.DB`. Persist в Postgres — потом.
-
-Проводка:
-- `cmd/dnd/main.go`: в роутер добавить `Route(llm.RoleNarrator, target)` и
-  `RouteCheap(llm.RoleNarrator, cheap)`; собрать `master.New(gw)`; передать в
-  сессию (`session.WithMaster(...)`).
-- `cli`: при `-nl` сцену/исход печатать через Мастера (`Render.Scene`/`Turn`
-  остаются fallback без `-nl`).
-- Протокол в `GameVoicer.Voice`: `actor → needs` → `master.Grant` →
-  `actor` договаривает с `grants` → (Фаза 5) guard. Круг ровно один; `cap-turn`
-  (4) покрывает актёр×2 + мастер + guard.
-
-Тесты: `master` с `llm/fake.go` — `Grant` канонизирует и второй запрос того же
-`topic` возвращает то же; `Narrate` не пустой; протокол `needs→grants→line`
-проходит на фейке; повторный `topic` не порождает нового канона.
+Tests: the loader reads the fields; extend `cases/load_test.go`; the existing
+case tests stay green.
 
 ---
 
-## Фаза 5 — Guard-детектор утечки + ремонт
+## Phase 3 — Dialogue actor (Master and guard off for now)
 
-Цель: guard режет утечку дела, но пропускает бытовую краску; при срабатывании
-чинит, а не подменяет заглушкой.
+Goal: to see the raw behaviour of a character with memory and in the first
+person.
 
-Тронуть `actor/guard.go`:
-- Переписать `guardPrompt`: выдумка = конкретика, ПОХОЖАЯ НА ДЕЛО, вне
-  материала (имя, место, число, событие, учреждение вокруг преступления).
-  Бытовая краска, эмоция, уклонение, пересказ, погода, быт — проходят.
-- `actor/actor.go` `Line`: при `invented=true` — один переспрос модели «скажи
-  то же, без {what}» (дешёвый тир), и только при повторном провале — шаблон.
-- `template(...)`: переписать формулировки с канцелярских на живые; `MoveDeflect`
-  получает свой человечный дефолт (сейчас проваливается в «Тут я вам не помогу»).
-- Вернуть `-guard-lines=true` по умолчанию.
+Touch `actor/actor.go`:
+- A new `systemPrompt` IN THE VOICE OF A PERSON: "You are {Name}. You are
+  {Voice}. You live here." Explicitly: three sources of knowledge — what you
+  know yourself (below), what has already been said in this conversation, what
+  the Master will report. What you do not know — you do not make up: you set
+  a `needs` request.
+- Remove the closed set of moves as the load-bearing mechanism.
+  `movesFor`/`Act`/`Classify` and the `Move` enum — do not delete them right
+  away, but stop gating the output with them; leave them as an optional hint.
+  (The cleanup — a separate phase, so that the diff is readable.)
+- Response schema: `{ "line": string, "needs": [string]?, "hinting_secret": bool? }`.
+  `needs` — what is being asked about that the character does not have.
+- `Line`: for now `needs` is ignored (there is no Master yet) — we just return
+  `line`, and on an empty string we fall back to the rewritten (Phase 5) humane
+  template.
+- Do not hook up the guard for now (do not call `WithGuard` with a flag in this
+  phase, see below).
 
-Тест частоты (в духе `e2e/factors_test.go`): набор реплик с подсаженными
-утечками (имя виновного, несуществующая улика) и подсаженной краской (погода,
-спина, быт). Guard обязан резать первые и пропускать вторые; доля ложных
-срабатываний — печатаемая метрика с порогом, не «на глаз».
+Observation flag: in `cmd/dnd` introduce `-guard-lines=false` by default for
+the duration of Phases 3–4, so that we can see the raw behaviour; restore
+`true` in Phase 5.
+
+Tests: with `llm/fake.go` — the actor returns `line` from the fake response;
+`needs` is parsed; the memory from Phase 1 reaches the prompt (check the
+contents of `Input`).
 
 ---
 
-## Фаза 6 — Живой прогон и настройка
+## Phase 4 — The Master as world authority
 
-Не автоматизируется — играется руками. Команда-образец:
+Goal: hook up `RoleNarrator`; the actor requests data, the Master gives it and
+canonicalises it; the scene and the outcome go through the Master's prose.
+
+New package `master/` (above the domain, like `actor/`):
+- `Master` with an `*llm.Gateway`, role `llm.RoleNarrator`.
+- `Narrate(ctx, frame, scene, outcome) (string, error)` — prose of the
+  scene/outcome. `frame` = the authored `flavour` as a frame (do not
+  contradict it), `outcome` = the outcome class/what was learned (the fact
+  KEY, not the truth)/the price. Mechanical lines (`[d20=…]`, `+ learned`,
+  `price`) stay as they are — the Master does not replace them.
+- `Grant(ctx, needs, canon, scene) (grants, refusals, error)` — decides the
+  ambient, canonicalises it (`canon=true`), returns it. A refusal is a
+  legitimate outcome.
+- The Master's boundary guard: the Master is not allowed to introduce content
+  resembling the case. (Reuse the check from Phase 5.)
+
+World canon (domain, deterministic reading):
+- `core`/`store`: a table of ambient canon, key `(CaseID, topic)` → text. It
+  is read by the layer above the domain; it is written through
+  `core.Game.CanonPut/CanonGet`. It is already declared next to
+  `store/future.go` (a form for `WorldEvent`), but for now it is a simple
+  `map` in `store.DB`. Persisting in Postgres — later.
+
+Wiring:
+- `cmd/dnd/main.go`: in the router add `Route(llm.RoleNarrator, target)` and
+  `RouteCheap(llm.RoleNarrator, cheap)`; assemble `master.New(gw)`; pass it into
+  the session (`session.WithMaster(...)`).
+- `cli`: with `-nl` print the scene/outcome through the Master (`Render.Scene`/`Turn`
+  remain the fallback without `-nl`).
+- The protocol in `GameVoicer.Voice`: `actor → needs` → `master.Grant` →
+  `actor` finishes with the `grants` → (Phase 5) guard. The round is exactly
+  one; `cap-turn` (4) covers actor×2 + master + guard.
+
+Tests: `master` with `llm/fake.go` — `Grant` canonicalises and a second
+request for the same `topic` returns the same thing; `Narrate` is not empty;
+the protocol `needs→grants→line` passes on the fake; a repeated `topic` does
+not produce new canon.
+
+---
+
+## Phase 5 — Guard as leak detector + repair
+
+Goal: the guard cuts the case leak, but lets everyday paint through; when it
+triggers it repairs rather than substituting with a stub.
+
+Touch `actor/guard.go`:
+- Rewrite `guardPrompt`: an invention = specifics RESEMBLING THE CASE, outside
+  the material (a name, a place, a number, an event, an institution around the
+  crime). Everyday paint, emotion, deflection, retelling, weather, daily life
+  — pass.
+- `actor/actor.go` `Line`: on `invented=true` — one re-ask of the model "say
+  the same, without {what}" (the cheap tier), and only on a repeated failure —
+  the template.
+- `template(...)`: rewrite the wording from bureaucratic to living; `MoveDeflect`
+  gets its own humane default (it currently falls through to "Тут я вам не помогу").
+- Restore `-guard-lines=true` by default.
+
+Frequency test (in the spirit of `e2e/factors_test.go`): a set of lines with
+planted leaks (the culprit's name, a non-existent clue) and planted paint
+(weather, a back, daily life). The guard must cut the first ones and let the
+second ones through; the share of false positives — a printable metric with a
+threshold, not "by eye".
+
+---
+
+## Phase 6 — A live run and tuning
+
+Not automated — played by hand. A sample command:
 
 ```
 go run ./cmd/dnd --case cases/harbour/case.json --nl \
@@ -191,14 +207,15 @@ go run ./cmd/dnd --case cases/harbour/case.json --nl \
   --cap-day 0.20 --debug-llm
 ```
 
-Крутить: `historyCap` (N), порог ремонта, что именно Мастер вправе канонизировать.
-Критерий: разговор из транскриптов брифа (`здравствуйте` → живой ответ; открытый
-вопрос → не «Тут я вам не помогу», а уклонение/намёк/запрос к Мастеру; «что вы о
-деле знаете» → честное «по делу — только установленное», без заглушки и без
-утечки).
+To turn: `historyCap` (N), the repair threshold, exactly what the Master is
+allowed to canonicalise. The criterion: the conversation from the brief's
+transcripts (`здравствуйте` → a live answer; an open question → not "Тут я вам
+не помогу", but a deflection/a hint/a request to the Master; "что вы о деле
+знаете" → an honest "по делу — только установленное", without a stub and
+without a leak).
 
-## Порядок чистки (после приёмки)
+## Cleanup order (after acceptance)
 
-Снять мёртвый механизм закрытых ходов из `actor/act.go` (`Move`, `movesFor`,
-`Classify`, `Act`) отдельным дифом — когда диалоговый путь принят и незачем
-держать два.
+Remove the dead closed-moves mechanism from `actor/act.go` (`Move`, `movesFor`,
+`Classify`, `Act`) as a separate diff — once the dialogue path is accepted and
+there is no reason to keep two.

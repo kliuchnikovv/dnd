@@ -1,39 +1,53 @@
-# Консольный чат: полноэкранный режим. План реализации
+# Console chat: full-screen mode. Implementation plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** дать игре полноэкранный консольный чат: правка строки, история ввода, прокрутка транскрипта, метки говорящего и панель отладки.
+**Goal:** give the game a full-screen console chat: line editing, input
+history, transcript scrolling, speaker labels and a debug pane.
 
-**Architecture:** цикл инвертируется — `Session.Feed(line)` исполняет один ввод, `Run()` остаётся построчным драйвером для скриптов и тестов, новый пакет `tui/` становится вторым драйвером того же `Feed`. Вывод сессии превращается из байтов в события `Event{Kind, Speaker, Text}`; `TextSink` печатает их побайтово так же, как сегодня, а TUI по `Kind` рисует метки и разделители.
+**Architecture:** the loop is inverted — `Session.Feed(line)` executes one
+input, `Run()` stays the line-by-line driver for scripts and tests, the new
+package `tui/` becomes the second driver of the same `Feed`. The output of the
+session turns from bytes into events `Event{Kind, Speaker, Text}`; `TextSink`
+prints them byte-for-byte the same as today, and the TUI draws the labels and
+the separators by `Kind`.
 
-**Tech Stack:** Go 1.26, `charmbracelet/bubbletea`, `charmbracelet/bubbles`, `charmbracelet/lipgloss`.
+**Tech Stack:** Go 1.26, `charmbracelet/bubbletea`, `charmbracelet/bubbles`,
+`charmbracelet/lipgloss`.
 
 **Spec:** `docs/superpowers/specs/2026-08-22-console-tui-design.md`
 
-## Global Constraints
+## Global constraints
 
-- Домен не трогается: `core`, `rules`, `store`, `cases`, `dice` не получают ни одной правки и не узнают о `tui`. Это проверяет `e2e/architecture_test.go` — он обязан остаться зелёным.
-- `cli` НЕ импортирует `tui`. Зависимость только в одну сторону: `tui` → `cli`.
-- Вывод построчного режима остаётся **побайтово** прежним. Существующие тесты `cli` — спецификация формата; менять их ожидания нельзя.
-- Воспроизводимость по паре `(seed, script)` не трогается: не-терминальный путь идёт через `Run()`, как раньше.
-- `go test ./...` и `go vet ./...` зелёные после каждой задачи. Красный коммит недопустим.
-- Комментарии по-русски, объясняют ПОЧЕМУ, а не ЧТО, — как в остальном репозитории.
+- The domain is not touched: `core`, `rules`, `store`, `cases`, `dice` get not
+  a single edit and do not learn about `tui`. This is checked by
+  `e2e/architecture_test.go` — it must stay green.
+- `cli` does NOT import `tui`. The dependency is one-way only: `tui` → `cli`.
+- The output of the line-by-line mode stays **byte-for-byte** the same. The
+  existing `cli` tests are the specification of the format; their expectations
+  must not be changed.
+- Reproducibility for the pair `(seed, script)` is not touched: the
+  non-terminal path goes through `Run()`, as before.
+- `go test ./...` and `go vet ./...` are green after each task. A red commit is
+  not allowed.
+- Comments in Russian, explaining WHY and not WHAT — like in the rest of the
+  repository.
 
 ---
 
-### Task 1: События вывода и `TextSink`
+### Task 1: Output events and `TextSink`
 
 **Files:**
 - Create: `cli/event.go`
-- Modify: `cli/repl.go` (поле `Out` → `sink`, все `fmt.Fprint*(s.Out, …)`), `cli/interpret.go`, `cli/voice.go`
+- Modify: `cli/repl.go` (field `Out` → `sink`, all `fmt.Fprint*(s.Out, …)`), `cli/interpret.go`, `cli/voice.go`
 - Test: `cli/event_test.go`
 
 **Interfaces:**
-- Produces: `cli.EventKind`, константы `cli.EventScene|EventProse|EventSpeech|EventSystem|EventRefusal|EventPrompt|EventNote`, `cli.Event{Kind, Speaker, Text string}`, `cli.Sink` с методом `Emit(Event)`, `cli.TextSink{W io.Writer}`, `(*Session).WithSink(Sink) *Session`, внутренние `(*Session).emit(EventKind, string, ...any)` и `(*Session).emitText(EventKind, string)`.
+- Produces: `cli.EventKind`, the constants `cli.EventScene|EventProse|EventSpeech|EventSystem|EventRefusal|EventPrompt|EventNote`, `cli.Event{Kind, Speaker, Text string}`, `cli.Sink` with the method `Emit(Event)`, `cli.TextSink{W io.Writer}`, `(*Session).WithSink(Sink) *Session`, the internal `(*Session).emit(EventKind, string, ...any)` and `(*Session).emitText(EventKind, string)`.
 
-- [ ] **Step 1: Написать падающий тест**
+- [ ] **Step 1: Write the failing test**
 
-Создать `cli/event_test.go`:
+Create `cli/event_test.go`:
 
 ```go
 package cli
@@ -79,14 +93,14 @@ type recordSink struct{ events []Event }
 func (r *recordSink) Emit(e Event) { r.events = append(r.events, e) }
 ```
 
-- [ ] **Step 2: Убедиться, что тест падает**
+- [ ] **Step 2: Make sure the test fails**
 
 Run: `go test ./cli/ -run 'TextSink|SessionEmits'`
 Expected: FAIL — `undefined: TextSink`, `undefined: Event`.
 
-- [ ] **Step 3: Завести типы событий**
+- [ ] **Step 3: Introduce the event types**
 
-Создать `cli/event.go`:
+Create `cli/event.go`:
 
 ```go
 package cli
@@ -130,9 +144,9 @@ type TextSink struct{ W io.Writer }
 func (t TextSink) Emit(e Event) { fmt.Fprint(t.W, e.Text) }
 ```
 
-- [ ] **Step 4: Перевести сессию на приёмник**
+- [ ] **Step 4: Move the session onto the sink**
 
-В `cli/repl.go` в структуру `Session` добавить поле и метод:
+In `cli/repl.go` add a field and a method to the `Session` struct:
 
 ```go
 	// sink — куда уходит вывод. Сессия печатает только через него: иначе
@@ -141,7 +155,7 @@ func (t TextSink) Emit(e Event) { fmt.Fprint(t.W, e.Text) }
 	sink Sink
 ```
 
-В `NewSession` завернуть writer:
+In `NewSession` wrap the writer:
 
 ```go
 func NewSession(g *core.Game, in io.Reader, out io.Writer) *Session {
@@ -165,47 +179,51 @@ func (s *Session) emitText(kind EventKind, text string) {
 }
 ```
 
-- [ ] **Step 5: Перевести все места печати**
+- [ ] **Step 5: Move all the print sites**
 
-В `cli/repl.go`, `cli/interpret.go`, `cli/voice.go` заменить каждый `fmt.Fprint*(s.Out, …)` на `s.emit(...)`/`s.emitText(...)` с видом по таблице:
+In `cli/repl.go`, `cli/interpret.go`, `cli/voice.go` replace every
+`fmt.Fprint*(s.Out, …)` with `s.emit(...)`/`s.emitText(...)` with the kind
+according to the table:
 
-| Было | Стало |
+| Was | Became |
 |---|---|
 | `fmt.Fprint(s.Out, s.r.Scene(s.Game))` | `s.emitText(EventScene, s.r.Scene(s.Game))` |
 | `fmt.Fprint(s.Out, r.Help()/Survey/Facts/State/Clocks)` | `s.emitText(EventSystem, …)` |
 | `fmt.Fprint(s.Out, r.Turn(…))` | `s.emitText(EventProse, …)` |
 | `fmt.Fprintf(s.Out, "нельзя: %v\n", …)` | `s.emit(EventRefusal, "нельзя: %v\n", …)` |
-| `fmt.Fprintf(s.Out, "%s: %s\n> ", …)` (обвинение) | `s.emit(EventPrompt, "%s: %s\n> ", …)` |
-| `fmt.Fprintf(s.Out, "%s\n", question)` (уточнение) | `s.emit(EventPrompt, "%s\n", question)` |
+| `fmt.Fprintf(s.Out, "%s: %s\n> ", …)` (accusation) | `s.emit(EventPrompt, "%s: %s\n> ", …)` |
+| `fmt.Fprintf(s.Out, "%s\n", question)` (clarification) | `s.emit(EventPrompt, "%s\n", question)` |
 | `fmt.Fprintf(s.Out, "(персонаж промолчал: %v)\n", err)` | `s.emit(EventNote, "(персонаж промолчал: %v)\n", err)` |
-| `fmt.Fprintf(s.Out, "(%s)\n", text)` в `noteOnce` | `s.emit(EventNote, "(%s)\n", text)` |
+| `fmt.Fprintf(s.Out, "(%s)\n", text)` in `noteOnce` | `s.emit(EventNote, "(%s)\n", text)` |
 
-Остальные места `repl.go` поимённо, чтобы не осталось ни одного `s.Out`:
+The remaining sites of `repl.go` one by one, so that not a single `s.Out` is
+left:
 
-| Строка | Стало |
+| Line | Became |
 |---|---|
-| `"\n%s\n", cold` (висяк в `ended`) | `s.emit(EventSystem, "\n%s\n", cold)` |
+| `"\n%s\n", cold` (hangover in `ended`) | `s.emit(EventSystem, "\n%s\n", cold)` |
 | `"длинный отдых продвинет часы: %v\n", clocks` | `s.emit(EventSystem, …)` |
-| `"%s: %s\n", e.Name, line` (подсказка напарника) | `s.sink.Emit(Event{Kind: EventSpeech, Speaker: e.Name, Text: fmt.Sprintf("%s: %s\n", e.Name, line)})` |
-| `s.r.Scene(s.Game)` после перемещения | `s.emitText(EventScene, s.r.Scene(s.Game))` |
+| `"%s: %s\n", e.Name, line` (a companion's hint) | `s.sink.Emit(Event{Kind: EventSpeech, Speaker: e.Name, Text: fmt.Sprintf("%s: %s\n", e.Name, line)})` |
+| `s.r.Scene(s.Game)` after the move | `s.emitText(EventScene, s.r.Scene(s.Game))` |
 | `"к кому ты обращаешься? здесь %s\n", …` | `s.emit(EventPrompt, …)` |
-| `Spoken(said)` (речь игрока) | пока `s.emit(EventSystem, "%s\n", Spoken(said))`, автор появится в задаче 2 |
-| строки внутри `accuse()` | не трогать: `accuse()` целиком переезжает в задаче 3 |
+| `Spoken(said)` (the player's speech) | for now `s.emit(EventSystem, "%s\n", Spoken(said))`, the author appears in task 2 |
+| the lines inside `accuse()` | do not touch: `accuse()` moves entirely in task 3 |
 
-После правки проверить, что `s.Out` не осталось нигде, кроме `NewSession`:
+After the edit check that `s.Out` is not left anywhere except in `NewSession`:
 
 ```bash
 grep -n "s.Out" cli/*.go | grep -v _test
 ```
 
-Ожидается: ни одной строки.
+Expected: not a single line.
 
-- [ ] **Step 6: Прогнать всю сюиту**
+- [ ] **Step 6: Run the whole suite**
 
 Run: `go test ./... && go vet ./...`
-Expected: PASS. Существующие тесты `cli` сравнивают напечатанное — если хоть один упал, формат изменён, и это ошибка перевода, а не тест.
+Expected: PASS. The existing `cli` tests compare what is printed — if even one
+fails, the format has changed, and that is a translation error, not a test.
 
-- [ ] **Step 7: Коммит**
+- [ ] **Step 7: Commit**
 
 ```bash
 git add cli/event.go cli/event_test.go cli/repl.go cli/interpret.go cli/voice.go
@@ -214,19 +232,19 @@ git commit -m "feat(cli): вывод становится событиями, а
 
 ---
 
-### Task 2: Метка говорящего у прямой речи
+### Task 2: The speaker's label for direct speech
 
 **Files:**
-- Modify: `cli/voice.go` (`speak`), `cli/repl.go` (`act`, где печатается речь игрока)
+- Modify: `cli/voice.go` (`speak`), `cli/repl.go` (`act`, where the player's speech is printed)
 - Test: `cli/event_test.go`
 
 **Interfaces:**
-- Consumes: `cli.Event`, `cli.Sink`, `(*Session).sink` из Task 1.
-- Produces: события `EventSpeech` с заполненным `Speaker`; константа `cli.PlayerName = "Вы"`.
+- Consumes: `cli.Event`, `cli.Sink`, `(*Session).sink` from Task 1.
+- Produces: `EventSpeech` events with a filled `Speaker`; the constant `cli.PlayerName = "Вы"`.
 
-- [ ] **Step 1: Написать падающий тест**
+- [ ] **Step 1: Write the failing test**
 
-Дописать в `cli/event_test.go`:
+Add to `cli/event_test.go`:
 
 ```go
 // Метка говорящего берётся из данных, а не из тире в начале строки: разбирать
@@ -279,16 +297,17 @@ func TestPlayerSpeechIsMarkedAsPlayers(t *testing.T) {
 }
 ```
 
-`fakeVoicer` уже объявлен в `cli/repl_test.go:224` — он в том же пакете, объявлять заново не нужно.
+`fakeVoicer` is already declared in `cli/repl_test.go:224` — it is in the same
+package, there is no need to declare it again.
 
-- [ ] **Step 2: Убедиться, что тест падает**
+- [ ] **Step 2: Make sure the test fails**
 
 Run: `go test ./cli/ -run 'Speech'`
-Expected: FAIL — `undefined: PlayerName`, событий речи ноль.
+Expected: FAIL — `undefined: PlayerName`, zero speech events.
 
-- [ ] **Step 3: Реализовать**
+- [ ] **Step 3: Implement**
 
-В `cli/voice.go`:
+In `cli/voice.go`:
 
 ```go
 // PlayerName — как подписана речь игрока. Одно место на всю игру: подпись
@@ -297,7 +316,7 @@ Expected: FAIL — `undefined: PlayerName`, событий речи ноль.
 const PlayerName = "Вы"
 ```
 
-В `speak` вместо печати:
+In `speak` instead of printing:
 
 ```go
 	if line != "" {
@@ -306,7 +325,7 @@ const PlayerName = "Вы"
 	}
 ```
 
-Рядом завести:
+Introduce next to it:
 
 ```go
 // speakerName — имя сущности для подписи реплики. Пустое имя означает, что
@@ -316,7 +335,7 @@ func (s *Session) speakerName(id store.EntityID) string {
 }
 ```
 
-В `cli/repl.go` в `act`, где печатается сказанное игроком вслух:
+In `cli/repl.go` in `act`, where what the player said aloud is printed:
 
 ```go
 	if said := spokenAloud(in); said != "" && !res.Refused {
@@ -326,12 +345,12 @@ func (s *Session) speakerName(id store.EntityID) string {
 	}
 ```
 
-- [ ] **Step 4: Прогнать тесты**
+- [ ] **Step 4: Run the tests**
 
 Run: `go test ./... && go vet ./...`
 Expected: PASS.
 
-- [ ] **Step 5: Коммит**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add cli/voice.go cli/repl.go cli/event_test.go
@@ -340,20 +359,20 @@ git commit -m "feat(cli): у прямой речи есть автор"
 
 ---
 
-### Task 3: Обвинение как автомат состояний
+### Task 3: The accusation as an automaton of states
 
 **Files:**
-- Create: `cli/accuse.go` (перенос `accuse()` из `cli/repl.go`)
-- Modify: `cli/repl.go` (удалить `accuse()`, добавить состояние и ветку в цикл)
+- Create: `cli/accuse.go` (the transfer of `accuse()` from `cli/repl.go`)
+- Modify: `cli/repl.go` (remove `accuse()`, add the state and the branch in the loop)
 - Test: `cli/accuse_test.go`
 
 **Interfaces:**
-- Consumes: `(*Session).emit`, `EventPrompt`, `EventSystem` из Task 1.
-- Produces: `(*Session).startAccusation()`, `(*Session).feedAccusation(line string)`, `(*Session).awaitingAccusation() bool`, поле `accusing *accusation4`.
+- Consumes: `(*Session).emit`, `EventPrompt`, `EventSystem` from Task 1.
+- Produces: `(*Session).startAccusation()`, `(*Session).feedAccusation(line string)`, `(*Session).awaitingAccusation() bool`, the field `accusing *accusation4`.
 
-- [ ] **Step 1: Написать падающий тест**
+- [ ] **Step 1: Write the failing test**
 
-Создать `cli/accuse_test.go`:
+Create `cli/accuse_test.go`:
 
 ```go
 package cli
@@ -414,16 +433,20 @@ func TestEmptySlotEndsAccusation(t *testing.T) {
 }
 ```
 
-Токены `toke/cord/night/audit` — те же, что в существующем тесте `cli/repl_test.go:68`, который гонит `accuse` через настоящий цикл; фикстура `renderGame` грузит `cases/testdata/minimal.json`, где эти токены доступны сразу. Именно поэтому тест пустого слота строит игру с пустой базой: на `minimal.json` пустой слот не воспроизводится.
+The tokens `toke/cord/night/audit` are the same as in the existing test
+`cli/repl_test.go:68`, which drives `accuse` through the real loop; the fixture
+`renderGame` loads `cases/testdata/minimal.json`, where these tokens are
+available right away. That is exactly why the empty-slot test builds a game
+with an empty base: on `minimal.json` an empty slot cannot be reproduced.
 
-- [ ] **Step 2: Убедиться, что тест падает**
+- [ ] **Step 2: Make sure the test fails**
 
 Run: `go test ./cli/ -run Accusation`
 Expected: FAIL — `undefined: startAccusation`.
 
-- [ ] **Step 3: Реализовать автомат**
+- [ ] **Step 3: Implement the automaton**
 
-Создать `cli/accuse.go`, перенеся туда тело старого `accuse()`:
+Create `cli/accuse.go`, moving the body of the old `accuse()` there:
 
 ```go
 package cli
@@ -518,7 +541,10 @@ func (s *Session) resolveAccusation(form accusation.Form) {
 }
 ```
 
-В `cli/repl.go`: удалить старый `accuse()`, добавить поле `accusing *accusation4` в `Session`, заменить `case CmdAccuse: s.accuse()` на `case CmdAccuse: s.startAccusation()`, а в теле цикла `Run` перед разбором команды поставить ветку:
+In `cli/repl.go`: remove the old `accuse()`, add the field
+`accusing *accusation4` to `Session`, replace `case CmdAccuse: s.accuse()` with
+`case CmdAccuse: s.startAccusation()`, and in the body of the loop `Run` before the
+parsing of the command put the branch:
 
 ```go
 		if s.awaitingAccusation() {
@@ -530,12 +556,14 @@ func (s *Session) resolveAccusation(form accusation.Form) {
 		}
 ```
 
-- [ ] **Step 4: Прогнать тесты**
+- [ ] **Step 4: Run the tests**
 
 Run: `go test ./... && go vet ./...`
-Expected: PASS. Особенно важен существующий `cli/repl_test.go`, который гонит `accuse\ntoke\ncord\nnight\naudit\nquit` через настоящий цикл: он и есть проверка, что автомат ведёт себя как прежний вложенный цикл.
+Expected: PASS. Especially important is the existing `cli/repl_test.go`, which
+drives `accuse\ntoke\ncord\nnight\naudit\nquit` through the real loop: it is
+precisely the check that the automaton behaves like the previous nested loop.
 
-- [ ] **Step 5: Коммит**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add cli/accuse.go cli/accuse_test.go cli/repl.go
@@ -544,19 +572,19 @@ git commit -m "refactor(cli): обвинение — автомат состоя
 
 ---
 
-### Task 4: `Feed` и `Start` вместо тела цикла
+### Task 4: `Feed` and `Start` instead of the body of the loop
 
 **Files:**
 - Modify: `cli/repl.go`
 - Test: `cli/feed_test.go`
 
 **Interfaces:**
-- Consumes: `awaitingAccusation`, `feedAccusation` из Task 3.
-- Produces: `(*Session).Start()`, `(*Session).Feed(line string) (done bool)`; `Run()` сохраняет прежнюю сигнатуру `() error`.
+- Consumes: `awaitingAccusation`, `feedAccusation` from Task 3.
+- Produces: `(*Session).Start()`, `(*Session).Feed(line string) (done bool)`; `Run()` keeps the previous signature `() error`.
 
-- [ ] **Step 1: Написать падающий тест**
+- [ ] **Step 1: Write the failing test**
 
-Создать `cli/feed_test.go`:
+Create `cli/feed_test.go`:
 
 ```go
 package cli
@@ -625,14 +653,14 @@ func TestRunAndFeedAgree(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Убедиться, что тест падает**
+- [ ] **Step 2: Make sure the test fails**
 
 Run: `go test ./cli/ -run 'Feed|RunAndFeed'`
 Expected: FAIL — `undefined: (*Session).Start`.
 
-- [ ] **Step 3: Реализовать**
+- [ ] **Step 3: Implement**
 
-В `cli/repl.go`:
+In `cli/repl.go`:
 
 ```go
 // Start печатает стартовую сцену. Отдельно от Run, потому что драйверов два:
@@ -674,12 +702,12 @@ func (s *Session) Run() error {
 }
 ```
 
-- [ ] **Step 4: Прогнать тесты**
+- [ ] **Step 4: Run the tests**
 
 Run: `go test ./... && go vet ./...`
 Expected: PASS.
 
-- [ ] **Step 5: Коммит**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add cli/repl.go cli/feed_test.go
@@ -688,7 +716,7 @@ git commit -m "refactor(cli): Feed исполняет один ввод, Run о�
 
 ---
 
-### Task 5: Кольцо истории ввода
+### Task 5: The ring of the input history
 
 **Files:**
 - Create: `tui/history.go`, `tui/history_test.go`
@@ -696,9 +724,9 @@ git commit -m "refactor(cli): Feed исполняет один ввод, Run о�
 **Interfaces:**
 - Produces: `tui.History`, `(*History).Add(string)`, `(*History).Prev() (string, bool)`, `(*History).Next() (string, bool)`, `(*History).Reset()`.
 
-- [ ] **Step 1: Написать падающий тест**
+- [ ] **Step 1: Write the failing test**
 
-Создать `tui/history_test.go`:
+Create `tui/history_test.go`:
 
 ```go
 package tui
@@ -757,14 +785,14 @@ func TestHistoryResetsPositionAfterAdd(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Убедиться, что тест падает**
+- [ ] **Step 2: Make sure the test fails**
 
 Run: `go test ./tui/`
-Expected: FAIL — пакета нет.
+Expected: FAIL — there is no package.
 
-- [ ] **Step 3: Реализовать**
+- [ ] **Step 3: Implement**
 
-Создать `tui/history.go`:
+Create `tui/history.go`:
 
 ```go
 // Package tui — полноэкранный консольный режим. Лежит НАД cli и необязателен:
@@ -820,12 +848,12 @@ func (h *History) Next() (string, bool) {
 func (h *History) Reset() { h.pos = len(h.items) }
 ```
 
-- [ ] **Step 4: Прогнать тесты**
+- [ ] **Step 4: Run the tests**
 
 Run: `go test ./tui/ && go vet ./tui/`
 Expected: PASS.
 
-- [ ] **Step 5: Коммит**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add tui/history.go tui/history_test.go
@@ -834,17 +862,17 @@ git commit -m "feat(tui): кольцо истории ввода"
 
 ---
 
-### Task 6: Кольцевой буфер отладки
+### Task 6: The ring buffer of debugging
 
 **Files:**
 - Create: `tui/ring.go`, `tui/ring_test.go`
 
 **Interfaces:**
-- Produces: `tui.Ring`, `tui.NewRing(limit int) *Ring`, `(*Ring).Write([]byte) (int, error)` (реализует `io.Writer`), `(*Ring).Text() string`, `(*Ring).Dropped() int`.
+- Produces: `tui.Ring`, `tui.NewRing(limit int) *Ring`, `(*Ring).Write([]byte) (int, error)` (implements `io.Writer`), `(*Ring).Text() string`, `(*Ring).Dropped() int`.
 
-- [ ] **Step 1: Написать падающий тест**
+- [ ] **Step 1: Write the failing test**
 
-Создать `tui/ring_test.go`:
+Create `tui/ring_test.go`:
 
 ```go
 package tui
@@ -884,14 +912,14 @@ func TestEmptyRingIsEmpty(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Убедиться, что тест падает**
+- [ ] **Step 2: Make sure the test fails**
 
 Run: `go test ./tui/ -run Ring`
 Expected: FAIL — `undefined: NewRing`.
 
-- [ ] **Step 3: Реализовать**
+- [ ] **Step 3: Implement**
 
-Создать `tui/ring.go`:
+Create `tui/ring.go`:
 
 ```go
 package tui
@@ -949,12 +977,12 @@ func (r *Ring) Dropped() int {
 }
 ```
 
-- [ ] **Step 4: Прогнать тесты**
+- [ ] **Step 4: Run the tests**
 
 Run: `go test ./tui/ && go vet ./tui/`
 Expected: PASS.
 
-- [ ] **Step 5: Коммит**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add tui/ring.go tui/ring_test.go
@@ -963,18 +991,18 @@ git commit -m "feat(tui): кольцевой буфер отладки со сч
 
 ---
 
-### Task 7: Транскрипт: событие в строки экрана
+### Task 7: The transcript: an event into the lines of the screen
 
 **Files:**
 - Create: `tui/transcript.go`, `tui/transcript_test.go`
 
 **Interfaces:**
-- Consumes: `cli.Event`, `cli.EventKind`, `cli.PlayerName` из Task 1–2.
+- Consumes: `cli.Event`, `cli.EventKind`, `cli.PlayerName` from Task 1–2.
 - Produces: `tui.Transcript`, `(*Transcript).Append(cli.Event)`, `(*Transcript).Render(width int) string`.
 
-- [ ] **Step 1: Написать падающий тест**
+- [ ] **Step 1: Write the failing test**
 
-Создать `tui/transcript_test.go`:
+Create `tui/transcript_test.go`:
 
 ```go
 package tui
@@ -1023,14 +1051,14 @@ func TestTranscriptLeavesSystemUnsigned(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Убедиться, что тест падает**
+- [ ] **Step 2: Make sure the test fails**
 
 Run: `go test ./tui/ -run Transcript`
 Expected: FAIL — `undefined: Transcript`.
 
-- [ ] **Step 3: Реализовать**
+- [ ] **Step 3: Implement**
 
-Создать `tui/transcript.go`:
+Create `tui/transcript.go`:
 
 ```go
 package tui
@@ -1095,12 +1123,12 @@ func separator(width int) string {
 }
 ```
 
-- [ ] **Step 4: Прогнать тесты**
+- [ ] **Step 4: Run the tests**
 
 Run: `go test ./tui/ && go vet ./tui/`
 Expected: PASS.
 
-- [ ] **Step 5: Коммит**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add tui/transcript.go tui/transcript_test.go
@@ -1109,7 +1137,7 @@ git commit -m "feat(tui): транскрипт с метками говорящ�
 
 ---
 
-### Task 8: Экран bubbletea
+### Task 8: The bubbletea screen
 
 **Files:**
 - Create: `tui/model.go`, `tui/run.go`
@@ -1120,7 +1148,7 @@ git commit -m "feat(tui): транскрипт с метками говорящ�
 - Consumes: `tui.History` (Task 5), `tui.Ring` (Task 6), `tui.Transcript` (Task 7), `(*cli.Session).Start/Feed` (Task 4), `cli.Sink` (Task 1).
 - Produces: `tui.Options{Title string, Status func() string, Debug *Ring}`, `tui.Run(s *cli.Session, opts Options) error`.
 
-- [ ] **Step 1: Поставить зависимости**
+- [ ] **Step 1: Add the dependencies**
 
 ```bash
 go get github.com/charmbracelet/bubbletea@latest
@@ -1129,9 +1157,9 @@ go get github.com/charmbracelet/lipgloss@latest
 go mod tidy
 ```
 
-- [ ] **Step 2: Написать падающий тест**
+- [ ] **Step 2: Write the failing test**
 
-Создать `tui/model_test.go`:
+Create `tui/model_test.go`:
 
 ```go
 package tui
@@ -1199,14 +1227,14 @@ func TestTabTogglesDebugPane(t *testing.T) {
 }
 ```
 
-- [ ] **Step 3: Убедиться, что тест падает**
+- [ ] **Step 3: Make sure the test fails**
 
 Run: `go test ./tui/ -run 'Enter|Blocked|Transcript|Tab'`
 Expected: FAIL — `undefined: newModel`.
 
-- [ ] **Step 4: Реализовать модель**
+- [ ] **Step 4: Implement the model**
 
-Создать `tui/model.go`:
+Create `tui/model.go`:
 
 ```go
 package tui
@@ -1417,7 +1445,7 @@ func (m model) View() string {
 }
 ```
 
-Создать `tui/run.go`:
+Create `tui/run.go`:
 
 ```go
 package tui
@@ -1442,12 +1470,12 @@ func Run(s *cli.Session, opts Options) error {
 }
 ```
 
-- [ ] **Step 5: Прогнать тесты**
+- [ ] **Step 5: Run the tests**
 
 Run: `go test ./... && go vet ./...`
 Expected: PASS.
 
-- [ ] **Step 6: Коммит**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add go.mod go.sum tui/model.go tui/run.go tui/model_test.go
@@ -1456,7 +1484,7 @@ git commit -m "feat(tui): полноэкранный экран на bubbletea"
 
 ---
 
-### Task 9: Проводка в `cmd/dnd`
+### Task 9: The wiring in `cmd/dnd`
 
 **Files:**
 - Modify: `cmd/dnd/main.go`
@@ -1464,11 +1492,11 @@ git commit -m "feat(tui): полноэкранный экран на bubbletea"
 
 **Interfaces:**
 - Consumes: `tui.Run`, `tui.Options`, `tui.NewRing` (Task 6, 8), `(*cli.Session).Run` (Task 4).
-- Produces: флаг `-plain`, функция `fullscreen(in *os.File, out *os.File, plain bool) bool`.
+- Produces: the flag `-plain`, the function `fullscreen(in *os.File, out *os.File, plain bool) bool`.
 
-- [ ] **Step 1: Написать падающий тест**
+- [ ] **Step 1: Write the failing test**
 
-Создать `cmd/dnd/tui_test.go`:
+Create `cmd/dnd/tui_test.go`:
 
 ```go
 package main
@@ -1497,21 +1525,21 @@ func TestFullscreenOnlyOnTerminal(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Убедиться, что тест падает**
+- [ ] **Step 2: Make sure the test fails**
 
 Run: `go test ./cmd/dnd/ -run Fullscreen`
 Expected: FAIL — `undefined: fullscreen`.
 
-- [ ] **Step 3: Реализовать**
+- [ ] **Step 3: Implement**
 
-В `cmd/dnd/main.go` добавить флаг рядом с остальными:
+In `cmd/dnd/main.go` add a flag next to the others:
 
 ```go
 	plain := flag.Bool("plain", false,
 		"построчный режим на терминале: без полноэкранного окна, как в скрипте")
 ```
 
-Добавить определение режима:
+Add the definition of the mode:
 
 ```go
 // fullscreen сообщает, уместен ли полноэкранный режим. Только когда И ввод, И
@@ -1533,7 +1561,7 @@ func isTerminal(f *os.File) bool {
 }
 ```
 
-Заменить финальный запуск:
+Replace the final launch:
 
 ```go
 	if fullscreen(in, os.Stdout, *plain) {
@@ -1554,7 +1582,7 @@ func isTerminal(f *os.File) bool {
 	}
 ```
 
-Где `debugRing` и `statusOf` заводятся в блоке `-nl`:
+Where `debugRing` and `statusOf` are created in the `-nl` block:
 
 ```go
 	var debugRing *tui.Ring
@@ -1585,22 +1613,24 @@ func statusOf(gw *llm.Gateway) func() string {
 }
 ```
 
-`in` в `main` объявлен как `*os.File` (`os.Stdin` либо открытый файл скрипта) — тип уже подходит.
+`in` in `main` is declared as an `*os.File` (`os.Stdin` or an opened script
+file) — the type already fits.
 
-- [ ] **Step 4: Прогнать тесты**
+- [ ] **Step 4: Run the tests**
 
 Run: `go test ./... && go vet ./...`
 Expected: PASS.
 
-- [ ] **Step 5: Проверить построчный режим вручную**
+- [ ] **Step 5: Check the line-by-line mode by hand**
 
 ```bash
 printf 'look\nquit\n' | go run ./cmd/dnd --case cases/harbour/case.json
 ```
 
-Expected: вывод такой же, как до всей работы (пайп → построчный режим).
+Expected: the output is the same as before all this work (pipe → line-by-line
+mode).
 
-- [ ] **Step 6: Коммит**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add cmd/dnd/main.go cmd/dnd/tui_test.go
@@ -1609,28 +1639,41 @@ git commit -m "feat(cmd): полноэкранный режим на терми�
 
 ---
 
-### Task 10: Живая приёмка и настройка
+### Task 10: Live acceptance and tuning
 
-Не автоматизируется — играется руками.
+Not automated — it is played by hand.
 
-- [ ] **Step 1: Прогнать «Гавань» вживую**
+- [ ] **Step 1: Run "Harbour" live**
 
 ```bash
 go run ./cmd/dnd --case cases/harbour/case.json --nl --provider openrouter --model anthropic/claude-sonnet-5 --model-cheap anthropic/claude-haiku-4.5 --price-in 2 --price-out 10 --price-in-cheap 1 --price-out-cheap 5 --cap-day 0.30 --debug-llm
 ```
 
-Проверить по списку: каретка ходит по строке (`←/→`, `Home/End`, `Ctrl-A/E/W/U`); `↑/↓` поднимают прошлые фразы; `PgUp/PgDn` прокручивают транскрипт и он не прыгает вниз, пока идёт чтение; метки говорящего меняются вместе с автором; разделитель стоит между сменами говорящего; во время хода внизу видно «ход идёт…» и ввод не принимается; `Tab` показывает дамп обмена и возвращает назад; изменение размера окна не ломает раскладку; `Ctrl-C` выходит без мусора на экране.
+Check by the list: the cursor moves along the line (`←/→`, `Home/End`,
+`Ctrl-A/E/W/U`); `↑/↓` raise the past phrases; `PgUp/PgDn` scroll the
+transcript and it does not jump down while the reading is going; the speaker
+labels change together with the author; the separator stands between changes
+of speaker; during a turn you can see "the turn is going…" at the bottom and
+the input is not accepted; `Tab` shows the dump of the exchange and returns
+back; a change of the window size does not break the layout; `Ctrl-C` exits
+without rubbish on the screen.
 
-- [ ] **Step 2: Проверить обвинение целиком**
+- [ ] **Step 2: Check the accusation entirely**
 
-Довести дело до обвинения и заполнить четыре слота по одному вводу: приглашение слота видно, набор доходит до конца, развязка печатается.
+Bring the case to the accusation and fill the four slots with one input each:
+the prompt of the slot is visible, the set reaches the end, the resolution is
+printed.
 
-- [ ] **Step 3: Записать найденное**
+- [ ] **Step 3: Write down what was found**
 
-Всё, что вылезет, — отдельными задачами. Правки раскладки и подписей коммитить по одной.
+Everything that comes out — as separate tasks. Commit the fixes of the layout
+and the labels one by one.
 
 ---
 
-## Порядок и зависимости
+## Order and dependencies
 
-Задачи 1 → 2 → 3 → 4 идут строго по порядку: каждая опирается на предыдущую. Задачи 5, 6, 7 независимы друг от друга и от 1–4 (кроме того, что 7 использует типы из 1–2) — их можно делать параллельно. Задача 8 требует 5, 6, 7 и 4. Задача 9 требует 8. Задача 10 — после всех.
+Tasks 1 → 2 → 3 → 4 go strictly in order: each one builds on the previous one.
+Tasks 5, 6, 7 are independent of each other and of 1–4 (except that 7 uses the
+types from 1–2) — they can be done in parallel. Task 8 requires 5, 6, 7 and 4.
+Task 9 requires 8. Task 10 — after all of them.

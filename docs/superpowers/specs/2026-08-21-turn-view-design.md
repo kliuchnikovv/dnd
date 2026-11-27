@@ -1,20 +1,20 @@
-# Протокол turn-view. Дизайн
+# The turn-view protocol. Design
 
-Дата: 2026-08-21 (ред. 2 — две оси пластичности + surfacing)
-Модуль: `github.com/kliuchnikovv/dnd`
-Статус: согласован, готов к плану
-Основание: `docs/adr/0004-client-and-turn-view.md` (action item №1); принцип двух осей — см. ADR о пластичности правило×сценарий.
+Date: 2026-08-21 (rev. 2 — two axes of plasticity + surfacing)
+Module: `github.com/kliuchnikovv/dnd`
+Status: agreed, ready for the plan
+Basis: `docs/adr/0004-client-and-turn-view.md` (action item №1); the two-axis principle — see the ADR on plasticity rule×scenario.
 
-## 1. Повод
+## 1. Motivation
 
-Клиент (RN) и мультиплеер висят на одном контракте: что сервер отдаёт на ход. Сервера ещё нет, но контракт нужен — и вводится так, чтобы консоль его дожфудила: `turn-view` — Go-структура, которую текущий рендер уже заполняет и печатает, а сервер потом сериализует в JSON без изменения формы.
+The client (RN) and multiplayer hang on a single contract: what the server returns for a turn. There is no server yet, but the contract is needed — and it is introduced in such a way that the console can flesh it out: `turn-view` is a Go struct that the current renderer already fills in and prints, and the server will later serialize it into JSON without changing the shape.
 
-Два требования, которые формируют вид:
+Two requirements that shape the view:
 
-* **Две оси пластичности.** Клиент не завязан ни на набор правил (D&D/«Порог» — одна реализация `RuleSystem`), ни на сценарий (детектив — один архетип). Клиент рендерит дескрипторы; чем они наполнены и как названы — говорит сервер по паре (правило × сценарий). D&D-детектив — референс-конфигурация, не вшитый код.
-* **Минимализм через surfacing.** По умолчанию видно только повествование, уместные аффордансы и ввод. Меры и панели всплывают, только когда нужны сейчас, и решает это сервер флагом в виде, а не эвристика клиента.
+* **Two axes of plasticity.** The client is tied to neither a set of rules (D&D/"Threshold" — one `RuleSystem` implementation) nor to a scenario (detective — one archetype). The client renders descriptors; what fills them and how they are named — the server says it by the pair (rule × scenario). A D&D detective is a reference configuration, not hard-coded code.
+* **Minimalism through surfacing.** By default only the narration, the relevant affordances and the input are visible. Meters and panels surface only when they are needed right now, and it is the server that decides this with a flag in the view, not a client-side heuristic.
 
-## 2. Структура (дескрипторы, не конкретика)
+## 2. Structure (descriptors, not specifics)
 
 ```
 TurnView {
@@ -49,31 +49,31 @@ PanelItem { ID, Label, Sub string; Token string }              // факт+ис�
 Slot   { Name, Label string; Filled *PanelItem; Options []PanelItem } // who/how/when/why и аналоги
 ```
 
-* **Meters — от правила.** `grit`, `раны`, `часы`, `heat` подземелья — всё меры, которые правило называет само. `Surface` решает сервер: ранен — раны всплыли, часы близки — всплыли, иначе скрыты. Клиент рисует только `Surface:true`.
-* **Resolution — от правила.** d20-«Порог» это `Terms`+`Target`+`Outcome`; клиент рисует термы и исход, не зная про d20.
-* **Objective (Panel) — от сценария.** Детективное досье (факты с источниками и confidence в `Sections`, слоты who/how/when/why в `Slots`) — экземпляр архетипа «дедукция». Подземелье пришлёт другую панель. Клиент рендерит обобщённую панель, не «casebook». `Surface` — скрыта по умолчанию, вызывается жестом.
-* **Option** переиспользует `core.Affordance`; интент — непрозрачный `Token`, клиент шлёт его обратно, сервер разворачивает и валидирует.
-* **Ended** — условие победы сценарное (раскрыл дело / зачистил / ушёл с добычей).
+* **Meters — from the rule.** `grit`, `раны`, `часы`, `heat` of the dungeon — all meters that the rule names itself. `Surface` is decided by the server: wounded — wounds surfaced, the clock is close — surfaced, otherwise hidden. The client draws only `Surface:true`.
+* **Resolution — from the rule.** A d20-"Threshold" is `Terms`+`Target`+`Outcome`; the client draws the terms and the outcome, without knowing about d20.
+* **Objective (Panel) — from the scenario.** The detective dossier (facts with sources and confidence in `Sections`, the slots who/how/when/why in `Slots`) is an instance of the "deduction" archetype. The dungeon will send a different panel. The client renders a generalized panel, not a "casebook". `Surface` — hidden by default, summoned by a gesture.
+* **Option** reuses `core.Affordance`; the intent is an opaque `Token`, the client sends it back, the server unfolds it and validates it.
+* **Ended** — the scenario's victory condition (solved the case / cleared out / left with the loot).
 
-## 3. Где живёт
+## 3. Where it lives
 
-Пакет `view` над доменом: собирает `TurnView` из состояния ядра (меры, резолюция), правила (метки мер, форма резолюции) и сценария (панель цели) + прозы Мастера. `core` его не импортирует — граница цела. JSON-теги: та же форма — тело ответа сервера.
+The `view` package above the domain: it assembles `TurnView` from the core's state (meters, resolution), the rule (meter labels, the shape of the resolution) and the scenario (the objective panel) + the Master's prose. `core` does not import it — the boundary is intact. JSON tags: the same shape — the body of the server's response.
 
-## 4. Дожфуд консолью
+## 4. Fleshing it out with the console
 
-`cli/render.go` переводится на печать из `TurnView`. Печатается только то, что `Surface:true` — минимализм проверяется уже в консоли. Если консоль полна из вида — вид полон и для клиента.
+`cli/render.go` is translated to print from `TurnView`. Only what is `Surface:true` is printed — minimalism is already verified in the console. If the console is full from the view — then the view is full for the client too.
 
-## 5. Инварианты
+## 5. Invariants
 
-1. **Обе оси — дескрипторами.** Ни «grit», ни «casebook», ни «d20» в структуре нет как понятий: меры/резолюция от правила, панель от сценария. D&D-детектив — конфигурация, наполняющая дескрипторы, не форма вида.
-2. **Шов держится тестом.** Как `architecture_test` бережёт границу домена, так тест бережёт, что вид не знает конкретных правил/сценария (нет захардкоженных меток, панель обобщённая). Строим одну пару, шов честный.
-3. **Surfacing — свойство протокола.** Что показать сейчас, решает сервер (`Surface`), не клиент. Минимализм в контракте, а не в пожелании дизайнеру.
-4. **Нет утечки.** Ни `truth`, ни гейтнутого-неизвестного факта; `Options` и `Objective` — из read-scope.
-5. **Проза — контент, не разметка;** интент валидирует сервер; детерминизм (меры/резолюция/опции — часть правды `(seed, script)`, стрим-проза вне её).
-6. **Граница домена:** `view` над `core`; сериализуемо; `core` чист.
+1. **Both axes — through descriptors.** Neither "grit", nor "casebook", nor "d20" exists in the structure as concepts: meters/resolution from the rule, the panel from the scenario. A D&D detective is a configuration filling the descriptors, not a shape of the view.
+2. **The seam is held by a test.** Just as `architecture_test` guards the domain boundary, so does a test guard that the view does not know specific rules/scenarios (no hard-coded labels, the panel is generalized). We build one pair, the seam is honest.
+3. **Surfacing is a property of the protocol.** What to show right now is decided by the server (`Surface`), not the client. Minimalism is in the contract, not a wish to a designer.
+4. **No leakage.** Neither `truth`, nor a gated unknown fact; `Options` and `Objective` come from the read-scope.
+5. **The prose is content, not markup;** the intent is validated by the server; determinism (meters/resolution/options — part of the truth of `(seed, script)`, the streamed prose outside of it).
+6. **The domain boundary:** `view` above `core`; serializable; `core` is clean.
 
-## 6. Границы
+## 6. Boundaries
 
-Есть: `TurnView` из дескрипторов обеих осей, surfacing-флаги, сборка из ядра/правила/сценария, перевод консоли на печать из вида, токены-опции, шов-тест на агностичность + leak-тест.
+Present: `TurnView` from the descriptors of both axes, surfacing flags, the assembly from the core/rule/scenario, the translation of the console to print from the view, option-tokens, a seam test for agnosticism + a leak test.
 
-Нет намеренно: сам сервер/транспорт/стрим/пуш (следующая спека); реальные ассеты (id-заглушки); клиентский RN-рендер; второе правило или сценарий (строим D&D×детектив за честным швом, не N реализаций сразу).
+Intentionally absent: the server/transport/stream/push itself (the next spec); real assets (id placeholders); the RN client renderer; a second rule or scenario (we build D&D×detective behind an honest seam, not N implementations at once).

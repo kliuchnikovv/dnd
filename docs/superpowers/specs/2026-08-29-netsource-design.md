@@ -1,31 +1,31 @@
-# NetSource — живое подключение клиента к серверу. Дизайн
+# NetSource — the client's live connection to the server. Design
 
-Дата: 2026-08-29
-Статус: согласован, готов к плану
-Область: RN-клиент (`client/`) + сервер (`github.com/kliuchnikovv/dnd`, Go)
-Основание: серверный транспорт (`server/` WS Frame-протокол, `docs/superpowers/specs/2026-08-21-server-railway-design.md`), клиентский шов `client/src/turnview/source.ts` (`TurnViewSource`), авторизация (`2026-08-29-google-auth-design.md`)
+Date: 2026-08-29
+Status: agreed, ready for the plan
+Scope: the RN client (`client/`) + the server (`github.com/kliuchnikovv/dnd`, Go)
+Basis: the server transport (`server/` WS Frame protocol, `docs/superpowers/specs/2026-08-21-server-railway-design.md`), the client's seam `client/src/turnview/source.ts` (`TurnViewSource`), authorization (`2026-08-29-google-auth-design.md`)
 
-## 1. Повод
+## 1. Motivation
 
-Клиент рендерит turn-view на `MockSource` (фикстуры) и не ходит на сервер. Сервер умеет всё realtime (сессии, ход → `session_state`, стрим прозы, реконнект, приватные сессии под auth). Нужно заменить `MockSource` реальным `NetSource` за тем же интерфейсом `TurnViewSource`, чтобы экраны turn-view не менялись, плюс дать игроку выбрать/создать сессию.
+The client renders the turn-view on `MockSource` (fixtures) and does not talk to the server. The server does everything realtime (sessions, a turn → `session_state`, a prose stream, reconnect, private sessions under auth). We need to replace `MockSource` with a real `NetSource` behind the same `TurnViewSource` interface, so that the turn-view screens do not change, plus give the player a way to choose/create a session.
 
-## 2. Решения (согласовано)
+## 2. Decisions (agreed)
 
-1. **Экран выбора сессии** (не «всегда новая» и не «resume молча»): список сессий игрока + «Новая игра».
-2. **Всё одним эпиком, три слайса:** `GET /sessions` (сервер) + NetSource-транспорт (клиент) + SessionSelectScreen (клиент).
-3. **Реконнект — lean:** backoff + ping/pong + опора на серверный ре-сенд `session_state`+`history`. Без outbox/stall-watchdog (nomi ChatSocket не портируем).
-4. **Жизненный цикл соединения — в контейнере** (SessionScreen), turn-view-экраны не меняются.
-5. **WS-обёртка своя** под наш `Frame`, с инъекцией фабрики сокета для тестов.
+1. **A session selection screen** (neither "always new" nor a silent "resume"): a list of the player's sessions + "New game".
+2. **Everything as one epic, three slices:** `GET /sessions` (the server) + the NetSource transport (the client) + the SessionSelectScreen (the client).
+3. **Reconnect — lean:** backoff + ping/pong + reliance on the server's re-send of `session_state`+`history`. No outbox/stall-watchdog (we are not porting nomi's ChatSocket).
+4. **The connection lifecycle lives in the container** (SessionScreen), the turn-view screens do not change.
+5. **Our own WS wrapper** for our `Frame`, with an injection of a socket factory for tests.
 
-## 3. Инварианты
+## 3. Invariants
 
-1. Экраны turn-view не меняются: `NetSource` реализует `TurnViewSource` (`current`/`send`/`subscribe`) как `MockSource`.
-2. Клиент не решает исход: `send` лишь шлёт интент; состояние приходит от сервера (`session_state`).
-3. Приватность: WS и REST идут под Bearer-токеном из `useAuth`; сервер уже проверяет владение `chat_id`.
-4. Секретов в коде нет; токен берётся из `useAuth`, не хранится в NetSource дольше запроса.
-5. `npx jest` зелёный, `npx tsc --noEmit` чистый; `go test ./...` зелёный.
+1. The turn-view screens do not change: `NetSource` implements `TurnViewSource` (`current`/`send`/`subscribe`) just like `MockSource`.
+2. The client does not decide the outcome: `send` only sends the intent; the state comes from the server (`session_state`).
+3. Privacy: the WS and REST go with the Bearer token from `useAuth`; the server already checks the ownership of `chat_id`.
+4. There are no secrets in the code; the token is taken from `useAuth` and is not kept in the NetSource longer than the request.
+5. `npx jest` is green, `npx tsc --noEmit` is clean; `go test ./...` is green.
 
-## 4. Поток
+## 4. The flow
 
 ```
 SignIn → SessionSelectScreen ──выбор chat_id──▶ SessionScreen (контейнер)
@@ -42,92 +42,92 @@ SignIn → SessionSelectScreen ──выбор chat_id──▶ SessionScreen (
 
 ---
 
-# Слайс A — сервер `GET /sessions` (Go)
+# Slice A — the server `GET /sessions` (Go)
 
-## A.1 Хранилище
-- `SessionRecord` получает `CreatedAt time.Time`.
-- `Store` получает `SessionsByUser(ctx, userID string) ([]SessionRecord, error)`:
-  - memStore: фильтр `s.sessions` по `UserID` (пустой userID не матчит легаси-сессии с пустым владельцем — их в списке нет).
-  - pgStore: `SELECT chat_id, case_id, seed, user_id, created_at FROM sessions WHERE user_id=$1 ORDER BY created_at DESC` (+ добавить `created_at` в SELECT/scan существующего `Sessions`, чтобы `CreatedAt` заполнялся и там).
+## A.1 Storage
+- `SessionRecord` gets `CreatedAt time.Time`.
+- `Store` gets `SessionsByUser(ctx, userID string) ([]SessionRecord, error)`:
+  - memStore: filter `s.sessions` by `UserID` (an empty userID does not match the legacy sessions with an empty owner — they are not in the list).
+  - pgStore: `SELECT chat_id, case_id, seed, user_id, created_at FROM sessions WHERE user_id=$1 ORDER BY created_at DESC` (+ add `created_at` to the SELECT/scan of the existing `Sessions`, so that `CreatedAt` is filled there too).
 
-## A.2 Хендлер
-- `GET /sessions` под `requireAuth`: `userIDFrom(ctx)` → `SessionsByUser` → `200 [{chat_id, case_id, seed, created_at (unix seconds)}]`. Нет токена → 401.
-- `POST /sessions` (создание) уже есть — «Новая игра» зовёт его; он уже кладёт `user_id` из токена.
-- Регистрация: `GET /sessions` добавляется рядом с `POST /sessions`; оба под гейтом, когда `auth != nil`.
+## A.2 The handler
+- `GET /sessions` under `requireAuth`: `userIDFrom(ctx)` → `SessionsByUser` → `200 [{chat_id, case_id, seed, created_at (unix seconds)}]`. No token → 401.
+- `POST /sessions` (creation) already exists — "New game" calls it; it already puts `user_id` from the token.
+- Registration: `GET /sessions` is added next to `POST /sessions`; both are behind the gate, when `auth != nil`.
 
-## A.3 Тесты (сервер)
-- memStore `SessionsByUser` возвращает только сессии владельца; два пользователя изолированы; пустой владелец не попадает.
-- Хендлер: 200 со списком под токеном; 401 без токена; чужие сессии не видны.
-- pgStore `SessionsByUser` — gated по `DATABASE_URL` (как фаза 6), проверяется на живом Postgres контроллером.
+## A.3 Tests (the server)
+- memStore `SessionsByUser` returns only the owner's sessions; two users are isolated; an empty owner does not get in.
+- The handler: 200 with the list under a token; 401 without a token; foreign sessions are not visible.
+- pgStore `SessionsByUser` — gated by `DATABASE_URL` (like phase 6), verified against a live Postgres by the controller.
 
 ---
 
-# Слайс B — NetSource транспорт (клиент, ядро)
+# Slice B — the NetSource transport (the client, the core)
 
-## B.1 Frame (провод)
-`client/src/net/frame.ts` — тип `Frame { id:number; chat_id:string; channel:string; kind:string; op:string; payload?:any; error?:any }` и константы op/kind/channel, зеркало сервера (`server/frame.go`). Плюс типы payload: `inputPayload {token?,text?}`, `textDelta {type:'text',delta,ix}`, `historyPayload {type:'narration',text}`.
+## B.1 Frame (the wire)
+`client/src/net/frame.ts` — the type `Frame { id:number; chat_id:string; channel:string; kind:string; op:string; payload?:any; error?:any }` and the op/kind/channel constants, a mirror of the server (`server/frame.go`). Plus the payload types: `inputPayload {token?,text?}`, `textDelta {type:'text',delta,ix}`, `historyPayload {type:'narration',text}`.
 
 ## B.2 NetSource
 `client/src/net/netSource.ts` — `class NetSource implements TurnViewSource`:
-- Конструктор: `{ chatId, wsUrl, getToken(): Promise<string>, onAuthLost(): void, makeSocket?: (url) => WebSocketLike }`. `makeSocket` по умолчанию — глобальный `WebSocket`; в тестах инжектится фейк.
-- `current(): TurnView` — внутренний `view`, стартует плейсхолдером `{ version: 0, scene: {…пусто}, options: [] }` (контейнер по `version===0` показывает спиннер).
-- `connect()`: строит `${wsUrl}?token=${await getToken()}&chat_id=${chatId}`, открывает сокет. Обработка кадров:
-  - `op:session_state` (kind:data) → заменить механику view (scene/options/meters/resolution/… из payload как `TurnView`), сбросить накопитель прозы нового хода; `emit`; резолвнуть ожидающий `send`.
-  - `op:message` kind:data payload `{type:'text',delta,ix}` → дописать `delta` в `view.narration` (аккумулятор прозы хода); `emit`.
-  - `op:done` → пометить прозу завершённой; `emit`.
-  - `op:history` payload `{type:'narration',text}` → заполнить `view.narration` готовым текстом (реконнект завершённого хода); `emit`.
-  - `op:ping` → ответить `ping`-кадром (pong).
-  - `kind:error` → `emit` состояние ошибки / колбэк (не фатально).
-- `send(intent: Intent): Promise<TurnView>` — отправить `op:message` `{token}` или `{text}` с монотонным `Frame.id` (клиентский счётчик, переживает реконнект — идемпотентность на сервере по id); вернуть Promise, резолвящийся СЛЕДУЮЩИМ `session_state`. Один ожидающий резолвер на ход (ходы последовательны). Таймаут/дисконнект → reject.
-- `subscribe(listener)`: `Set` слушателей; `emit` на каждое изменение view; возвращает отписку.
-- Реконнект: неожиданное закрытие → экспоненциальный backoff (1s→30s) → `connect()`; сервер сам ре-сендит `session_state`+`history`. `close()` — намеренная остановка (флаг, глушит реконнект).
-- Auth: отказ на хендшейке/`kind:error code 401` → один раз `getToken` с рефрешем (через useAuth) → реконнект; повторный отказ → `onAuthLost()` (контейнер делает `logout()`).
+- The constructor: `{ chatId, wsUrl, getToken(): Promise<string>, onAuthLost(): void, makeSocket?: (url) => WebSocketLike }`. `makeSocket` by default is the global `WebSocket`; in tests a fake is injected.
+- `current(): TurnView` — an inner `view`, starting with the placeholder `{ version: 0, scene: {…empty}, options: [] }` (the container shows a spinner while `version===0`).
+- `connect()`: builds `${wsUrl}?token=${await getToken()}&chat_id=${chatId}`, opens the socket. Frame handling:
+  - `op:session_state` (kind:data) → replace the mechanics of the view (scene/options/meters/resolution/… from the payload as a `TurnView`), reset the prose accumulator of the new turn; `emit`; resolve the waiting `send`.
+  - `op:message` kind:data payload `{type:'text',delta,ix}` → append `delta` to `view.narration` (the prose accumulator of the turn); `emit`.
+  - `op:done` → mark the prose as finished; `emit`.
+  - `op:history` payload `{type:'narration',text}` → fill `view.narration` with the ready-made text (a reconnect of a finished turn); `emit`.
+  - `op:ping` → answer with a `ping` frame (pong).
+  - `kind:error` → `emit` the error state / the callback (not fatal).
+- `send(intent: Intent): Promise<TurnView>` — send `op:message` `{token}` or `{text}` with a monotonic `Frame.id` (a client counter, it survives a reconnect — idempotency on the server by id); return a Promise that resolves with the NEXT `session_state`. One waiting resolver per turn (the turns are sequential). A timeout/disconnect → reject.
+- `subscribe(listener)`: a `Set` of listeners; `emit` on every change of the view; returns an unsubscribe function.
+- Reconnect: an unexpected close → exponential backoff (1s→30s) → `connect()`; the server re-sends `session_state`+`history` by itself. `close()` — an intentional stop (a flag, it muffles the reconnect).
+- Auth: a refusal at the handshake/`kind:error code 401` → one `getToken` with a refresh (through useAuth) → reconnect; a repeated refusal → `onAuthLost()` (the container does `logout()`).
 
 ## B.3 sessionsClient
-`client/src/net/sessionsClient.ts` — `listSessions(token): Promise<SessionSummary[]>`, `createSession(token, caseName, seed?): Promise<{chatId}>` (fetch + `Authorization: Bearer`, маппинг snake→camel, как authClient). `SessionSummary { chatId, caseId, seed, createdAt }`.
+`client/src/net/sessionsClient.ts` — `listSessions(token): Promise<SessionSummary[]>`, `createSession(token, caseName, seed?): Promise<{chatId}>` (fetch + `Authorization: Bearer`, mapping snake→camel, like authClient). `SessionSummary { chatId, caseId, seed, createdAt }`.
 
-## B.4 Тесты (NetSource)
-Инъекция фейкового сокета (эмулятор `WebSocketLike`: open/message/close + `push(frame)`):
-- после `session_state`: `current()`/`subscribe` дают вид с механикой;
-- `data`-дельты копятся в `view.narration`, `done` завершает;
-- `send(token)` резолвится на следующем `session_state`;
-- реконнект: закрытие → повторный connect → новый `session_state` заменяет вид;
-- `401` → `getToken` вызван для рефреша → реконнект; повторный `401` → `onAuthLost` вызван;
-- `history` на реконнекте заполняет прозу.
-sessionsClient — fetch-mock (list/create/401).
-
----
-
-# Слайс C — SessionSelectScreen + проводка (клиент)
-
-## C.1 Экран выбора
-`client/src/screens/session/SessionSelectScreen.tsx`: на маунте `listSessions(token)` → список (дело + относительное время `createdAt`) + кнопка «Новая игра» (→ `createSession('harbour')`). Выбор/создание задаёт текущий `chatId` и ведёт в игру. Спиннер на загрузке списка, строка ошибки при сбое.
-
-## C.2 Контейнер игры
-`client/src/screens/session/SessionScreen.tsx`: строит `new NetSource({ chatId, wsUrl, getToken: () => useAuth token, onAuthLost: () => useAuth.logout() })`, `connect()` на маунте, `close()` на размонтировании. Пока `view.version===0` — спиннер; при обрыве — ненавязчивый баннер «переподключение»; иначе рендерит существующий turn-view через `useTurnView(netSource)` (экраны не меняются).
-
-## C.3 Проводка в приложении
-- App-гейт: `signedIn` → SessionSelectScreen → (выбран chatId) → SessionScreen. Небольшой стейт «текущий chatId» (zustand или локально в оболочке).
-- `client/src/state/store.ts`: поле `source` переиспользуется под интерфейс `TurnViewSource` (сейчас жёстко `MockSource`); `MockSource` остаётся доступным как dev/offline-переключатель, боевой путь — NetSource из контейнера.
-
-## C.4 Тесты (клиент C)
-- sessionsClient — см. B.4.
-- Логика выбора (маппинг список→вьюмодель, «новая игра» → createSession) — юнит на чистых функциях/редьюсерах.
-- Рендер RN-экранов и реальный сокет — на устройстве.
+## B.4 Tests (NetSource)
+Injection of a fake socket (a `WebSocketLike` emulator: open/message/close + `push(frame)`):
+- after `session_state`: `current()`/`subscribe` give a view with mechanics;
+- the `data` deltas accumulate in `view.narration`, `done` finishes it;
+- `send(token)` resolves on the next `session_state`;
+- reconnect: a close → a repeated connect → a new `session_state` replaces the view;
+- a `401` → `getToken` is called for the refresh → reconnect; a repeated `401` → `onAuthLost` is called;
+- `history` on a reconnect fills the prose.
+sessionsClient — a fetch mock (list/create/401).
 
 ---
 
-## 5. Обработка ошибок
+# Slice C — SessionSelectScreen + the wiring (the client)
 
-- Подключение — спиннер; обрыв — авто-реконнект + баннер, серверный ре-сенд восстанавливает состояние.
-- Потеря auth — `onAuthLost` → `logout()` → SignIn.
-- Невалидный интент — серверный `error`-кадр → неблокирующий тост, вид не меняется.
-- `send` при разрыве — reject (lean, без outbox); UI разблокирует ввод.
+## C.1 The selection screen
+`client/src/screens/session/SessionSelectScreen.tsx`: on mount `listSessions(token)` → a list (case + the relative time of `createdAt`) + a "New game" button (→ `createSession('harbour')`). The selection/creation sets the current `chatId` and leads into the game. A spinner while the list is loading, an error line on failure.
 
-## 6. Границы (не здесь)
+## C.2 The game container
+`client/src/screens/session/SessionScreen.tsx`: builds `new NetSource({ chatId, wsUrl, getToken: () => useAuth token, onAuthLost: () => useAuth.logout() })`, `connect()` on mount, `close()` on unmount. While `view.version===0` — a spinner; on a drop — an unobtrusive "reconnecting" banner; otherwise it renders the existing turn-view via `useTurnView(netSource)` (the screens do not change).
 
-Свободный NL-текст (на сервере нет парсера — клиент шлёт `{token}`/номер); мультиплеер и канал `user`; offline-очередь/outbox; оптимистичный UI; удаление/переименование сессий; выбор дела кроме harbour в «Новой игре».
+## C.3 The wiring in the app
+- The app's gate: `signedIn` → SessionSelectScreen → (a chatId is chosen) → SessionScreen. A small state of the "current chatId" (zustand or locally in the shell).
+- `client/src/state/store.ts`: the `source` field is reused for the `TurnViewSource` interface (it is currently hard-wired to `MockSource`); `MockSource` stays available as a dev/offline switch, the production path is the NetSource from the container.
 
-## 7. Замечание по ветке
+## C.4 Tests (the client, C)
+- sessionsClient — see B.4.
+- The selection logic (mapping the list→the view model, "new game" → createSession) — a unit test on the pure functions/reducers.
+- Rendering the RN screens and the real socket — on a device.
 
-Реализацию вести на свежей ветке от `main` (обе половины auth уже в `main`). Три слайса — независимо ревьюируемые: сервер (Go, gated pg), транспорт (клиент, fake-socket), экран (клиент).
+---
+
+## 5. Error handling
+
+- Connecting — a spinner; a drop — an auto-reconnect + a banner, the server's re-send restores the state.
+- Losing auth — `onAuthLost` → `logout()` → SignIn.
+- An invalid intent — the server's `error` frame → a non-blocking toast, the view does not change.
+- `send` during a drop — reject (lean, no outbox); the UI unblocks the input.
+
+## 6. Boundaries (not here)
+
+Free NL text (the server has no parser — the client sends `{token}`/a number); multiplayer and the `user` channel; an offline queue/outbox; optimistic UI; deleting/renaming sessions; choosing a case other than harbour in "New game".
+
+## 7. A note about the branch
+
+The implementation should be done on a fresh branch off `main` (both halves of auth are already in `main`). The three slices are independently reviewable: the server (Go, gated pg), the transport (the client, fake-socket), the screen (the client).
