@@ -153,15 +153,57 @@ snapshot + seed + input.
 
 ## Action items
 
-1. [ ] Fix the role capabilities table: who reads, who proposes, what exactly
+1. [x] Fix the role capabilities table: who reads, who proposes, what exactly
        each may mutate. Extend `llm.Role`/`MutatesState` to it.
-2. [ ] Describe the **core mutation API**: a closed set of mutation types + a
+2. [x] Describe the **core mutation API**: a closed set of mutation types + a
        validator, the only path for changing the environment and the world.
 3. [ ] Move the **roll threshold into a function of position/state** (closes the
        improvisation fork from the case) — as a separate design.
-4. [ ] Design the **world snapshot and the environment projection**; define the
+4. [x] Design the **world snapshot and the environment projection**; define the
        contract of session reproducibility from the snapshot.
-5. [ ] Raise `outbox`/`world_events` to a working worker protocol; the
+5. [x] Raise `outbox`/`world_events` to a working worker protocol; the
        conflict policy world↔session.
-6. [ ] Bring the master, the curator and the actor to one propose-validate
+6. [x] Bring the master, the curator and the actor to one propose-validate
        pattern; arrange the boundary so that `architecture_test` guards it.
+
+## What the world layer turned out to be
+
+Item 5 was the last piece of this ADR, and it decided the shape of two more.
+
+**The world is a separate store.** A session's game owns its own domain
+state — the case is loaded fresh for every session. The world cannot live
+there: it has to survive the session and be visible to another party. So
+`core.Config` carries a `World *store.DB` beside the session's own `DB`, and
+the manager hands out its store's.
+
+**The core records, the worker applies.** `ProposeMutation` on a
+`MutWorldEvent` validates the proposal and writes it to the world log and
+the outbox. It does not apply it. The worker — a layer that runs between
+turns — decides what the event means and settles the fact. First answer
+wins: a world that answers the same question two ways is a contradiction
+generator, and a party already reading it would see the world change under
+its feet.
+
+**The projection is one-way.** The world's settled facts become ambient
+canon of the session, which the scene and the Master's prompt already read.
+The projection does not overwrite: the canon is the case's own layer, and a
+shared world that overwrote it would be a way to rewrite the case's voice.
+
+**The race is resolved on the world's side**, as sub-decision 1 said. The
+worker runs after the turn is applied and broadcast, never inside one. A live
+session reads the snapshot; the world may change under it, and the session is
+not torn apart.
+
+**The curator proposes; it does not decide.** The Master's granted detail may
+be marked `shared` — it concerns other parties. The curator proposes it
+through the capability gate, and the core records it. Whether the world takes
+it is the worker's judgement, and the worker may refuse it for reasons the
+core knows nothing about.
+
+Two guards hold the shape: the border test includes the world package (and
+caught the first draft of the projection writing the canon table directly —
+the write goes through the store, where the first-answer rule lives), and a
+new architecture test fixes the direction — the world knows the domain and
+the capability registry, knows nothing about the presentation, and the domain
+cannot reach it, or the layer between turns would be reachable from inside a
+turn.
