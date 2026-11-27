@@ -40,8 +40,13 @@ import (
 	_ "github.com/kliuchnikovv/dnd/rules/dnd5e/view5e"
 	"github.com/kliuchnikovv/dnd/store"
 	"github.com/kliuchnikovv/dnd/tui"
+	"github.com/kliuchnikovv/dnd/world"
 	"golang.org/x/term"
 )
+
+// cliWorldID — мир консольной игры. Один на запуск: второй партии в
+// консоли нет, но канал мира работает, и его видно в аудите.
+const cliWorldID = store.WorldID("console")
 
 func main() {
 	casePath := flag.String("case", "cases/harbour/case.json", "the path to the case file")
@@ -124,8 +129,22 @@ func main() {
 		in = f
 	}
 
+	// Слой общего мира: отдельное хранилище, потому что мир переживает
+	// сессию и виден другим партиям. В консоли он один на запуск — мира
+	// «вторая партия» тут нет, но канал есть, и он работает.
+	worldDB := store.NewDB()
+	cfg.World = worldDB
+	cfg.WorldID = cliWorldID
 	game := core.NewGame(*cfg)
 	session := cli.NewSession(game, in, os.Stdout)
+	// Воркер общего мира: между ходами он решает, что из предложенных событий
+	// становится фактом мира, и проецирует факты в канон сессии — дальше их
+	// видит и сцена, и Мастер.
+	worker := world.New(worldDB, world.Policy{})
+	session.WithWorld(func() {
+		worker.Run()
+		worker.Project(game.DB, game.CaseID)
+	})
 	if *hunch {
 		session.WithHunch()
 	}
@@ -261,7 +280,10 @@ func main() {
 			},
 			// Вердикт ядра по канону — в аудит-поток той же команды: без него
 			// отвергнутая деталь мира не оставляет следа нигде.
-			OnPropose: session.AuditMutation})
+			OnPropose: session.AuditMutation,
+			// Куратор общего мира: деталь, значимая для других партий, через
+			// него становится событием мира.
+			World: &world.Curator{Game: game, World: cliWorldID}})
 		voice := &narrator{master: gm, game: game, chat: *chat}
 		session.WithNarrator(voice).WithRefuser(voice).WithOptionVoicer(voice)
 		defer func() { reportMetrics(gw, parser, session) }()
