@@ -84,7 +84,7 @@ func TestThirdHarmCellTakesTheCharacterOut(t *testing.T) {
 	if !res.Refused {
 		t.Fatal("выведенный из строя продолжает работать")
 	}
-	if !strings.Contains(res.Refusal, "из строя") {
+	if !strings.Contains(res.Refusal, "incapacitated") {
 		t.Errorf("отказ не объясняет причину: %q", res.Refusal)
 	}
 }

@@ -11,8 +11,9 @@ type Learned struct {
 	From store.EntityID
 }
 
-// TurnResult — исход хода. Отказ и провал различены намеренно: отказ не
-// тратит ход и не тикает часы, и игрок обязан видеть разницу мгновенно.
+// TurnResult — the outcome of a turn. A refusal and a failure are told apart
+// on purpose: a refusal costs neither the turn nor the clocks, and the player
+// has to see the difference instantly.
 type TurnResult struct {
 	Refused    bool
 	Refusal    string
@@ -23,43 +24,46 @@ type TurnResult struct {
 	Fired      []store.Consequence
 	FalseLead  bool
 	HalfEffect bool
-	// SpokenBy — кто произносит выданный факт вслух. Пусто, когда произносить
-	// некому: факт достался от вещи, от отсутствующего или не достался вовсе.
+	// SpokenBy — who says the granted fact out loud. Empty when there is
+	// nobody to say it: the fact came from a thing, from someone absent, or
+	// not at all.
 	//
-	// Решает это ЯДРО, и другого места решения нет. Раньше «кто говорит»
-	// определяли два слоя над доменом, каждый по признаку «в ходу есть
-	// Learned»: презентация глушила подпись, актёр глушил сам себя. Признак
-	// слишком грубый — труп не говорит, а стражник говорит, — а два места
-	// правды об одном расходятся молча.
+	// The CORE decides this, and there is no other place that decides it.
+	// Once two layers above the domain each picked "who speaks" by the sign
+	// "the turn has Learned": the presentation layer dropped the signature,
+	// the actor layer silenced itself. The sign is too coarse — a corpse does
+	// not speak, a guard does — and two places of truth about one thing drift
+	// apart in silence.
 	SpokenBy store.EntityID
 }
 
-// Check отвечает на вопрос «мир это примет?», НИЧЕГО НЕ МЕНЯЯ.
+// Check answers the question "will the world take this?", changing NOTHING.
 //
-// Нужен чат-режиму: там реплика Мастера показывается ДО того, как ход
-// исполнен, и показать её на действие, которое ядро не пропустит, значит
-// соврать игроку голосом мира. Спросить вместо этого Apply нельзя — он
-// тратит ход: тикает часы и считает холостые ходы, и ход посчитался бы дважды.
+// The chat mode needs it: there the Master's line is shown BEFORE the turn
+// is executed, and showing it on an action the core will not let through means
+// lying to the player in the voice of the world. Apply cannot be asked
+// instead — it spends a turn: it ticks clocks and counts wasted turns, and the
+// turn would be counted twice.
 //
-// Отказывает Check ровно там же и теми же словами, что Apply, — потому что
-// Apply ходит через него же: второго места правды о том, что миру можно, не
-// появляется. Тест прогоняет каждый отказ через обе двери на случай, если
-// когда-нибудь появится.
+// Check refuses exactly where Apply refuses, in exactly the same words, because
+// Apply goes through it: a second place of truth about what the world allows
+// never appears. The test runs every refusal through both doors, in case one
+// ever shows up.
 func (g *Game) Check(in Intent) TurnResult {
 	def, ok := Verbs[in.Verb]
 	if !ok {
-		return refuse("неизвестное действие")
+		return refuse("unknown action")
 	}
-	// theorize мир не проверяет: это заметка игрока, а не действие в нём.
-	// Пустой её не бывает — записывать нечего.
+	// theorize is not checked by the world: it is a note by the player, not an
+	// action in it. It is never empty — there is nothing to write down.
 	if in.Verb == "theorize" {
 		if in.Args.Text == "" {
-			return refuse("гипотеза не может быть пустой")
+			return refuse("a hypothesis cannot be empty")
 		}
 		return TurnResult{}
 	}
 	if def.Hard && g.Incapacitated() {
-		return refuse("персонаж выведен из строя — сначала отдых")
+		return refuse("the character is incapacitated — rest first")
 	}
 	if r, bad := g.validate(in, def); bad {
 		return r
@@ -67,32 +71,33 @@ func (g *Game) Check(in Intent) TurnResult {
 	return TurnResult{}
 }
 
-// Apply — вход хода снаружи. Вокруг пятишагового тела (applyOne) обёрнуты
-// два крючка боя: отказ, если сейчас не такт этого актёра, и прокрутка
-// тактов NPC после applyOne — до возврата хода игроку.
+// Apply — the turn's entry point from outside. Around the five-step body
+// (applyOne) sit two combat hooks: a refusal when it is not this actor's
+// beat, and the ticking of NPC beats after applyOne — before the turn returns
+// to the player.
 //
-// Крючки живут в Apply, а не в applyOne, по одной причине: applyOne зовёт
-// себя же для ходов NPC (через Scenario.NPCTurn), и если бы крючок сидел
-// внутри, каждый такт NPC заново отказывал бы сам себе («не твой ход») или
-// уходил в бесконечную рекурсию, гоняя по кругу тех же NPC.
+// The hooks live in Apply, not in applyOne, for one reason: applyOne calls
+// itself for NPC turns (through Scenario.NPCTurn), and a hook inside would
+// make every NPC beat refuse itself ("not your turn") or recurse forever,
+// chasing the same NPCs in circles.
 func (g *Game) Apply(in Intent) TurnResult {
-	// Крючок 1: вне своего такта ход не проходит вовсе — ни один шаг
-	// applyOne не должен увидеть чужую заявку.
+	// Hook 1: off its own beat, the turn does not pass at all — not one step
+	// of applyOne may see someone else's claim.
 	if g.Encounter != nil && in.Actor != "" {
 		if store.EntityID(in.Actor) != g.Encounter.Current() {
-			return TurnResult{Refused: true, Refusal: "не ваш ход"}
+			return TurnResult{Refused: true, Refusal: "not your turn"}
 		}
 	}
 
 	res := g.applyOne(in)
 
-	// Крючок 2: такт кончился независимо от исхода applyOne (отказ тоже
-	// заканчивает такт — в бою нельзя пробовать раз за разом, пока не
-	// повезёт). Дальше крутим NPC, пока ход не вернётся к игроку.
+	// Hook 2: the beat ends regardless of applyOne's outcome (a refusal ends
+	// the beat too — in combat you cannot keep trying until you get lucky).
+	// Then we run the NPCs until the turn comes back to the player.
 	if g.Encounter != nil {
 		g.Encounter.Advance()
-		// Прокрутить NPC-такты до возврата игроку. Ограничитель —
-		// len(Order)+1, потому что за один круг Turn обязан вернуться.
+		// Roll the NPC beats until the turn returns to the player. The bound
+		// is len(Order)+1, because over one round the turn must come back.
 		guard := len(g.Encounter.Order) + 1
 		for guard > 0 && g.Encounter != nil &&
 			g.Encounter.Current() != store.EntityID(g.Actor) {
@@ -107,7 +112,7 @@ func (g *Game) Apply(in Intent) TurnResult {
 				continue
 			}
 			npcIntent.Actor = store.CharacterID(npc)
-			_ = g.applyOne(npcIntent) // без рекурсии в Apply — applyOne крючков не знает
+			_ = g.applyOne(npcIntent) // no recursion into Apply — applyOne knows nothing of the hooks
 			g.Encounter.Advance()
 			guard--
 		}
@@ -116,46 +121,50 @@ func (g *Game) Apply(in Intent) TurnResult {
 	return res
 }
 
-// applyOne — пятишаговый ход: валидация, ветка без броска, сборка SceneView,
-// Resolve, применение. Ядро никогда не видит кости: они уходят внутрь Resolve.
+// applyOne — the five-step turn: validation, the branch without a roll, the
+// assembly of SceneView, Resolve, application. The core never sees dice: they
+// go inside Resolve.
 func (g *Game) applyOne(in Intent) TurnResult {
 	def, ok := Verbs[in.Verb]
 	if !ok {
-		return refuse("неизвестное действие")
+		return refuse("unknown action")
 	}
 
-	// Шаг 1: валидация. Она вся живёт в Check, и Apply ходит через него же:
-	// иначе о том, что миру можно, было бы два места правды, и чат-режим стал
-	// бы показывать реплику Мастера на ход, который ядро не пропустит.
+	// Step 1: validation. It all lives in Check, and Apply goes through it:
+	// otherwise there would be two places of truth about what the world
+	// allows, and the chat mode would start showing the Master's line on a
+	// turn the core will not let through.
 	if r := g.Check(in); r.Refused {
-		// Отказ — самый чистый признак того, что игрок встал: он попробовал, и
-		// мир не принял. Ход при этом не потрачен, часы не тикают — но
-		// счётчик холостых ходов обязан отказ видеть, иначе чутьё молчит
-		// именно тогда, когда нужно. Застрявший игрок производит отказы
-		// дюжинами: живой плейтест так и прошёл мимо всех подсказок.
+		// A refusal is the cleanest sign that the player got stuck: they
+		// tried, and the world did not take it. The turn is not spent and the
+		// clocks do not tick — but the wasted-turn counter has to see the
+		// refusal, otherwise the hunch goes quiet exactly when it is needed.
+		// A stuck player produces refusals by the dozen: a live playtest
+		// sailed past every hint that way.
 		g.noteTurn(def, 0)
 		return r
 	}
 
-	// theorize — заметка игрока, а не действие в мире: кубика не бросает и
-	// часов не тикает. Пустой она не бывает — это уже отсеял Check.
+	// theorize — a note by the player, not an action in the world: it rolls
+	// no die and ticks no clock. It is never empty — Check already filtered
+	// that out.
 	if in.Verb == "theorize" {
 		g.Theories = append(g.Theories, in.Args.Text)
 		return TurnResult{FlavourKey: "theorize.recorded"}
 	}
 
-	// Взять инструмент — отдельный ход без броска. Инструмент ничего не даёт,
-	// пока лежит или лежит в кармане: плата за отмену штрафа среды —
-	// потраченное действие.
+	// Taking a tool — a separate turn without a roll. The tool gives
+	// nothing while it lies there or sits in a pocket: the price of calling
+	// off the environment's penalty is a spent action.
 	if in.Verb == "use_item" {
 		if key, ok := g.readyTool(in.Args.Item); ok {
 			return TurnResult{FlavourKey: key}
 		}
 	}
 
-	// Предъявление — видимое действие, и его след обязан лечь ДО поиска
-	// держателя: иначе гейт на предмет не увидит того, что ему только что
-	// показали, и факт откроется лишь со второго раза.
+	// Presenting — a visible action, and its trace must land BEFORE the
+	// search for a holder: otherwise the gate on the item would not see what
+	// was just shown, and the fact would open only on the second try.
 	if in.Verb == "present" {
 		if r, bad := g.present(in); bad {
 			return r
@@ -223,18 +232,18 @@ func (g *Game) validate(in Intent, def VerbDef) (TurnResult, bool) {
 	if in.Args.Target != "" && !g.isProp(in.Args.Target) {
 		e, ok := g.DB.Entities[in.Args.Target]
 		if !ok {
-			return refuse("такой сущности в деле нет"), true
+			return refuse("there is no such entity in the case"), true
 		}
 		if e.Node != g.Node {
-			return refuse("этого нет в текущей локации"), true
+			return refuse("that is not in the current location"), true
 		}
 	}
 	if in.Args.Node != "" && !g.KnowsPlace(in.Args.Node) {
-		return refuse("ты не знаешь, где это"), true
+		return refuse("you do not know where that is"), true
 	}
 	for _, f := range in.Args.Facts {
 		if !g.K.Knows(f) {
-			return refuse("этот факт парти неизвестен"), true
+			return refuse("the party does not know this fact"), true
 		}
 	}
 	if in.Args.Topic != "" {
@@ -251,7 +260,7 @@ func (g *Game) validate(in Intent, def VerbDef) (TurnResult, bool) {
 		// кроме mandatory-фактов, которые выдаются независимо от того, знает
 		// ли парти об их существовании заранее.
 		if !g.K.Knows(in.Args.Topic) && !(held && holder.Mandatory) {
-			return refuse("парти об этом ничего не знает — спрашивать не о чем"), true
+			return refuse("the party knows nothing about this — there is nothing to ask about"), true
 		}
 	}
 	return TurnResult{}, false

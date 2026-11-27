@@ -79,15 +79,15 @@ func (g *Game) learn(fact store.FactID, from store.EntityID) bool {
 func (g *Game) present(in Intent) (TurnResult, bool) {
 	item, ok := g.Item(store.ItemID(in.Args.Item))
 	if !ok {
-		return refuse("такого предмета в деле нет"), true
+		return refuse("there is no such item in the case"), true
 	}
 	if !g.Carries(item.ID) {
-		return refuse("этого у тебя при себе нет"), true
+		return refuse("you do not carry that"), true
 	}
 	if in.Args.Target == "" {
 		// Форма «предъявить узлу» дизайном оставлена на будущее. Молча съесть
 		// ход было бы хуже: игрок решил бы, что предъявление не работает вовсе.
-		return refuse("предъявлять некому: назови, кому показываешь"), true
+		return refuse("there is no one to present to: name whom you show it to"), true
 	}
 	// Сдвиг применяется один раз на предмет: иначе бумагу показывают десять
 	// раз и получают дружбу из ничего.

@@ -177,11 +177,11 @@ func (g *Game) ProposeMutation(m Mutation) (Applied, Refusal) {
 	case MutResource, MutHarm, MutClock, MutDisposition, MutPosition:
 		// Числа меняет только система правил после броска. Иначе нарратор
 		// раздавал бы ранения словом.
-		return refuseMutation(m, "числовую мутацию решает система правил, а не предложение")
+		return refuseMutation(m, "a numeric mutation is decided by the rules system, not by a proposal")
 	case MutWorldEvent:
-		return refuseMutation(m, "события мира пока не исполняются")
+		return refuseMutation(m, "world events are not executed yet")
 	default:
-		return refuseMutation(m, "неизвестный вид мутации")
+		return refuseMutation(m, "unknown kind of mutation")
 	}
 }
 
@@ -190,10 +190,10 @@ func (g *Game) ProposeMutation(m Mutation) (Applied, Refusal) {
 func (g *Game) proposeCanon(m Mutation) (Applied, Refusal) {
 	topic, text := canonTopic(m.Target), strings.TrimSpace(m.Text)
 	if topic == "" || text == "" {
-		return refuseMutation(m, "канон без темы или без ответа")
+		return refuseMutation(m, "canon without a topic or without an answer")
 	}
 	if g.factTopic(topic) {
-		return refuseMutation(m, "тема принадлежит фактам дела — канон их не выдаёт")
+		return refuseMutation(m, "the topic belongs to the case facts — canon does not hand them out")
 	}
 	if have, ok := g.CanonGet(topic); ok {
 		// Тот же ответ на занятую тему — идемпотентность, а не ошибка: реплей
@@ -201,7 +201,7 @@ func (g *Game) proposeCanon(m Mutation) (Applied, Refusal) {
 		// слово, и молча вернуть старое значило бы соврать предложителю, что
 		// его версия принята.
 		if have != text {
-			return refuseMutation(m, "тема уже канонизирована иначе")
+			return refuseMutation(m, "the topic is already canonised differently")
 		}
 		return Applied{Kind: MutCanonAmbient, Target: topic, Text: have}, Refusal{}
 	}
@@ -247,10 +247,10 @@ func refuseMutation(m Mutation, reason string) (Applied, Refusal) {
 func (g *Game) proposePlace(m Mutation) (Applied, Refusal) {
 	n := store.NodeID(m.Target)
 	if _, ok := g.DB.Locations[n]; !ok {
-		return refuseMutation(m, "такого места в деле нет")
+		return refuseMutation(m, "there is no such place in the case")
 	}
 	if !g.DB.Adjacent(g.Node, n) {
-		return refuseMutation(m, "отсюда дорога туда не ведёт")
+		return refuseMutation(m, "the road from here does not lead there")
 	}
 	// Повтор идемпотентен: рассказать дорогу второй раз не ошибка.
 	g.knowPlace(n)

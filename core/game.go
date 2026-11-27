@@ -28,14 +28,14 @@ type Config struct {
 	// деле, нельзя молча применять к другому.
 	CaseID store.CaseID
 	// Party — чья это игра. Пусто означает одиночную парти по умолчанию.
-	Party   string
-	Rules   RuleSystem
-	Dice    Dice
+	Party string
+	Rules RuleSystem
+	Dice  Dice
 	// Scenario — архетип прогона: держит цель, условие победы, панель
 	// клиента и AI монстров. Не должен быть nil к моменту NewGame.
 	Scenario Scenario
 	Truth    accusation.Truth
-	Flavour map[string]string
+	Flavour  map[string]string
 	// Setting — сеттинг-библия дела: место, время, уклад, погода, то, что
 	// «все и так знают». Домен её не читает: это материал для слоя над ним.
 	Setting string

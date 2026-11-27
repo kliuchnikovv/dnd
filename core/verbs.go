@@ -23,9 +23,9 @@ const (
 	// навыка атакующего. Пока ни один глагол реестра её не носит — класс
 	// назначает система правил (dnd5e) сама себе на резолве save-эффектов;
 	// данные дела получат явные save-глаголы позже.
-	ClassSave     VerbClass = "save"
-	ClassCheck    VerbClass = "check"
-	ClassRecover  VerbClass = "recover"
+	ClassSave    VerbClass = "save"
+	ClassCheck   VerbClass = "check"
+	ClassRecover VerbClass = "recover"
 )
 
 type VerbDef struct {
