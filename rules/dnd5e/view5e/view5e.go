@@ -1,11 +1,13 @@
-// Package view5e — презентационная ось правила dnd5e (спека 2/3, ADR-0010).
+// Package view5e — the presentation axis of the dnd5e ruleset (spec 2/3,
+// ADR-0010).
 //
-// Отдельный пакет, а не файл в rules/dnd5e: rules/dnd5e тянет ядро без
-// импорта view (это позволяет cases.Load через core/scenarios/adventure
-// цеплять dnd5e-механику из тестов пакета view без цикла). Импорт связки
-// «механика + меры» делает вход в приложение: cmd/server и cmd/dnd
-// blank-импортят и rules/dnd5e (init регистрирует core.RuleSystem), и этот
-// пакет (init регистрирует view.Ruleset).
+// A separate package rather than a file in rules/dnd5e: rules/dnd5e pulls the
+// core without importing view (that lets cases.Load, via
+// core/scenarios/adventure, hook up the dnd5e mechanics from the view
+// package's tests without a cycle). Importing the "mechanics + meters" pair
+// is what the application entry points do: cmd/server and cmd/dnd
+// blank-import both rules/dnd5e (init registers core.RuleSystem) and this
+// package (init registers view.Ruleset).
 package view5e
 
 import (
@@ -20,27 +22,29 @@ func init() {
 	view.RegisterRuleset(core.RulesetDND5e, func() view.Ruleset { return Ruleset{} })
 }
 
-// Ruleset — ось view-правила dnd5e. Меры собираются из data-модели d20-
-// боёвки: HP/MaxHP актёра как сущности (единственный источник правды
-// здоровья в D&D-механике — та же таблица, что читает adventure.Defeat) и
-// боевые состояния из store.DB.Conditions. Полный лист, карта, инвентарь и
-// инициатива — objective-панель приключения (core.Scenario.Panel →
-// view.panelFromCore), не меры: меры — то, что должно быть «на виду».
+// Ruleset — the view axis of the dnd5e ruleset. Meters are assembled from the
+// data model of d20 combat: the actor's HP/MaxHP as an entity (the single
+// source of truth for health in the D&D mechanics — the same table that
+// adventure.Defeat reads) and combat conditions from store.DB.Conditions.
+// The full sheet, map, inventory and initiative are the adventure's
+// objective panel (core.Scenario.Panel → view.panelFromCore), not meters:
+// meters are what should be "on display".
 type Ruleset struct{}
 
-// Сигнатура view.Ruleset обязана держаться на этом типе: разойдись —
-// сборка вида перестанет компилироваться здесь, а не молча у вызова.
+// The view.Ruleset signature has to hold on this type: if the two drift
+// apart, the view build stops compiling here rather than failing silently at
+// the call site.
 var _ view.Ruleset = Ruleset{}
 
-// Meters — меры dnd5e: HP и активные состояния. HP всплывает при любом
-// ранении (HP < MaxHP): полное здоровье не занимает экран, минимализм —
-// задача правила, а не клиента. Состояния всплывают всегда (условие тикает
-// раундами и по определению актуально сейчас); значение меры — оставшиеся
-// раунды.
+// Meters — the dnd5e meters: HP and active conditions. HP surfaces on any
+// wound (HP < MaxHP): full health does not take up screen space, minimalism
+// is the ruleset's job, not the client's. Conditions always surface (a
+// condition ticks by rounds and is by definition current right now); the
+// meter value is the remaining rounds.
 //
-// Актёр в HP-модели адресуется как сущность (store.EntityID(g.Actor)) — та
-// же адресация, что у ядерной мутации MutHPDelta и у adventure.Defeat:
-// другой таблицы для HP в d20-механике нет.
+// In the HP model the actor is addressed as an entity (store.EntityID(g.Actor))
+// — the same addressing as the core mutation MutHPDelta and as
+// adventure.Defeat: there is no other HP table in the d20 mechanics.
 func (Ruleset) Meters(g *core.Game) []view.Meter {
 	actor := store.EntityID(g.Actor)
 	ent := g.DB.Entities[actor]
@@ -65,8 +69,9 @@ func (Ruleset) Meters(g *core.Game) []view.Meter {
 	for k := range conds {
 		keys = append(keys, k)
 	}
-	// Порядок стабильный: без сортировки клиент видел бы меры разного
-	// порядка от кадра к кадру, и diff turn-view становился бы шумным.
+	// The order is stable: without sorting the client would see meters in a
+	// different order from frame to frame, and the turn-view diff would
+	// become noisy.
 	sort.Strings(keys)
 	for _, k := range keys {
 		out = append(out, view.Meter{

@@ -2,14 +2,14 @@ package dnd5e
 
 import "github.com/kliuchnikovv/dnd/core"
 
-// check — d20 + ability(+ prof, если проверка своя) против DC. Ability
-// определяется таблицей SkillAbility по skill; пустой skill даёт "" —
-// тогда ability не найдена, Mod("") трактуется как модификатор 10 (0), а
-// Proficient("") всегда ложь, то есть чистый бросок без бонусов.
+// check — d20 + ability(+ prof, if the check is a trained one) against a DC.
+// The ability comes from the SkillAbility table by skill; an empty skill
+// yields "" — then no ability is found, Mod("") is read as modifier 10 (0),
+// and Proficient("") is always false, i.e. a plain roll without bonuses.
 //
-// roll — уже брошенный d20 (1..20), передаётся параметром, а не читается
-// из кости здесь: это делает check чистой функцией, тестируемой без мока
-// генератора случайных чисел.
+// roll — an already rolled d20 (1..20), passed as a parameter rather than
+// read from a die here: that makes check a pure function, testable without a
+// mock random generator.
 func check(s Sheet, skill string, dc int, roll int) core.Resolution {
 	ability := SkillAbility(skill)
 	total := roll + s.Mod(ability)

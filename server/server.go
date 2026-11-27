@@ -116,7 +116,7 @@ func (req createSessionRequest) caseName() string {
 func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 	var req createSessionRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "тело запроса не разобрано")
+		writeError(w, http.StatusBadRequest, "the request body did not parse")
 		return
 	}
 	seed := int64(1)
@@ -127,17 +127,17 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 	userID := userIDFrom(r.Context())
 
 	if req.CharacterID == "" {
-		writeError(w, http.StatusBadRequest, "character_id обязателен")
+		writeError(w, http.StatusBadRequest, "character_id is required")
 		return
 	}
 	if s.characters == nil {
-		writeError(w, http.StatusBadRequest, "хранилище персонажей не подключено")
+		writeError(w, http.StatusBadRequest, "the character store is not wired")
 		return
 	}
 
 	character, ok := s.characters.ByID(req.CharacterID)
 	if !ok {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("персонаж %q не найден", req.CharacterID))
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("character %q not found", req.CharacterID))
 		return
 	}
 	caseRules, err := s.mgr.CaseRulesKind(caseName)
@@ -153,7 +153,7 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 	}
 	if characterRules != caseRules {
 		writeError(w, http.StatusBadRequest, fmt.Sprintf(
-			"ruleset несовместим: персонаж %q — %q, дело %q — %q",
+			"ruleset mismatch: character %q — %q, case %q — %q",
 			req.CharacterID, characterRules, caseName, caseRules,
 		))
 		return
@@ -173,7 +173,7 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 
 	rules, ok := core.LookupRuleset(core.RulesetKind(characterRules))
 	if !ok {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("неизвестная система правил %q", characterRules))
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("unknown ruleset %q", characterRules))
 		return
 	}
 
@@ -204,16 +204,16 @@ type createVignetteFromThemeRequest struct {
 // character_id гейт не требуется.
 func (s *Server) handleCreateVignetteFromTheme(w http.ResponseWriter, r *http.Request) {
 	if !s.mgr.SceneGeneratorAvailable() {
-		writeError(w, http.StatusNotImplemented, "scenegen не подключён (сервер без ключа)")
+		writeError(w, http.StatusNotImplemented, "scenegen is not wired (the server has no key)")
 		return
 	}
 	var req createVignetteFromThemeRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "тело запроса не разобрано")
+		writeError(w, http.StatusBadRequest, "the request body did not parse")
 		return
 	}
 	if req.Theme == "" {
-		writeError(w, http.StatusBadRequest, "theme обязателен")
+		writeError(w, http.StatusBadRequest, "theme is required")
 		return
 	}
 	mode := req.Mode

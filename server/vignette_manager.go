@@ -24,7 +24,7 @@ const VignetteRulesKind = "vignette"
 func (m *Manager) CreateVignette(spec *scenegen.SceneSpec, seed int64, userID string) (string, error) {
 	scenegen.Repair(spec)
 	if errs := scenegen.Validate(spec); len(errs) > 0 {
-		return "", fmt.Errorf("сцена невалидна: %s", strings.Join(errs, "; "))
+		return "", fmt.Errorf("the scene is invalid: %s", strings.Join(errs, "; "))
 	}
 	sc := vignette.FromSpec(spec)
 	st := vignette.NewState(dice.NewSource(seed).Stream("resolve"))
@@ -57,11 +57,11 @@ func (m *Manager) CreateVignetteFromCase(caseName string, seed int64, userID str
 	path := filepath.Join(m.casesRoot, caseName, "scene.json")
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return "", fmt.Errorf("сцена дела %q: %w", caseName, err)
+		return "", fmt.Errorf("the case scene %q: %w", caseName, err)
 	}
 	var spec scenegen.SceneSpec
 	if err := json.Unmarshal(raw, &spec); err != nil {
-		return "", fmt.Errorf("сцена дела %q не разобралась: %w", caseName, err)
+		return "", fmt.Errorf("the case scene %q did not parse: %w", caseName, err)
 	}
 	return m.CreateVignette(&spec, seed, userID)
 }

@@ -10,8 +10,9 @@ import (
 	"github.com/kliuchnikovv/dnd/auth"
 )
 
-// userStoreAdapter приводит серверный Store к auth.UserStore (auth не знает о
-// server). Поля UserRecord и auth.User совпадают по именам.
+// userStoreAdapter brings the server Store to auth.UserStore (auth knows
+// nothing about server). The fields of UserRecord and auth.User match by
+// name.
 type userStoreAdapter struct{ st Store }
 
 func (a userStoreAdapter) UpsertUser(ctx context.Context, u auth.User) error {
@@ -43,12 +44,12 @@ func (s *Server) handleGoogleLogin(w http.ResponseWriter, r *http.Request) {
 		IDToken string `json:"id_token"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.IDToken == "" {
-		writeError(w, http.StatusBadRequest, "нужен id_token")
+		writeError(w, http.StatusBadRequest, "id_token required")
 		return
 	}
 	sess, err := s.auth.GoogleLogin(r.Context(), req.IDToken)
 	if err != nil {
-		writeError(w, http.StatusUnauthorized, "вход отклонён")
+		writeError(w, http.StatusUnauthorized, "sign-in rejected")
 		return
 	}
 	writeSession(w, sess)
@@ -59,12 +60,12 @@ func (s *Server) handleRefresh(w http.ResponseWriter, r *http.Request) {
 		RefreshToken string `json:"refresh_token"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.RefreshToken == "" {
-		writeError(w, http.StatusBadRequest, "нужен refresh_token")
+		writeError(w, http.StatusBadRequest, "refresh_token required")
 		return
 	}
 	sess, err := s.auth.Refresh(r.Context(), req.RefreshToken)
 	if err != nil {
-		writeError(w, http.StatusUnauthorized, "refresh отклонён")
+		writeError(w, http.StatusUnauthorized, "refresh rejected")
 		return
 	}
 	writeSession(w, sess)
@@ -74,7 +75,7 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	uid := userIDFrom(r.Context())
 	u, ok, err := s.auth.Me(r.Context(), uid)
 	if err != nil || !ok {
-		writeError(w, http.StatusUnauthorized, "нет пользователя")
+		writeError(w, http.StatusUnauthorized, "no user")
 		return
 	}
 	writeJSON(w, http.StatusOK, u)
@@ -90,7 +91,7 @@ func (s *Server) handleDevLogin(w http.ResponseWriter, r *http.Request) {
 		Email string `json:"email"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Email == "" {
-		writeError(w, http.StatusBadRequest, "нужен email")
+		writeError(w, http.StatusBadRequest, "email required")
 		return
 	}
 	sess, err := s.auth.LoginAs(r.Context(), auth.Identity{Sub: "dev:" + req.Email, Email: req.Email, Name: req.Email})
@@ -107,7 +108,7 @@ func (s *Server) handleListSessions(w http.ResponseWriter, r *http.Request) {
 	uid := userIDFrom(r.Context())
 	recs, err := s.mgr.store.SessionsByUser(r.Context(), uid)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "не удалось прочитать сессии")
+		writeError(w, http.StatusInternalServerError, "could not read the sessions")
 		return
 	}
 	out := make([]map[string]any, 0, len(recs))
@@ -152,12 +153,12 @@ func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token := bearer(r)
 		if token == "" {
-			writeError(w, http.StatusUnauthorized, "нужен токен")
+			writeError(w, http.StatusUnauthorized, "token required")
 			return
 		}
 		uid, err := s.auth.Verify(token)
 		if err != nil {
-			writeError(w, http.StatusUnauthorized, "токен недействителен")
+			writeError(w, http.StatusUnauthorized, "the token is invalid")
 			return
 		}
 		ctx := context.WithValue(r.Context(), userIDCtxKey{}, uid)

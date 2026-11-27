@@ -1,8 +1,8 @@
 package dnd5e
 
-// skillAbility — какая ability стоит за skill в 5e. Таблица закрыта:
-// неизвестный skill возвращает "", а не «что-нибудь похожее» — это
-// значит «нет проверки», и вызывающий делает fallback на общую ability.
+// skillAbility — which ability backs a skill in 5e. The table is closed:
+// an unknown skill returns "", not "something close" — that means "no check",
+// and the caller falls back to the generic ability.
 var skillAbility = map[string]string{
 	// Str
 	"athletics": "str",
@@ -20,8 +20,8 @@ var skillAbility = map[string]string{
 	"performance": "cha",
 }
 
-// SkillAbility возвращает ability, связанную с данным skill.
-// Для неизвестного skill возвращает пустую строку.
+// SkillAbility returns the ability linked to the given skill.
+// For an unknown skill it returns an empty string.
 func SkillAbility(skill string) string {
 	return skillAbility[skill]
 }

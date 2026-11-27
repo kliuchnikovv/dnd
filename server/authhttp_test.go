@@ -37,8 +37,8 @@ func TestGoogleLoginEndpoint(t *testing.T) {
 		t.Fatalf("код %d тело %q", rec.Code, rec.Body.String())
 	}
 	var out struct {
-		Access  string `json:"access_token"`
-		Refresh string `json:"refresh_token"`
+		Access  string                 `json:"access_token"`
+		Refresh string                 `json:"refresh_token"`
 		User    struct{ Email string } `json:"user"`
 	}
 	json.Unmarshal(rec.Body.Bytes(), &out)

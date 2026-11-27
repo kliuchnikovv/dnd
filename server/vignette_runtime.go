@@ -164,7 +164,7 @@ func (rt *vignetteRuntime) renderIntroLocked(ctx context.Context) string {
 			introSurfaces = append(introSurfaces, s)
 		}
 		introSurfaces = append(introSurfaces, surfaces...)
-		frame := "Опиши холодный вход в сцену: место, положение, атмосферу. Пиши коротко."
+		frame := "Describe the cold entry into the scene: the place, the position, the atmosphere. Keep it short."
 		if out, err := n.Narrate(ctx, rt.scene.Ambient, introSurfaces, nil, frame); err == nil {
 			text = out
 		}
@@ -209,7 +209,7 @@ func (rt *vignetteRuntime) applyInput(ctx context.Context, frameID int, in input
 	}
 	text := strings.TrimSpace(in.Text)
 	if text == "" {
-		return false, "пустой ввод"
+		return false, "empty input"
 	}
 	if frameID != 0 {
 		rt.lastAppliedID = frameID
@@ -265,7 +265,7 @@ func (rt *vignetteRuntime) narrateLocked(ctx context.Context, res vignette.Resul
 	}
 	text, err := vignette.Narrate(ctx, rt.scene, rt.state, res, n, rt.guard)
 	if err != nil {
-		rt.broadcastLocked(errorFrame(rt.nextOutIDLocked(), rt.chatID, "проза хода не удалась: "+err.Error()))
+		rt.broadcastLocked(errorFrame(rt.nextOutIDLocked(), rt.chatID, "the prose of the turn failed: "+err.Error()))
 		return
 	}
 	if strings.TrimSpace(text) == "" {

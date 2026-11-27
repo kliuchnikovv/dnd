@@ -1,21 +1,24 @@
 package vignette
 
-// Судья — ХОЛОДНЫЙ адъюдикатор: превращает свободный ввод игрока в типизированный
-// Ruling, слепой к желанию игрока и к тайне сцены (правды не видит). Ядро потом
-// исполняет вердикт честной костью. idle/делимитер/мета-страховка живут ЗДЕСЬ —
-// как робастность и гигиена (чтобы игрок не проиграл на мусоре/опечатке и чтобы
-// инъекция не доехала до нарратива), а НЕ как защита от враждебного игрока:
-// анти-лик держится конструкцией (Мастер не получает правду), а не этими
-// фильтрами (ADR-0007/0009).
+// The judge is a COLD adjudicator: it turns the player's free input into a
+// typed Ruling, blind to the player's wishes and to the secret of the scene
+// (it does not see the truth). The core then carries out the verdict with an
+// honest die. The idle case / the delimiter / the meta-insurance live HERE —
+// as robustness and hygiene (so the player does not lose on garbage/a typo
+// and so an injection does not reach the narrative), and NOT as protection
+// from a hostile player: anti-leak is held by the construction (the Master
+// does not get the truth), not by these filters (ADR-0007/0009).
 
-// JudgeObject — присутствующий объект сцены (что видно), для сопоставления цели.
+// JudgeObject — a present object of the scene (what is visible), for matching
+// the target.
 type JudgeObject struct {
 	ID   string
 	Name string
 }
 
-// JudgeView — что судья видит: присутствующие объекты, положение, атмосфера,
-// физический контекст. Ни правды, ни закрытых тиров здесь нет.
+// JudgeView — what the judge sees: the present objects, the position, the
+// atmosphere, the physical context. Neither the truth nor the closed tiers
+// are here.
 type JudgeView struct {
 	Objects  []JudgeObject
 	Position string
@@ -24,7 +27,7 @@ type JudgeView struct {
 	Mire     int
 }
 
-// Judge — превращает фразу игрока в Ruling.
+// Judge — turns the player's phrase into a Ruling.
 type Judge interface {
 	Rule(text string, v JudgeView) Ruling
 }

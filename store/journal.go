@@ -6,14 +6,16 @@ import (
 	"sort"
 )
 
-// Журнал действий (ADR-0002). Два потока по назначению: журнал команд — правда
-// реплея, аудит — правда разбора инцидентов. Оба append-only и в форме будущей
-// схемы Postgres: ключ (session_id, seq), интент — jsonb-колонка.
+// Action journal (ADR-0002). Two streams by purpose: the command journal is
+// the truth of the replay, the audit is the truth of incident analysis. Both
+// are append-only and shaped like the future Postgres schema: the key is
+// (session_id, seq), the intent is a jsonb column.
 
 type SessionID string
 
-// CommandStatus — состояние команды. Запись до обработки означает, что строка
-// появляется как pending раньше мутации ядра, а applied ставится после неё.
+// CommandStatus — the state of a command. Writing it before processing means
+// the row appears as pending before the core mutates anything, and applied is
+// set after that.
 type CommandStatus string
 
 const (
@@ -21,18 +23,20 @@ const (
 	CommandApplied CommandStatus = "applied"
 )
 
-// DiceCtx — контекст детерминизма хода: seed сессии и номер хода. Того же
-// броска хватает, чтобы повторить кость: стримы именованы и детерминированы.
+// DiceCtx — the determinism context of a turn: the session seed and the turn
+// number. The same roll is enough to repeat a die: the streams are named and
+// deterministic.
 type DiceCtx struct {
 	Seed int64 `json:"seed"`
 	Turn int   `json:"turn"`
 }
 
-// CommandLogEntry — строка журнала команд.
+// CommandLogEntry — a row of the command journal.
 //
-// Intent лежит сырым JSON, а не структурой: store не импортирует core (стрелка
-// зависимостей однонаправленная), а вторая копия формы интента внутри store
-// разошлась бы с настоящей. В Postgres это jsonb-колонка.
+// Intent lives as raw JSON rather than as a struct: store does not import core
+// (the dependency arrow is one-way), and a second copy of the intent shape
+// inside store would drift from the real one. In Postgres this is a jsonb
+// column.
 type CommandLogEntry struct {
 	SessionID      SessionID       `json:"session_id"`
 	Seq            int             `json:"seq"`
@@ -44,9 +48,10 @@ type CommandLogEntry struct {
 	Status         CommandStatus   `json:"status"`
 }
 
-// AuditEntry — строка аудит-потока: сырой ввод игрока, предложение модели и
-// вердикт ядра. Не источник правды реплея — источник правды разбора: без него
-// инъекцию в --nl нечем отличить от честного хода постфактум.
+// AuditEntry — a row of the audit stream: raw player input, the model's
+// proposal and the core's verdict. Not the source of truth for the replay —
+// the source of truth for analysis: without it an injection into --nl cannot
+// be told apart from an honest turn after the fact.
 type AuditEntry struct {
 	SessionID   SessionID `json:"session_id"`
 	Seq         int       `json:"seq"`
@@ -56,11 +61,11 @@ type AuditEntry struct {
 	CoreVerdict string    `json:"core_verdict"`
 }
 
-// AppendCommand пишет команду как pending и возвращает записанную строку.
-// Порядковый номер назначает стор: порядок реплея не может быть договорённостью
-// вызывающей стороны. Второй результат — добавилась ли строка: при уже
-// известном ключе идемпотентности возвращается существующая запись и false,
-// чтобы реплей хвоста не применил ход дважды.
+// AppendCommand writes a command as pending and returns the stored row. The
+// store assigns the sequence number: the replay order cannot be left to an
+// agreement between caller and store. The second result says whether the row
+// was added: with an already known idempotency key the existing record comes
+// back with false, so that replaying the tail does not apply the turn twice.
 func (db *DB) AppendCommand(e CommandLogEntry) (CommandLogEntry, bool) {
 	if e.IdempotencyKey != "" {
 		for _, have := range db.CommandLog {
@@ -75,8 +80,9 @@ func (db *DB) AppendCommand(e CommandLogEntry) (CommandLogEntry, bool) {
 	return e, true
 }
 
-// nextSeq — следующий номер внутри сессии. Нумерация локальна: чужая сессия не
-// сдвигает порядок этой, иначе многопартийность перепишет прошлые реплеи.
+// nextSeq — the next number within a session. The numbering is local: a
+// foreign session must not shift this one's order, or multi-party play would
+// rewrite past replays.
 func (db *DB) nextSeq(s SessionID) int {
 	max := 0
 	for _, have := range db.CommandLog {
@@ -87,9 +93,10 @@ func (db *DB) nextSeq(s SessionID) int {
 	return max + 1
 }
 
-// MarkApplied переводит команду pending → applied. Повтор — no-op: реплей
-// хвоста обязан быть идемпотентным. Неизвестная команда — ошибка, а не
-// молчаливый дрейф: расхождение журнала с состоянием должно быть слышно сразу.
+// MarkApplied flips a command from pending → applied. A repeat is a no-op:
+// replaying the tail must be idempotent. An unknown command is an error, not
+// a silent drift: a mismatch between the journal and the state must be heard
+// right away.
 func (db *DB) MarkApplied(s SessionID, seq int) error {
 	for i := range db.CommandLog {
 		if db.CommandLog[i].SessionID != s || db.CommandLog[i].Seq != seq {
@@ -98,24 +105,24 @@ func (db *DB) MarkApplied(s SessionID, seq int) error {
 		db.CommandLog[i].Status = CommandApplied
 		return nil
 	}
-	return fmt.Errorf("команда не найдена: сессия %q, seq %d", s, seq)
+	return fmt.Errorf("command not found: session %q, seq %d", s, seq)
 }
 
-// AppendAudit пишет строку аудита. Без проверок и без отказов: аудит не источник
-// правды реплея, и терять его на валидации — терять единственный след
-// недоверенного ввода.
+// AppendAudit writes an audit row. No checks and no rejections: the audit is
+// not the source of truth for the replay, and dropping it during validation
+// would drop the only trace of untrusted input.
 func (db *DB) AppendAudit(e AuditEntry) {
 	db.Audit = append(db.Audit, e)
 }
 
-// Commands — команды сессии в порядке Seq. Append-only слайс — деталь хранения,
-// порядок реплея задаёт номер.
+// Commands — the commands of a session in Seq order. The append-only slice is
+// a storage detail; the number sets the replay order.
 func (db *DB) Commands(s SessionID) []CommandLogEntry {
 	return db.commands(s, func(CommandLogEntry) bool { return true })
 }
 
-// PendingTail — незавершённые команды сессии: то, что нужно доиграть после
-// падения между «записал» и «применил».
+// PendingTail — the unfinished commands of a session: what has to be played
+// out after a crash between "written" and "applied".
 func (db *DB) PendingTail(s SessionID) []CommandLogEntry {
 	return db.commands(s, func(e CommandLogEntry) bool { return e.Status == CommandPending })
 }
@@ -131,7 +138,7 @@ func (db *DB) commands(s SessionID, keep func(CommandLogEntry) bool) []CommandLo
 	return out
 }
 
-// AuditFor — аудит, привязанный к конкретной команде.
+// AuditFor — the audit tied to a specific command.
 func (db *DB) AuditFor(s SessionID, seq int) []AuditEntry {
 	var out []AuditEntry
 	for _, e := range db.Audit {

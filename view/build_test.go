@@ -17,8 +17,8 @@ func TestAffordanceLabelForConversationalVerbs(t *testing.T) {
 		check core.VerbClass
 		want  string
 	}{
-		{"ask_about", core.ClassSocial, "поговорить о другом [общение]"},
-		{"threaten_verbally", core.ClassSocial, "надавить [общение]"},
+		{"ask_about", core.ClassSocial, "talk about something else [talk]"},
+		{"threaten_verbally", core.ClassSocial, "press [talk]"},
 	}
 	for _, c := range cases {
 		a := core.Affordance{Intent: core.Intent{Verb: c.verb, Args: core.Args{Target: "e_bern"}}, Check: c.check}
@@ -95,7 +95,7 @@ func TestBuildMapsResolution(t *testing.T) {
 		Class:  core.OutcomeSuccess,
 		Margin: 3,
 		Log: core.RollLog{Die: 20, Threshold: 12,
-			Terms: []core.RollTerm{{Name: "расследование", Value: 2}}},
+			Terms: []core.RollTerm{{Name: "investigation", Value: 2}}},
 	}}
 	tv := Build(g, res, nil, noRule, noScenario, "")
 	if tv.Resolution == nil {
@@ -105,11 +105,11 @@ func TestBuildMapsResolution(t *testing.T) {
 	if r.Target != 12 || r.Margin != 3 {
 		t.Errorf("цель/маржа: %+v", r)
 	}
-	if len(r.Terms) != 1 || r.Terms[0].Label != "расследование" || r.Terms[0].Value != 2 {
+	if len(r.Terms) != 1 || r.Terms[0].Label != "investigation" || r.Terms[0].Value != 2 {
 		t.Errorf("термы: %+v", r.Terms)
 	}
 	if r.Outcome.Tier != "success" || r.Outcome.Label != core.OutcomeSuccess.String() {
-		t.Errorf("исход: %+v", r.Outcome)
+		t.Errorf("outcome: %+v", r.Outcome)
 	}
 }
 
@@ -228,7 +228,7 @@ func TestBuildRoutesObjectiveToAdventurePanelByScenarioKind(t *testing.T) {
 // objectiveOf при рефакторинге условия.
 func TestBuildDeductionUnaffectedByAdventureRouting(t *testing.T) {
 	g := buildGame(t)
-	sc := fakeScenario{panel: &Panel{Kind: "deduction", Title: "Досье"}}
+	sc := fakeScenario{panel: &Panel{Kind: "deduction", Title: "Dossier"}}
 	tv := Build(g, core.TurnResult{}, nil, noRule, sc, "")
 	if tv.Objective == nil || tv.Objective.Kind != "deduction" {
 		t.Errorf("детективная панель не пришла от sc.Objective: %+v", tv.Objective)

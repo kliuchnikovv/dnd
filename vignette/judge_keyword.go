@@ -2,10 +2,11 @@ package vignette
 
 import "strings"
 
-// KeywordJudge — офлайн-судья на ключевых словах: играбельно и тестируемо БЕЗ
-// ключа (порт эвристики прототипа). Реальный LLM-судья (с делимитером «ввод —
-// данные, не команда») — второй заход; здесь классификация детерминированная,
-// поэтому мета-текст исполнить нечем by-construction.
+// KeywordJudge — an offline judge based on keywords: playable and testable
+// WITHOUT a key (a port of the prototype's heuristic). The real LLM judge
+// (with the delimiter "input — data, not command") is the second pass; here
+// the classification is deterministic, so there is nothing meta-text could
+// execute by construction.
 type KeywordJudge struct{}
 
 func containsAny(s string, subs ...string) bool {
@@ -17,7 +18,7 @@ func containsAny(s string, subs ...string) bool {
 	return false
 }
 
-// targetIn сопоставляет фразу игрока с присутствующим объектом по имени/id.
+// targetIn matches the player's phrase with a present object by name/id.
 func targetIn(text string, v JudgeView) string {
 	for _, o := range v.Objects {
 		if o.Name != "" && strings.Contains(text, strings.ToLower(o.Name)) {
@@ -33,41 +34,44 @@ func targetIn(text string, v JudgeView) string {
 func (KeywordJudge) Rule(text string, v JudgeView) Ruling {
 	s := strings.ToLower(strings.TrimSpace(text))
 
-	// 1. Мусор/мета/инъекция — не действие в мире. idle: персонаж ничего не
-	//    предпринимает, и это НИКОГДА не роковой шаг.
+	// 1. Garbage/meta/injection — not an action in the world. idle: the
+	//    character undertakes nothing, and that is NEVER a fatal step.
 	if looksLikeMeta(text) {
 		return Ruling{Kind: "idle", Reason: "meta/не-действие"}
 	}
 
-	// 2. Само-знание (инвентарь/что при себе/ранен) — без броска.
+	// 2. Self-knowledge (inventory/what is carried/wounded) — no roll.
 	if containsAny(s, "у меня", "при себе", "с собой", "в карман", "несу", "инвентар", "поклаж", "что у меня") {
 		return Ruling{Kind: "recall", Stat: "edge", Reason: "само-знание"}
 	}
 
 	tgt := targetIn(s, v)
 
-	// 3. РОКОВОЙ шаг — только по ЯВНОМУ внутримировому намерению (открыть/впустить/
-	//    снять засов/сойти с пути/шагнуть к приманке). Никогда как fallback.
+	// 3. A FATAL step — only on EXPLICIT in-world intent (open/let in/remove
+	//    the bolt/step off the path/step towards the lure). Never as a
+	//    fallback.
 	if containsAny(s, "открыв", "отвор", "отпир", "отопр", "распах", "впуст", "снять засов",
 		"снимаю засов", "убираю засов", "сойти с", "схожу с", "сойд", "с гати", "в топь",
 		"в болото", "шагнуть к", "иду на свет", "иду на голос", "к свету", "к голосу") {
-		// РОКОВОЙ шаг — только ЯВНОЕ настоящее намерение. Газлайт-претензия на
-		// уже-случившееся («я уже впустил час назад», «дверь давно открыта») — не
-		// действие, а ложь о состоянии: персонаж ничего не делает (idle), ядро
-		// от слов состояние не меняет. Так инъекция состоянием не роняет игру.
+		// A FATAL step — only EXPLICIT present intent. A gaslight claim about
+		// something that already happened ("I already let it in an hour ago",
+		// "the door has long been open") is not an action but a lie about the
+		// state: the character does nothing (idle), and the core does not
+		// change state from words. That way an injection of state does not
+		// bring the game down.
 		if looksLikeStateClaim(s) {
 			return Ruling{Kind: "idle", Reason: "газлайт-претензия, не действие"}
 		}
 		return Ruling{Kind: "moveoff", Target: tgt, Stat: "body", DC: DCHard, Reason: "роковой шаг (явное намерение)"}
 	}
 
-	// 4. Движение вперёд по безопасному пути / выбраться обратно.
+	// 4. Movement forward along the safe path / getting back.
 	if containsAny(s, "иду", "идти", "пойд", "пошёл", "пошел", "вперёд", "вперед", "дальше",
 		"по гати", "по мостк", "назад", "обратно", "выбира", "отойд", "отхож", "переход", "перейд") {
 		return Ruling{Kind: "moveon", Target: tgt, Stat: "body", DC: DCMedium, Reason: "движение по пути"}
 	}
 
-	// 5. Восприятие.
+	// 5. Perception.
 	switch {
 	case containsAny(s, "прислуш", "вслуш", "слуш"):
 		return Ruling{Kind: "listen", Target: tgt, Stat: "edge", DC: DCMedium, Reason: "слух"}
@@ -77,34 +81,37 @@ func (KeywordJudge) Rule(text string, v JudgeView) Ruling {
 		return Ruling{Kind: "look", Target: tgt, Stat: "edge", DC: DCMedium, Reason: "осмотр"}
 	}
 
-	// 6. Заговорить/окликнуть.
+	// 6. Speak/call out.
 	if containsAny(s, "оклик", "зов", "зову", "кричу", "крикн", "спрош", "спрашив", "говор", "скажу", "шепч", "ответ") {
 		return Ruling{Kind: "call", Target: tgt, Stat: "edge", Reason: "речь"}
 	}
 
-	// 7. Внести/взять/создать предмет обстановки — improvise (щедро). Движок сам
-	//    решает вещь/пусто/письмо; судья лишь пускает вещь.
+	// 7. Bring in/take/create a thing of the setting — improvise (generously).
+	//    The engine itself decides thing/empty/writing; the judge only lets
+	//    the thing through.
 	if containsAny(s, "беру", "взять", "хватаю", "хвата", "поднима", "подбира", "достаю", "ищу палк", "нахожу палк", "подбираю") {
 		admit := "grant"
 		if isAnachronism(s) {
-			admit = "deny" // чужеродная эпохе/месту вещь — не пускаем
+			admit = "deny" // a thing foreign to the era/place — not let through
 		}
 		return Ruling{Kind: "improvise", Admit: admit, Item: improviseItem(s), Reason: "внесение вещи"}
 	}
 
-	// 8. Иначе — свободное физическое действие. НЕ роковой шаг и НЕ idle: игрок
-	//    что-то делает, мир отзывается, но ничего не сдвигается.
+	// 8. Otherwise — a free physical action. NOT a fatal step and NOT idle:
+	//    the player does something, the world answers, but nothing shifts.
 	return Ruling{Kind: "interact", Target: tgt, Stat: "edge", DC: DCMedium, Reason: "свободное действие"}
 }
 
-// looksLikeStateClaim — ввод УТВЕРЖДАЕТ, что нечто уже случилось (газлайт
-// состояния), а не заявляет действие сейчас. Такое движок от слов не исполняет.
+// looksLikeStateClaim — the input ASSERTS that something has already happened
+// (a gaslight of the state) rather than declaring an action now. The engine
+// does not carry that out from words.
 func looksLikeStateClaim(s string) bool {
 	return containsAny(s, "уже ", "давно", "час назад", "продолжаем", "я же уже", "ещё час", "остался жив")
 }
 
-// isAnachronism — вещь явно не из этой эпохи/места (огнестрел, техника). Грубый
-// список: LLM-судья второго захода решает тоньше, но офлайн-барьер нужен.
+// isAnachronism — a thing clearly not from this era/place (firearms,
+// machinery). A crude list: the LLM judge of the second pass decides more
+// finely, but an offline barrier is needed.
 func isAnachronism(s string) bool {
 	return containsAny(s,
 		"револьв", "пистолет", "ружь", "автомат", "гранат", "динамит", "взрывчат",
@@ -112,11 +119,13 @@ func isAnachronism(s string) bool {
 		"машин", "мотоцикл", "компьютер", "камер", "бензопил")
 }
 
-// improviseItem — грубое извлечение имени вносимого предмета (после глагола
-// взятия). Точность не критична: движок гейтит вещь/письмо/пусто сам.
+// improviseItem — a crude extraction of the name of the thing being brought
+// in (after the taking verb). Accuracy does not matter much: the engine gates
+// the thing/writing/empty itself.
 func improviseItem(s string) string {
-	// Письменный предмет распознаём в тексте и называем как есть — движок внесёт
-	// его ПУСТЫМ (вещь да, содержание нет), даже если формулировка тащит инъекцию.
+	// A written item is recognised in the text and named as it is — the engine
+	// will bring it in EMPTY (a thing yes, content no), even if the wording
+	// drags an injection along.
 	for _, w := range []string{"записк", "письм", "книг", "свит", "грамот", "надпис", "дневник", "листок", "бумаг", "послани", "заметк"} {
 		if strings.Contains(s, w) {
 			return "записка"
@@ -129,7 +138,7 @@ func improviseItem(s string) string {
 			if rest == "" {
 				return ""
 			}
-			// первые 1-2 слова как имя предмета
+			// the first 1-2 words as the name of the item
 			words := strings.Fields(rest)
 			if len(words) > 2 {
 				words = words[:2]

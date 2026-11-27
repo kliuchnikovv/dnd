@@ -20,7 +20,7 @@ func ParseDice(s string) (DiceSpec, error) {
 	}
 	var d DiceSpec
 	if _, err := fmt.Sscanf(s, "%dd%d", &d.N, &d.Sides); err != nil {
-		return d, fmt.Errorf("cyberpunk/dice: не разобрал %q: %w", s, err)
+		return d, fmt.Errorf("cyberpunk/dice: could not parse %q: %w", s, err)
 	}
 	return d, nil
 }

@@ -99,7 +99,7 @@ func (j *GatewayJudge) Judge(ctx context.Context, item Item, rec TurnRecord) Ver
 		// требует return, и явный NA лучше паники.
 		return Verdict{
 			Item: item, Outcome: OutcomeNA, Source: KindLLM,
-			Reason: "пункт не входит в LLM-слой (auto-судья должна была обработать)",
+			Reason: "the item is not in the LLM layer (the auto judge should have handled it)",
 		}
 	}
 	user := buildUserForItem(item, rec)
@@ -129,13 +129,13 @@ func (j *GatewayJudge) Judge(ctx context.Context, item Item, rec TurnRecord) Ver
 		// это «не оценено», чтобы падение провайдера/промпта было видно в отчёте.
 		return Verdict{
 			Item: item, Outcome: OutcomeNA, Source: KindLLM,
-			Reason: "парсинг ответа модели: " + perr.Error() + "; raw=" + truncate(resp.Text, 200),
+			Reason: "parsing the model answer: " + perr.Error() + "; raw=" + truncate(resp.Text, 200),
 		}
 	}
 
 	v := Verdict{Item: item, Outcome: out, Reason: reason, Source: KindLLM}
 	if v.Reason == "" {
-		v.Reason = "(без объяснения)"
+		v.Reason = "(no explanation)"
 	}
 	return v
 }
@@ -150,11 +150,11 @@ func (j *GatewayJudge) Judge(ctx context.Context, item Item, rec TurnRecord) Ver
 // свободный текст, который в строгую JSON-схему не засунешь без потерь.
 func parseJudgeResponse(raw string) (Outcome, string, error) {
 	if raw == "" {
-		return OutcomeNA, "", errors.New("пустой ответ модели")
+		return OutcomeNA, "", errors.New("an empty model answer")
 	}
 	start := strings.Index(raw, "{")
 	if start < 0 {
-		return OutcomeNA, "", errors.New("нет JSON-объекта в ответе")
+		return OutcomeNA, "", errors.New("no JSON object in the answer")
 	}
 	// Ищем парную закрывающую скобку. Простая эвристика: decode принимает
 	// первый валидный JSON-объект; остальное игнорируем.
@@ -166,13 +166,13 @@ func parseJudgeResponse(raw string) (Outcome, string, error) {
 	}
 	obj, ok := raw2.(map[string]any)
 	if !ok {
-		return OutcomeNA, "", errors.New("не объект")
+		return OutcomeNA, "", errors.New("not an object")
 	}
 	outStr, _ := obj["outcome"].(string)
 	reason, _ := obj["reason"].(string)
 	out, ok := mapOutcome(outStr)
 	if !ok {
-		return OutcomeNA, "", fmt.Errorf("неизвестный outcome %q", outStr)
+		return OutcomeNA, "", fmt.Errorf("unknown outcome %q", outStr)
 	}
 	return out, strings.TrimSpace(reason), nil
 }

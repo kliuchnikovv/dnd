@@ -2,8 +2,8 @@ package threshold
 
 import "github.com/kliuchnikovv/dnd/core"
 
-// System реализует core.RuleSystem. Resolve — чистая функция от
-// (Intent, SceneView, Dice): никакого состояния между вызовами.
+// System implements core.RuleSystem. Resolve is a pure function of
+// (Intent, SceneView, Dice): no state between calls.
 type System struct{}
 
 func New() *System { return &System{} }
@@ -11,16 +11,17 @@ func New() *System { return &System{} }
 func (s *System) Resolve(in core.Intent, view core.SceneView, d core.Dice) core.Resolution {
 	def := core.Verbs[in.Verb]
 
-	// Глагол без броска просто удаётся. Кость не трогаем: сдвиг стрима здесь
-	// сломал бы воспроизводимость прогона по seed.
+	// A verb without a roll simply succeeds. The die is left alone: shifting
+	// the stream here would break the reproducibility of a seeded run.
 	//
-	// Переход сюда же. «Ты не дошёл до соседнего дома» — не выбор и не цена, а
-	// сбой: игрок остаётся там, где не собирался, и всё, что он планировал
-	// дальше, разъезжается.
+	// The move lands here too. "You never reached the neighbouring house" is
+	// neither a choice nor a price, but a failure: the player stays where
+	// they did not mean to be, and everything they had planned further on
+	// falls apart.
 	//
-	// Недружелюбный свидетель — не противодействие. В M1a переходу физически
-	// мешать некому: боя нет, погони нет. Уход из-под опасности — это flee, и
-	// он бросается по-прежнему.
+	// An unfriendly witness is not opposition. In M1a there is nobody to
+	// physically obstruct a move: no combat, no chase. Getting out from under
+	// danger is flee, and it is rolled as before.
 	if !def.Rolls || in.Verb == "move_zone" {
 		return core.Resolution{Class: core.OutcomeSuccess, Margin: 0}
 	}
@@ -31,8 +32,8 @@ func (s *System) Resolve(in core.Intent, view core.SceneView, d core.Dice) core.
 	sit := Situational(in, view)
 	th := ThresholdFor(DifficultyFor(in, view))
 
-	// push — заявка игрока: одно очко grit за +2. Решение принимается до
-	// броска, и в этом вся его цена.
+	// push — a player request: one point of grit for +2. The decision is made
+	// before the roll, and that is the whole of its cost.
 	push := 0
 	if in.Push && view.Grit > 0 {
 		push = PushValue
@@ -56,9 +57,9 @@ func (s *System) Resolve(in core.Intent, view core.SceneView, d core.Dice) core.
 		Log: core.RollLog{
 			Die: die, Total: total, Threshold: th,
 			Terms: []core.RollTerm{
-				{Name: "атрибут", Value: attr},
-				{Name: "тег", Value: tag},
-				{Name: "ситуация", Value: sit},
+				{Name: "attribute", Value: attr},
+				{Name: "tag", Value: tag},
+				{Name: "situation", Value: sit},
 				{Name: "push", Value: push},
 			},
 		},

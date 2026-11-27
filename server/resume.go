@@ -37,7 +37,7 @@ func (rt *sessionRuntime) attach() *subscriber {
 	// История: не канон — при ошибке чтения продолжаем без неё, но слышимо.
 	entries, err := rt.store.Transcript(context.Background(), store.SessionID(rt.chatID))
 	if err != nil {
-		log.Printf("лента: чтение при коннекте не удалось: %v", err)
+		log.Printf("feed: reading on connect failed: %v", err)
 	} else if len(entries) > 0 {
 		sub.out <- rt.transcriptFrameLocked(entries)
 	}
@@ -81,4 +81,3 @@ func (rt *sessionRuntime) deltaFrameLocked(text string, ix int) Frame {
 	return newFrame(rt.nextOutIDLocked(), rt.chatID, ChannelChat,
 		KindData, OpMessage, textDelta{Type: "text", Delta: text, IX: ix})
 }
-

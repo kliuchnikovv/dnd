@@ -2,8 +2,8 @@ package dnd5e
 
 import "github.com/kliuchnikovv/dnd/core"
 
-// System реализует core.RuleSystem — лёгкое подмножество 5e: check, attack,
-// save. Никакого состояния между вызовами.
+// System implements core.RuleSystem — a light subset of 5e: check, attack,
+// save. No state between calls.
 type System struct{}
 
 func New() *System { return &System{} }
@@ -11,8 +11,8 @@ func New() *System { return &System{} }
 func (s *System) Resolve(in core.Intent, view core.SceneView, d core.Dice) core.Resolution {
 	def := core.Verbs[in.Verb]
 
-	// Глагол без броска просто удаётся — как и в threshold.System.Resolve:
-	// это свойство глагола, а не системы правил.
+	// A verb without a roll simply succeeds — as in threshold.System.Resolve:
+	// that is a property of the verb, not of the ruleset.
 	if !def.Rolls || in.Verb == "move_zone" {
 		return core.Resolution{Class: core.OutcomeSuccess}
 	}
@@ -28,7 +28,7 @@ func (s *System) Resolve(in core.Intent, view core.SceneView, d core.Dice) core.
 	}
 }
 
-// rollD20 бросает 1d20 через шов core.Dice: Roll(n, sides) с n=1.
+// rollD20 rolls 1d20 through the core.Dice seam: Roll(n, sides) with n=1.
 func rollD20(d core.Dice) int { return d.Roll(1, 20) }
 
 func resolveCheck(s Sheet, in core.Intent, view core.SceneView, d core.Dice) core.Resolution {
@@ -39,8 +39,8 @@ func resolveCheck(s Sheet, in core.Intent, view core.SceneView, d core.Dice) cor
 
 func resolveAttack(s Sheet, in core.Intent, view core.SceneView, d core.Dice) core.Resolution {
 	if len(s.Weapons) == 0 {
-		// Нет оружия в листе — атака промахивается сама собой, без броска.
-		// Выбор оружия из нескольких — задача авторства кейса (MVP: первое).
+		// No weapon on the sheet — the attack misses on its own, without a roll.
+		// Picking one of several weapons is the case author's job (MVP: the first).
 		return core.Resolution{Class: core.OutcomeFail}
 	}
 	w := s.Weapons[0]
@@ -55,10 +55,10 @@ func resolveAttack(s Sheet, in core.Intent, view core.SceneView, d core.Dice) co
 		total += d.Roll(n, sp.Sides)
 		return total
 	})
-	// Урон сам себя не применяет: Damage — витрина для показа, а фактическое
-	// изменение HP идёт мутацией по общему доверенному пути (applyMutations),
-	// как и всё остальное состояние боя. Без неё Apply(attack) никогда не
-	// трогал бы HP цели.
+	// Damage does not apply itself: Damage is a display surface, while the
+	// actual HP change goes through a mutation on the shared trusted path
+	// (applyMutations), as does all other combat state. Without it,
+	// Apply(attack) would never touch the target's HP.
 	if res.Damage > 0 && in.Args.Target != "" {
 		res.Mutations = append(res.Mutations, core.Mutation{
 			Kind: core.MutHPDelta, Target: string(in.Args.Target), Amount: -res.Damage,
@@ -71,36 +71,36 @@ func resolveSave(s Sheet, in core.Intent, view core.SceneView, d core.Dice) core
 	return save(s, view.SaveAbility, view.DC, rollD20(d))
 }
 
-// verbSkill — какой skill проверяет глагол по умолчанию, если интент не
-// называет его явно. Таблица закрыта и намеренно небольшая: расширять её —
-// задача данных дела (case.json), а не резолвера.
+// verbSkill — which skill a verb checks by default when the intent does not
+// name one explicitly. The table is closed and deliberately small: extending
+// it is the job of case data (case.json), not of the resolver.
 var verbSkill = map[core.Verb]string{
-	"sneak":        "stealth",
-	"hide":         "stealth",
-	"pick":         "sleight_of_hand",
-	"pick_lock":    "thieves_tools",
-	"disarm_trap":  "thieves_tools",
-	"detect_trap":  "perception",
-	"flee":         "acrobatics",
-	"recall":       "history",
-	"persuade":     "persuasion",
-	"intimidate":   "intimidation",
-	"command":      "intimidation",
-	"search":       "investigation",
-	"examine":      "investigation",
-	"question":     "insight",
+	"sneak":       "stealth",
+	"hide":        "stealth",
+	"pick":        "sleight_of_hand",
+	"pick_lock":   "thieves_tools",
+	"disarm_trap": "thieves_tools",
+	"detect_trap": "perception",
+	"flee":        "acrobatics",
+	"recall":      "history",
+	"persuade":    "persuasion",
+	"intimidate":  "intimidation",
+	"command":     "intimidation",
+	"search":      "investigation",
+	"examine":     "investigation",
+	"question":    "insight",
 }
 
-// SkillOfVerb возвращает skill, связанный с глаголом по умолчанию.
-// Для неизвестного глагола — пустую строку: check тогда бросает голый d20
-// без ability-бонуса и без prof.
+// SkillOfVerb returns the skill linked to a verb by default.
+// For an unknown verb — an empty string: check then rolls a bare d20
+// without an ability bonus and without proficiency.
 func SkillOfVerb(v core.Verb) string {
 	return verbSkill[v]
 }
 
-// DCOfIntent — сложность проверки для данного интента. Явно проставленный
-// SceneView.DC приоритетнее: это то, что авторство кейса уже решило.
-// Иначе — CheckDC (данные "checks:" из case.json), потом DefaultDC.
+// DCOfIntent — the check difficulty for a given intent. An explicit
+// SceneView.DC takes priority: that is what the case author already decided.
+// Otherwise — CheckDC (the "checks:" data from case.json), then DefaultDC.
 func DCOfIntent(in core.Intent, view core.SceneView) int {
 	if view.DC != 0 {
 		return view.DC
