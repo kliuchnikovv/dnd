@@ -120,11 +120,15 @@ func TestOnlyActorMayTellPlaces(t *testing.T) {
 
 // Порядок гейтов виден на MutWorldEvent: куратор проходит капабилити и
 // упирается в ядро, нарратор не проходит уже гейт. Пройти обязаны оба.
+//
+// Ядро отказывает не потому, что обработчика нет, — он есть: отказ приходит
+// из инварианта (у события нет темы и текста), а не из границы
+// ответственности. Это разные отказы, и их надо различать.
 func TestWorldEventPassesGateAndStopsInCore(t *testing.T) {
 	g := game()
 	_, ref := Mutation(g, llm.RoleWorldsmith, core.Mutation{Kind: core.MutWorldEvent, Target: "n_quay"})
 	if !ref.Refused() {
-		t.Fatal("событие мира применилось без обработчика")
+		t.Fatal("событие мира без темы и текста применилось")
 	}
 	if ref.Reason == RefusalNotAllowed {
 		t.Error("куратор не прошёл капабилити-гейт — а он вправе предлагать событие мира")

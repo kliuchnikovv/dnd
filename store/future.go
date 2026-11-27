@@ -6,6 +6,10 @@ import "encoding/json"
 // table costs nothing, a migration later costs a lot. None of them is read by
 // the engine — they hold the shape of the future schema, so that the move to
 // Postgres stays a mechanical INSERT.
+//
+// The world layer (store/world.go) has since filled in the rows the worker
+// needs: WorldEvent, OutboxMessage and the world itself. What stays here is
+// what the world worker does not own: the case row and the region.
 
 type (
 	RegionID string
@@ -42,21 +46,5 @@ type Region struct {
 	Kind string   `json:"kind"`
 }
 
-// WorldEvent — what happened in the shared world and is visible to other
-// parties.
-type WorldEvent struct {
-	ID       EventID  `json:"id"`
-	RegionID RegionID `json:"region_id"`
-	Kind     string   `json:"kind"`
-	Payload  json.RawMessage
-	At       int `json:"at"`
-}
-
-// OutboxMessage — an outgoing effect waiting to be delivered. Transactional
-// outbox: the record of an event and its publication must not diverge.
-type OutboxMessage struct {
-	ID        EventID `json:"id"`
-	Topic     string  `json:"topic"`
-	Payload   json.RawMessage
-	Published bool `json:"published"`
-}
+// WorldEvent and OutboxMessage live in store/world.go — the worker owns them
+// now, and their shape grew with it.

@@ -243,10 +243,10 @@ func TestProposedUnknownKindIsRefusedNotIgnored(t *testing.T) {
 	if _, ref := g.ProposeMutation(Mutation{Kind: "выдать_правду", Target: "toke"}); !ref.Refused() {
 		t.Error("незнакомый вид прошёл молча")
 	}
-	// MutWorldEvent объявлен формой, обработчика нет — значит тоже отказ, а не
-	// вид, который «как-нибудь» применится.
+	// MutWorldEvent имеет обработчик, но неполное предложение отвергается:
+	// у события должен быть и мир, и тема, и текст.
 	if _, ref := g.ProposeMutation(Mutation{Kind: MutWorldEvent, Target: "n_quay"}); !ref.Refused() {
-		t.Error("MutWorldEvent применился без обработчика")
+		t.Error("MutWorldEvent без темы и текста прошёл")
 	}
 }
 

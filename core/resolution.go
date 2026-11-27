@@ -126,6 +126,12 @@ type Mutation struct {
 	Condition string
 	// Order — порядок ходов при MutEncounterStart.
 	Order []store.EntityID
+	// Payload — тело события мира для MutWorldEvent: что именно случилось.
+	//
+	// Отдельное поле, а не переиспользование Text: у события есть и тема
+	// (Target), и текст, и они означают разное. Тема — вопрос, текст —
+	// ответ. Смешаны в одном поле, они бы смешались и в мире.
+	Payload string
 }
 
 type RollTerm struct {
