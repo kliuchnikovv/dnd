@@ -19,13 +19,13 @@ import (
 	// Регистрирует архетип "deduction" в реестре сценариев (см. core/scenario.go).
 	_ "github.com/kliuchnikovv/dnd/core/scenarios/deduction"
 	// Регистрирует системы правил в реестре (см. core/ruleset.go).
-	_ "github.com/kliuchnikovv/dnd/rules/threshold"
 	_ "github.com/kliuchnikovv/dnd/rules/dnd5e"
+	_ "github.com/kliuchnikovv/dnd/rules/threshold"
 	// Регистрирует view-меры dnd5e в реестре view-правил (ADR-0010,
 	// спека 2). Импорт разведён с механикой (rules/dnd5e), чтобы ядро и
 	// сценарий-приключение не тянули view в свой транзитивный граф.
-	_ "github.com/kliuchnikovv/dnd/rules/dnd5e/view5e"
 	_ "github.com/kliuchnikovv/dnd/rules/cyberpunk"
+	_ "github.com/kliuchnikovv/dnd/rules/dnd5e/view5e"
 	"github.com/kliuchnikovv/dnd/server"
 )
 
