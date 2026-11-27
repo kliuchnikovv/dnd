@@ -53,12 +53,12 @@ func TestMarkdownHasTableAndSummary(t *testing.T) {
 	rep := sampleReport()
 	md := Markdown(rep)
 	for _, want := range []string{
-		"# Эталон Мастера",
-		"## Сводка по пунктам",
-		"## По ходам",
-		"## Провалы",
-		"## Прозы Мастера",
-		"| Пункт | pass | fail | n/a |",
+		"# The Master etalon",
+		"## Summary by item",
+		"## By turns",
+		"## Failures",
+		"## The Master prose",
+		"| Item | pass | fail | n/a |",
 		"test/model",
 	} {
 		if !strings.Contains(md, want) {
@@ -76,10 +76,10 @@ func TestMarkdownHasTableAndSummary(t *testing.T) {
 func TestMarkdownWithoutProseDropsSection(t *testing.T) {
 	rep := sampleReport()
 	md := mdWithoutProse(rep)
-	if strings.Contains(md, "## Прозы Мастера") {
+	if strings.Contains(md, "## The Master prose") {
 		t.Error("quiet-режим не убрал прозы")
 	}
-	if !strings.Contains(md, "## Сводка по пунктам") {
+	if !strings.Contains(md, "## Summary by item") {
 		t.Error("quiet-режим убрал сводку")
 	}
 }
@@ -171,7 +171,7 @@ func TestEtalonGapsCountsNA(t *testing.T) {
 // В отчёте должен быть блок сравнения с человеком-Мастером.
 func TestMarkdownHasEtalonSection(t *testing.T) {
 	md := Markdown(sampleReport())
-	if !strings.Contains(md, "Нижняя планка") {
+	if !strings.Contains(md, "The lower bar") {
 		t.Error("в отчёте нет блока «Нижняя планка»")
 	}
 }

@@ -39,7 +39,7 @@ func (s *scenario) Victory(g *core.Game) (bool, string) {
 func (s *scenario) Defeat(g *core.Game) (bool, string) {
 	hp := g.DB.Entities[store.EntityID(g.Actor)].HP
 	if hp <= 0 {
-		return true, "герой пал"
+		return true, "the hero fell"
 	}
 	return false, ""
 }
@@ -112,7 +112,7 @@ func entityName(g *core.Game, id store.EntityID) string {
 		return ent.Name
 	}
 	if id == store.EntityID(g.Actor) {
-		return "герой"
+		return "the hero"
 	}
 	return string(id)
 }
@@ -128,7 +128,7 @@ func (s *scenario) NPCTurn(g *core.Game, id store.EntityID) (core.Intent, bool) 
 func SetVictoryOn(sc core.Scenario, spec VictorySpec) error {
 	a, ok := sc.(*scenario)
 	if !ok {
-		return fmt.Errorf("adventure: SetVictoryOn вызван не на adventure-сценарии (%T)", sc)
+		return fmt.Errorf("adventure: SetVictoryOn was called on a non-adventure scenario (%T)", sc)
 	}
 	a.victory = spec
 	return nil

@@ -104,7 +104,7 @@ func arityBrief() string {
 		}
 		key := "nothing"
 		if len(need) > 0 {
-			key = strings.Join(need, " и ")
+			key = strings.Join(need, " and ")
 		}
 		groups[key] = append(groups[key], string(d.Verb))
 	}

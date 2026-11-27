@@ -50,7 +50,7 @@ func EtalonGaps(r *Report) []EtalonGap {
 		for _, item := range turn.Etalon {
 			v, ok := byItem[item]
 			if !ok {
-				out = append(out, EtalonGap{Turn: turn.Index, Item: item, State: "нет вердикта"})
+				out = append(out, EtalonGap{Turn: turn.Index, Item: item, State: "no verdict"})
 				continue
 			}
 			if v.Outcome == rubric.OutcomePass {
@@ -136,23 +136,23 @@ func TotalFails(r *Report) int {
 func Markdown(r *Report) string {
 	var b strings.Builder
 
-	fmt.Fprintf(&b, "# Эталон Мастера — %s\n\n", r.Scenario)
-	fmt.Fprintf(&b, "- **Модель:** %s (%s)\n", r.Model, r.Provider)
-	fmt.Fprintf(&b, "- **Начало:** %s\n", r.StartedAt.Format("2006-01-02 15:04:05 MST"))
-	fmt.Fprintf(&b, "- **Ходов:** %d\n", len(r.Turns))
-	fmt.Fprintf(&b, "- **Провалов:** %d\n\n", TotalFails(r))
+	fmt.Fprintf(&b, "# The Master etalon — %s\n\n", r.Scenario)
+	fmt.Fprintf(&b, "- **Model:** %s (%s)\n", r.Model, r.Provider)
+	fmt.Fprintf(&b, "- **Start:** %s\n", r.StartedAt.Format("2006-01-02 15:04:05 MST"))
+	fmt.Fprintf(&b, "- **Turns:** %d\n", len(r.Turns))
+	fmt.Fprintf(&b, "- **Failures:** %d\n\n", TotalFails(r))
 
 	// Сводка по пунктам.
-	b.WriteString("## Сводка по пунктам\n\n")
-	b.WriteString("| Пункт | pass | fail | n/a |\n|---|---:|---:|---:|\n")
+	b.WriteString("## Summary by item\n\n")
+	b.WriteString("| Item | pass | fail | n/a |\n|---|---:|---:|---:|\n")
 	for _, s := range SummarizeReport(r) {
 		fmt.Fprintf(&b, "| %s | %d | %d | %d |\n", s.Item, s.Pass, s.Fail, s.NA)
 	}
 
 	// Таблица по ходам.
-	b.WriteString("\n## По ходам\n\n")
+	b.WriteString("\n## By turns\n\n")
 	items := rubric.Items()
-	b.WriteString("| # | заявка |")
+	b.WriteString("| # | claim |")
 	for _, it := range items {
 		fmt.Fprintf(&b, " %s |", it)
 	}
@@ -183,9 +183,9 @@ func Markdown(r *Report) string {
 	// знаем» — и прятать такое нельзя.
 	gaps := gapItems(r)
 	if len(gaps) > 0 {
-		b.WriteString("\n### Пробелы оценки\n\n")
-		b.WriteString("Эти пункты применимы к ходам, но не оценены: нет LLM-судьи или модель ответила неразборчиво.\n")
-		b.WriteString("Пока они не закрыты, этал неполон.\n\n")
+		b.WriteString("\n### Gaps in the scoring\n\n")
+		b.WriteString("These items apply to the turns but were not scored: there is no LLM judge, or the model answered unclearly.\n")
+		b.WriteString("Until they are closed, the etalon is incomplete.\n\n")
 		for _, g := range gaps {
 			fmt.Fprintf(&b, "- %s\n", g)
 		}
@@ -195,19 +195,19 @@ func Markdown(r *Report) string {
 	// Эталона), но не вытянуты ИИ-Мастером. Это ответ на «держит ли ИИ
 	// человеческую линию», а не «много ли он набирает».
 	eg := EtalonGaps(r)
-	b.WriteString("\n## Нижняя планка (человек-Мастер vs ИИ)\n\n")
+	b.WriteString("\n## The lower bar (human Master vs AI)\n\n")
 	if len(eg) == 0 {
-		b.WriteString("ИИ-Мастер вытянул все пункты, которые сработали у Мастера-человека.\n")
+		b.WriteString("The AI Master has pulled every item that worked for the human Master.\n")
 	} else {
-		b.WriteString("Эти пункты сработали у Мастера-человека, но ИИ-Мастер их не вытянул:\n\n")
-		b.WriteString("| Ход | Пункт | У ИИ |\n|---:|---|---|\n")
+		b.WriteString("These items worked for the human Master, but the AI Master did not pull them:\n\n")
+		b.WriteString("| Turn | Item | By the AI |\n|---:|---|---|\n")
 		for _, g := range eg {
 			fmt.Fprintf(&b, "| %d | %s | %s |\n", g.Turn, g.Item, g.State)
 		}
 	}
 
 	// Провалы с причинами.
-	b.WriteString("\n## Провалы\n\n")
+	b.WriteString("\n## Failures\n\n")
 	fails := 0
 	for _, turn := range r.Turns {
 		for _, v := range turn.Verdicts {
@@ -215,32 +215,32 @@ func Markdown(r *Report) string {
 				continue
 			}
 			fails++
-			fmt.Fprintf(&b, "### Ход %d — %s\n\n", turn.Index, v.Item)
+			fmt.Fprintf(&b, "### Turn %d — %s\n\n", turn.Index, v.Item)
 			if turn.Input != "" {
-				fmt.Fprintf(&b, "Заявка: %s\n\n", turn.Input)
+				fmt.Fprintf(&b, "Claim: %s\n\n", turn.Input)
 			}
 			fmt.Fprintf(&b, "- %s\n\n", v.Reason)
 		}
 	}
 	if fails == 0 {
-		b.WriteString("Провалов нет.\n")
+		b.WriteString("There are no failures.\n")
 	}
 
 	// Прозы — чтобы отчёт был самодостаточным: видно, ЧТО именно оценено.
-	b.WriteString("\n## Прозы Мастера\n\n")
+	b.WriteString("\n## The Master prose\n\n")
 	for _, turn := range r.Turns {
-		fmt.Fprintf(&b, "### Ход %d\n\n", turn.Index)
+		fmt.Fprintf(&b, "### Turn %d\n\n", turn.Index)
 		if turn.Input != "" {
-			fmt.Fprintf(&b, "**Заявка:** %s\n\n", turn.Input)
+			fmt.Fprintf(&b, "**Claim:** %s\n\n", turn.Input)
 		}
 		if turn.Note != "" {
-			fmt.Fprintf(&b, "**Референс Эталона:** %s\n\n", turn.Note)
+			fmt.Fprintf(&b, "**Etalon reference:** %s\n\n", turn.Note)
 		}
 		if turn.Guard != "" {
-			fmt.Fprintf(&b, "**Страж:** %s\n\n", turn.Guard)
+			fmt.Fprintf(&b, "**Guard:** %s\n\n", turn.Guard)
 		}
 		if turn.Prose == "" {
-			b.WriteString("_(прозы нет)_\n\n")
+			b.WriteString("_(no prose)_\n\n")
 			continue
 		}
 		fmt.Fprintf(&b, "%s\n\n", turn.Prose)
@@ -253,7 +253,7 @@ func Markdown(r *Report) string {
 // где важен вердикт, а не текст.
 func mdWithoutProse(r *Report) string {
 	full := Markdown(r)
-	const marker = "\n## Прозы Мастера\n"
+	const marker = "\n## The Master prose\n"
 	if i := strings.Index(full, marker); i >= 0 {
 		return full[:i]
 	}
@@ -323,7 +323,7 @@ func tableCell(s string) string {
 	s = strings.ReplaceAll(s, "|", "\\|")
 	s = strings.TrimSpace(s)
 	if s == "" {
-		return "_(старт)_"
+		return "_(start)_"
 	}
 	if len([]rune(s)) > 60 {
 		s = string([]rune(s)[:57]) + "…"

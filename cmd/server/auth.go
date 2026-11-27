@@ -20,7 +20,7 @@ import (
 func buildAuth(ctx context.Context, mgr *server.Manager) (svc *auth.Service, devAuth bool) {
 	secret := os.Getenv("JWT_SECRET")
 	if secret == "" {
-		log.Fatalf("JWT_SECRET обязателен: сервер без него открыт для всех")
+		log.Fatalf("JWT_SECRET is required: a server without it is open to everyone")
 	}
 
 	devAuth = os.Getenv("DEV_AUTH") == "1"
@@ -37,12 +37,12 @@ func buildAuth(ctx context.Context, mgr *server.Manager) (svc *auth.Service, dev
 			log.Fatalf("Google verifier: %v", err)
 		}
 		verifier = v
-		log.Printf("авторизация: Google (%d client id)", len(clientIDs))
+		log.Printf("authorization: Google (%d client id)", len(clientIDs))
 	case devAuth:
 		verifier = &auth.FakeVerifier{Err: errors.New("GoogleLogin unavailable: set GOOGLE_CLIENT_ID")}
-		log.Printf("авторизация: только DEV_AUTH (GOOGLE_CLIENT_ID не задан)")
+		log.Printf("authorization: DEV_AUTH only (GOOGLE_CLIENT_ID is not set)")
 	default:
-		log.Fatalf("GOOGLE_CLIENT_ID обязателен (или DEV_AUTH=1 для локального входа)")
+		log.Fatalf("GOOGLE_CLIENT_ID is required (or DEV_AUTH=1 for a local sign-in)")
 	}
 
 	svc = mgr.AuthService(verifier, secret, nil, uuid.NewString)

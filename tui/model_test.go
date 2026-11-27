@@ -305,7 +305,7 @@ func TestNoDebugReasonOverridesGenericMessage(t *testing.T) {
 func TestNoDebugReasonShownWhenRingExistsButEmpty(t *testing.T) {
 	m := newModel(nil, Options{
 		Debug:         NewRing(10),
-		NoDebugReason: "дамп обмена выключен: здесь только внештатные сообщения, для полного дампа запустите с -debug-llm",
+		NoDebugReason: "the exchange dump is off: only off-schedule messages are here, for the full dump, start with -debug-llm",
 	})
 	m.debugOpen = true
 	if got := m.debugText(); got != m.opts.NoDebugReason {
@@ -357,7 +357,7 @@ func TestDebugPaneIsLabelled(t *testing.T) {
 	if !m.debugOpen {
 		t.Fatal("панель не открылась")
 	}
-	if got := m.view.View(); !strings.Contains(got, "обмен с моделью") {
+	if got := m.view.View(); !strings.Contains(got, "model exchange") {
 		t.Errorf("панель без заголовка:\n%s", got)
 	}
 }

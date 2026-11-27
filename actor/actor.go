@@ -193,11 +193,11 @@ func schemaFor(talks []Topic, roads []Known) map[string]any {
 		"required":             []string{"line"},
 		"properties": map[string]any{
 			"line": map[string]any{"type": "string",
-				"description": "одна-две фразы: только слова вслух, без ремарок и без тире"},
+				"description": "one or two sentences: only the words aloud, without stage directions and without a dash"},
 			"needs": map[string]any{"type": "array", "items": map[string]any{"type": "string"},
-				"description": "о чём спрашивают, чего ты не знаешь; Мастер ответит"},
+				"description": "what you are asked about and do not know; the Master will answer"},
 			"hinting_secret": map[string]any{"type": "boolean",
-				"description": "ты дал понять, что знаешь нечто, но не сказал что"},
+				"description": "you hinted that you know something, but did not say what"},
 			"topic":      topicField(talks),
 			"told_place": enumOrEmptyPlaces(roads),
 		},
@@ -213,7 +213,7 @@ func enumOrEmptyPlaces(roads []Known) map[string]any {
 		ids = append(ids, r.ID)
 	}
 	return map[string]any{"type": "string", "enum": ids,
-		"description": "место, о котором ты рассказал, как туда попасть; пусто, если не рассказывал"}
+		"description": "the place you described how to reach; empty if you did not describe any"}
 }
 
 // Topic — a note about what the character knows. The identifier is needed so
@@ -242,7 +242,7 @@ func topicByID(t []Topic, id string) (Topic, bool) {
 
 func topicField(talks []Topic) map[string]any {
 	f := map[string]any{"type": "string",
-		"description": "id твоей темы, если ты её поднял"}
+		"description": "the id of your topic, if you raised it"}
 	if ids := topicIDs(talks); len(ids) > 0 {
 		f["enum"] = ids
 	}
@@ -402,7 +402,7 @@ func (a *Actor) finish(ctx context.Context, s Speaker, sit Situation, out Reply,
 		return line, nil
 	}
 	if out.Line == "" {
-		return a.floor(ctx, s, sit, req, "модель вернула пустую строку"), nil
+		return a.floor(ctx, s, sit, req, "the model returned an empty line"), nil
 	}
 	if len([]rune(out.Line)) > maxLine {
 		// Trim at a sentence boundary rather than discarding entirely. Live run:
@@ -416,11 +416,11 @@ func (a *Actor) finish(ctx context.Context, s Speaker, sit Situation, out Reply,
 		trimmed := trimToSentence(out.Line, maxLine)
 		if trimmed == "" {
 			return a.floor(ctx, s, sit, req, fmt.Sprintf(
-				"реплика длиннее предела (%d знаков против %d) и не режется по фразе",
+				"the line is longer than the limit (%d characters against %d) and does not trim by sentence",
 				len([]rune(out.Line)), maxLine)), nil
 		}
 		if a.notify != nil {
-			a.notify(fmt.Sprintf("реплика обрезана по фразе: %d знаков против %d",
+			a.notify(fmt.Sprintf("the line was trimmed by sentence: %d characters against %d",
 				len([]rune(out.Line)), maxLine))
 		}
 		out.Line = trimmed
@@ -433,7 +433,7 @@ func (a *Actor) finish(ctx context.Context, s Speaker, sit Situation, out Reply,
 	if err != nil {
 		// A check failure is treated as a refusal: better pale and truthful than
 		// vivid with an invented farmer.
-		return a.floor(ctx, s, sit, req, "проверка на утечку не отработала: "+err.Error()), nil
+		return a.floor(ctx, s, sit, req, "the leak check did not work: "+err.Error()), nil
 	}
 	if v.OK {
 		return told(out.Line)
@@ -445,18 +445,18 @@ func (a *Actor) finish(ctx context.Context, s Speaker, sit Situation, out Reply,
 	// changes.
 	fixed, err := a.repair(ctx, s, sit, out.Line, v.What, v.ContradictsState, req)
 	if err != nil || fixed == "" {
-		reason := "утечка не починилась (" + v.What + "): ремонт вернул пустое"
+		reason := "the leak was not fixed (" + v.What + "): the repair returned nothing"
 		if err != nil {
-			reason = "утечка не починилась (" + v.What + "): " + err.Error()
+			reason = "the leak was not fixed (" + v.What + "): " + err.Error()
 		}
 		return a.floor(ctx, s, sit, req, reason), nil
 	}
 	// The repaired line is checked again: repair may substitute a second fabrication
 	// for the first, and one round here is also one round.
 	if v2, err := a.guard.Check(ctx, fixed, material, sit.State, req); err != nil || !v2.OK {
-		reason := "утечка после ремонта (" + v.What + " → " + v2.What + ")"
+		reason := "leak after the repair (" + v.What + " → " + v2.What + ")"
 		if err != nil {
-			reason = "перепроверка после ремонта не отработала: " + err.Error()
+			reason = "the re-check after the repair did not work: " + err.Error()
 		}
 		return a.floor(ctx, s, sit, req, reason), nil
 	}
@@ -493,20 +493,20 @@ func (a *Actor) repair(ctx context.Context, s Speaker, sit Situation,
 	req.MaxTokens = 400
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "Ты — %s.\nТвой голос: %s\n", s.Name, s.Voice)
-	fmt.Fprintf(&b, "\nТы сказал: %s\n", line)
+	fmt.Fprintf(&b, "You are %s.\nYour voice: %s\n", s.Name, s.Voice)
+	fmt.Fprintf(&b, "\nYou said: %s\n", line)
 	if what != "" {
 		if stateContradiction {
-			fmt.Fprintf(&b, "Вот это на самом деле не так — не утверждай этого: %s\n", what)
+			fmt.Fprintf(&b, "This is not actually true — do not assert it: %s\n", what)
 		} else {
-			fmt.Fprintf(&b, "Придумано вот это, и этого быть не может: %s\n", what)
+			fmt.Fprintf(&b, "This has been invented, and it cannot be: %s\n", what)
 		}
 	}
 	if sit.PlayerText != "" {
-		fmt.Fprintf(&b, "\nТебе говорили: %s\n", sit.PlayerText)
+		fmt.Fprintf(&b, "\nYou were told: %s\n", sit.PlayerText)
 	}
 	if len(sit.Scene) > 0 {
-		b.WriteString("\nОбстановка — о ней можно свободно:\n")
+		b.WriteString("\nThe surroundings — about them you may speak freely:\n")
 		for _, sc := range sit.Scene {
 			b.WriteString("  " + sc + "\n")
 		}
@@ -548,11 +548,11 @@ func (a *Actor) floor(ctx context.Context, s Speaker, sit Situation, req llm.Req
 	// a boy, and a widow.
 	voiced, ok := a.voiceFloor(ctx, s, sit, req, tmpl)
 	if a.notify != nil {
-		how := "шаблоном"
+		how := "with a template"
 		if ok {
-			how = "озвучена голосом персонажа"
+			how = "voiced in the character's voice"
 		}
-		a.notify("реплика заменена заглушкой (" + how + "): " + reason)
+		a.notify("the line was replaced by a fallback (" + how + "): " + reason)
 	}
 	if ok {
 		return voiced
@@ -580,12 +580,12 @@ func (a *Actor) voiceFloor(ctx context.Context, s Speaker, sit Situation,
 	fmt.Fprintf(&b, "Ты — %s.\nТвой голос: %s\nТвоё отношение к этим людям: %s.\n",
 		s.Name, s.Voice, dispositionWord(s.Disposition))
 	if sit.Life != "" {
-		b.WriteString("Твой день: " + sit.Life + "\n")
+		b.WriteString("Your day: " + sit.Life + "\n")
 	}
 	if sit.PlayerText != "" {
-		b.WriteString("Тебе сказали: " + sit.PlayerText + "\n")
+		b.WriteString("You were told: " + sit.PlayerText + "\n")
 	}
-	b.WriteString("\nСмысл твоего ответа — вот он, и менять его нельзя:\n  " + tmpl + "\n")
+	b.WriteString("\nThe meaning of your answer is here, and it cannot be changed:\n  " + tmpl + "\n")
 	req.Input = b.String()
 
 	resp, err := a.gw.Do(ctx, req)
@@ -730,42 +730,42 @@ func template(m Move, sit Situation) string {
 		if len(sit.Known) > 0 {
 			return sit.Known[0].Text
 		}
-		return "Сказать нечего."
+		return "There is nothing to say."
 	case MoveAskBack:
-		return "А вам это зачем?"
+		return "And what do you want with that?"
 	case MoveRefuse:
-		return "Нет. И не просите."
+		return "No. And do not ask."
 	case MoveVolunteer:
 		// The floor for volunteer intentionally doesn't paraphrase the note:
 		// a verbatim note sounds like a briefing, not speech.
-		return "Есть тут одна вещь, да разговор долгий."
+		return "There is one thing here, and it is a long story."
 	case MoveRaiseWant:
 		if len(sit.Wants) > 0 {
 			return sit.Wants[0]
 		}
-		return "Ладно, это подождёт."
+		return "All right, that will wait."
 	case MoveRaiseThread:
 		if len(sit.Threads) > 0 {
 			return sit.Threads[0]
 		}
-		return "Ладно, потом."
+		return "All right, later."
 	case MoveHint:
-		return "Знаю кое-что. Только не здесь и не сейчас."
+		return "I know something. Just not here and not now."
 	case MoveSmalltalk, MoveObserve:
 		if len(sit.Scene) > 1 {
-			return "Погода — сами видите какая."
+			return "The weather — you can see it for yourself."
 		}
-		return "Да так, служба идёт."
+		return "Just the shift, going on as usual."
 	case MoveDeflect:
 		// Deflect is the most common move, and this phrase is the one the player
 		// hears most often. The bureaucratic "I can't help you there" read as an
 		// engine failure.
 		if len(sit.Scene) > 1 {
-			return "Кто ж его знает. Сыро только, вот и всё, что скажу."
+			return "Who would know. Just damp, that's all I'll say."
 		}
-		return "Кто ж его знает. Не моё это дело."
+		return "Who would know. Not my business."
 	default:
-		return "Не спрашивайте, право."
+		return "Do not ask, if you please."
 	}
 }
 
@@ -851,99 +851,99 @@ func renderPrompt(s Speaker, sit Situation, act Act) string {
 	fmt.Fprintf(&b, "Ты — %s.\nТвой голос: %s\nТвоё отношение к этим людям: %s.\n",
 		s.Name, s.Voice, dispositionWord(s.Disposition))
 	if sit.Setting != "" {
-		b.WriteString("\nГде ты живёшь:\n" + sit.Setting + "\n\n")
+		b.WriteString("\nWhere you live:\n" + sit.Setting + "\n\n")
 	}
 	if sit.Life != "" {
-		b.WriteString("Твой день:\n" + sit.Life + "\n")
+		b.WriteString("Your day:\n" + sit.Life + "\n")
 	}
-	fmt.Fprintf(&b, "К тебе обратились: %s (%s)\n", sit.Verb, actHint(act))
+	fmt.Fprintf(&b, "You were addressed: %s (%s)\n", sit.Verb, actHint(act))
 	if len(sit.History) > 0 {
-		b.WriteString("Что уже сказано в этом разговоре (раньше — выше):\n")
+		b.WriteString("What has already been said in this conversation (earlier — above):\n")
 		for _, e := range sit.History {
 			if e.Player != "" {
-				b.WriteString("  игрок: " + e.Player + "\n")
+				b.WriteString("  player: " + e.Player + "\n")
 			}
 			if e.Reply != "" {
-				b.WriteString("  он: " + e.Reply + "\n")
+				b.WriteString("  them: " + e.Reply + "\n")
 			}
 		}
 	}
 	if sit.PlayerText != "" {
-		fmt.Fprintf(&b, "Тебе говорят: %s\n", sit.PlayerText)
+		fmt.Fprintf(&b, "They tell you: %s\n", sit.PlayerText)
 	}
 	if sit.Frame != "" {
-		fmt.Fprintf(&b, "Что уже описано: %s\n", sit.Frame)
+		fmt.Fprintf(&b, "What is already described: %s\n", sit.Frame)
 	}
 	if len(sit.Talks) > 0 {
-		b.WriteString("Твои темы — упомяни к месту, своими словами:\n")
+		b.WriteString("Your topics — mention them in due course, in your own words:\n")
 		for _, t := range sit.Talks {
 			b.WriteString("  " + t.ID + " — " + t.Note + "\n")
 		}
 	}
 	if len(sit.Threads) > 0 {
-		b.WriteString("Незакрытое у тебя с ними:\n")
+		b.WriteString("What is unfinished between you:\n")
 		for _, t := range sit.Threads {
 			b.WriteString("  " + t + "\n")
 		}
 	}
 	if len(sit.Wants) > 0 {
-		b.WriteString("Чего ты хочешь от них — об этом можешь заговорить сам:\n")
+		b.WriteString("What you want from them — about this you may speak yourself:\n")
 		for _, w := range sit.Wants {
 			b.WriteString("  " + w + "\n")
 		}
 	}
 	if sit.KnowsSomething {
-		b.WriteString("Ты знаешь нечто, чего им знать не положено: можешь дать понять, " +
-			"что знаешь, но не говори что.\n")
+		b.WriteString("You know something they are not supposed to know: you may hint, " +
+			"that you know, but do not say what.\n")
 	}
 	if len(sit.Canon) > 0 {
-		b.WriteString("Про мир уже известно — этим можешь пользоваться свободно:\n")
+		b.WriteString("The world is already known — you may use it freely:\n")
 		for _, c := range sit.Canon {
 			b.WriteString("  " + c.Topic + ": " + c.Text + "\n")
 		}
 	}
 	if len(sit.Grants) > 0 {
-		b.WriteString("Мастер сообщает — это правда о мире, говори как своё:\n")
+		b.WriteString("The Master says — this is a truth about the world, speak it as your own:\n")
 		for _, gr := range sit.Grants {
 			b.WriteString("  " + gr.Topic + ": " + gr.Answer + "\n")
 		}
 	}
 	if len(sit.Refused) > 0 {
-		b.WriteString("Про это в мире ничего нет — не выдумывай, уклонись по-человечески:\n")
+		b.WriteString("There is nothing in the world about this — do not invent, evade like a person:\n")
 		for _, r := range sit.Refused {
 			b.WriteString("  " + r + "\n")
 		}
 	}
 	if sit.MasterAnswered {
-		b.WriteString("Мастер уже ответил: договаривай тем, что есть, " +
-			"больше не спрашивай.\n")
+		b.WriteString("The Master has already answered: finish with what you have, " +
+			"ask no more.\n")
 	}
 	if len(sit.Scene) > 0 {
-		b.WriteString("Обстановка — об этом можно говорить свободно:\n")
+		b.WriteString("The surroundings — about them you may speak freely:\n")
 		for _, sc := range sit.Scene {
 			b.WriteString("  " + sc + "\n")
 		}
 	}
 	if len(sit.Roads) > 0 {
-		b.WriteString("Куда отсюда ведёт дорога — об этом можно рассказывать:\n")
+		b.WriteString("Where the road leads from here — this you may talk about:\n")
 		for _, r := range sit.Roads {
 			b.WriteString("  " + r.ID + " — " + r.Text + "\n")
 		}
-		b.WriteString("Рассказал, как туда попасть — поставь told_place.\n")
+		b.WriteString("Told how to get there — set told_place.\n")
 	}
 	if len(sit.Known) == 0 {
-		b.WriteString("Про дело у тебя нет ничего: утверждать о нём нечего.\n")
+		b.WriteString("You have nothing about the case: there is nothing to assert about it.\n")
 	} else {
-		b.WriteString("Про дело ты можешь утверждать ТОЛЬКО это:\n")
+		b.WriteString("About the case you may assert ONLY this:\n")
 		for _, k := range sit.Known {
 			b.WriteString("  " + k.ID + " — " + k.Text + "\n")
 		}
 	}
 	if sit.Reveal != nil {
-		b.WriteString("\nСЕЙЧАС ТЫ ЭТО ГОВОРИШЬ — скажи это своими словами, " +
-			"одной-двумя фразами:\n  " + sit.Reveal.Text + "\n" +
-			"Это уже решено: не отказывайся, не уклоняйся и не переспрашивай. " +
-			"Остальное из списка не пересказывай.\n")
+		b.WriteString("\nYOU ARE SAYING THIS RIGHT NOW — say it in your own words, " +
+			"in one or two phrases:\n  " + sit.Reveal.Text + "\n" +
+			"This is already decided: do not refuse, do not dodge and do not ask again. " +
+			"Do not retell the rest of the list.\n")
 	}
 	return b.String()
 }
@@ -951,15 +951,15 @@ func renderPrompt(s Speaker, sit Situation, act Act) string {
 func dispositionWord(d int) string {
 	switch {
 	case d <= -2:
-		return "враждебное"
+		return "hostile"
 	case d < 0:
-		return "настороженное"
+		return "wary"
 	case d == 0:
-		return "ровное"
+		return "even"
 	case d < 2:
-		return "тёплое"
+		return "warm"
 	default:
-		return "дружеское"
+		return "friendly"
 	}
 }
 
@@ -1262,12 +1262,12 @@ func frameOf(g *core.Game, key string) string {
 // may speak about freely. It cannot be invented — it's already described.
 func SceneOf(g *core.Game, speakerID string) []string {
 	loc := g.DB.Locations[g.Node]
-	out := []string{"Место: " + loc.Name}
+	out := []string{"Place: " + loc.Name}
 	if text := g.Flavour("look." + string(g.Node)); !strings.HasPrefix(text, "[") {
-		out = append(out, "Вокруг: "+text)
+		out = append(out, "Around: "+text)
 	}
 	if len(loc.Tags) > 0 {
-		out = append(out, "Обстановка: "+strings.Join(loc.Tags, ", "))
+		out = append(out, "Surroundings: "+strings.Join(loc.Tags, ", "))
 	}
 	var others []string
 	for _, e := range g.DB.EntitiesAt(g.Node) {
@@ -1276,7 +1276,7 @@ func SceneOf(g *core.Game, speakerID string) []string {
 		}
 	}
 	if len(others) > 0 {
-		out = append(out, "Рядом: "+strings.Join(others, ", "))
+		out = append(out, "Nearby: "+strings.Join(others, ", "))
 	}
 	return out
 }

@@ -14,7 +14,7 @@ import (
 )
 
 // debugTitle — шапка панели отладки.
-const debugTitle = "— обмен с моделью · Tab возвращает к разговору —"
+const debugTitle = "— model exchange · Tab returns to the conversation —"
 
 // Options — что полноэкранному режиму нужно знать о запуске. Status отдаёт
 // строку шапки (расход, ход): собирать её здесь значило бы тянуть в интерфейс
@@ -412,7 +412,7 @@ func (m model) debugText() string {
 		if m.opts.NoDebugReason != "" {
 			return m.opts.NoDebugReason
 		}
-		return "отладка выключена: запустите с -debug-llm"
+		return "debug is off: start with -debug-llm"
 	}
 	text := m.opts.Debug.Text()
 	// Кольцо может существовать (нужно как приёмник внештатных сообщений —
@@ -424,7 +424,7 @@ func (m model) debugText() string {
 		return m.opts.NoDebugReason
 	}
 	if n := m.opts.Debug.Dropped(); n > 0 {
-		text = fmt.Sprintf("(сброшено записей: %d)\n\n%s", n, text)
+		text = fmt.Sprintf("(records dropped: %d)\n\n%s", n, text)
 	}
 	return text
 }
@@ -446,14 +446,14 @@ func (m model) View() string {
 	if m.opts.Status != nil {
 		head += " · " + m.opts.Status()
 	}
-	foot := "↑↓ варианты · ^P/^N история · PgUp/PgDn прокрутка · Tab отладка · ^C выход"
+	foot := "↑↓ options · ^P/^N history · PgUp/PgDn scroll · Tab debug · ^C quit"
 	switch {
 	case m.ended:
 		// Развязка уже дочитана до этой строки — подвал говорит, что дальше
 		// делать, а не врёт «ход идёт».
-		foot = "игра окончена — любая клавиша закрывает окно"
+		foot = "game over — any key closes the window"
 	case m.busy:
-		foot = "ход идёт…  " + foot
+		foot = "turn running…  " + foot
 	}
 	frame := lipgloss.NewStyle().Faint(true)
 	input := m.input.View()

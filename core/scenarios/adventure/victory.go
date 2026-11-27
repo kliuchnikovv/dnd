@@ -21,7 +21,7 @@ func (v VictorySpec) check(g *core.Game) (bool, string) {
 	switch v.Type {
 	case "return_with":
 		if g.Node == v.Node && g.Carries(v.Item) {
-			return true, "цель выполнена: " + string(v.Item) + " возвращён"
+			return true, "the goal is met: " + string(v.Item) + " returned"
 		}
 	}
 	return false, ""

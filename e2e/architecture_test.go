@@ -108,7 +108,7 @@ func TestDependenciesAreAllowlisted(t *testing.T) {
 		"github.com/charmbracelet/bubbles",
 		"github.com/charmbracelet/lipgloss",
 		// golang.org/x/term — единственный честный способ спросить у файла,
-		// терминал он или нет. os.ModeCharDevice отвечает "да" и на
+		// терминал он или нет. os.ModeCharDevice отвечает "yes" и на
 		// /dev/null, потому что это тоже символьное устройство: не-терминал
 		// (пайп, -script) уходил в полноэкранную ветку и падал на open
 		// /dev/tty. Это официальный модуль самого Go, а не сторонняя libc,
