@@ -4,7 +4,9 @@ Date: 2026-11-27
 Branch: `docs/readme-license`. The code is translated into English — the comments,
 the prompts, the player-facing strings and the documents — while the game content
 (case data, the golden transcripts, the vignette scenes) stays Russian, because
-that is the material the game is made of.
+that is the material the game is made of. The world layer (ADR-0001) is
+implemented: the worker, the world store, the curator and the projection into the
+next turn.
 Tests: 1211 test functions, `go test ./...` is green across the board, `go vet`
 and `gofmt` are clean, `go test -race ./tui ./core ./cli` is clean.
 The client's own suite: 94 tests in 21 suites, green.
@@ -140,6 +142,28 @@ a character's request goes through it. The character does not voice a rejected
 detail — for them it is the same refusal as the Master's silence — and the core's
 verdict lands as a line of the audit stream on the same command: without it the
 utterance is in the audit, but the rejected world detail left no trace anywhere.
+
+**A world that lives between turns.** The shared world (ADR-0001) is now a
+layer of its own. The Master's granted detail may be marked `shared` — it
+concerns other parties, not just this session. The curator proposes it through
+the capability gate, the core records it in the world log and the outbox, and
+the worker — which runs between turns, after the turn is applied and
+broadcast, never inside one — decides what it means and settles the fact.
+
+The first answer wins: a world that answers the same question two ways is a
+contradiction generator, and a party already reading it would see the world
+change under its feet. A refused event stays in the log with its reason — the
+log is the trace, and a dropped event would be a gap in it.
+
+The settled facts are projected into the session's ambient canon, which the
+scene and the Master's prompt already read. That is the bridge into the next
+turn. The projection does not overwrite: the canon is the case's own layer, and
+a shared world that overwrote it would be a way to rewrite the case's voice.
+
+Two guards hold the shape: the border test includes the world package, and a
+new architecture test fixes the direction — the world knows the domain and the
+capability registry, knows nothing about the presentation, and the domain cannot
+reach it, or the layer between turns would be reachable from inside a turn.
 
 ---
 
@@ -373,11 +397,11 @@ Separately, from a live player, not from agents:
   turn would be a retelling of what was just read. The price of the decision:
   the authored frame of the outcome in `-chat` is paler than in `-nl`. That is
   the subject of comparing the two modes, not an unfinished job.
-- **`MutWorldEvent` is declared as a form without a handler.** The kind exists
-  in the set, the curator's gate lets it through, the core refuses: there is
-  nobody to execute world-layer events until there is a server worker. It is
-  declared in advance on purpose — a form one can refer to is more honest than
-  a kind invented together with the first call.
+- **The world layer does not yet survive a restart.** The worker, the world
+  store and the event log live in the memory of the process; a server restart
+  loses them. The journal of the session is durable (Postgres or memory), but
+  the world that sits above it is not yet. The move is mechanical — the
+  tables have the shape of the future schema — but it is not done.
 - **There is no mutation-effect entry in the COMMAND journal.** It would mean
   that the replay re-applies the canon, while today canon simply does not arise
   during model-less reproduction. Changing the semantics of the replay in the
@@ -460,10 +484,6 @@ A live measurement of the guard thresholds (needs a key):
   needs, including its own line in the transcript and a live refusal, and that
   will become an honest check of blind solvability by a live player, and not by
   me following the collected path.
-- **The world worker and `MutWorldEvent`.** The boundary for it already
-  stands: the kind is declared, the curator's authority is in the registry, only
-  the core refuses. What remains is the reason it was done for — a layer that
-  lives between turns.
 - **Runtime read-scope on top of the boundary.** The capability registry
   declares what a role reads; for now it is checked by tests and by eye, not by
   assembling the prompt. The basis for the check is the same boundary.
