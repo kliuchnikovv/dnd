@@ -52,6 +52,9 @@ type Session struct {
 	// pending — the question the game asked the player. Their next phrase is
 	// the answer, and the parser must know that.
 	pending string
+	// world — проход воркера общего мира между ходами (ADR-0001). nil — мира
+	// нет, и ходы идут как раньше.
+	world func()
 	// hunch — whether to show hunch hints. Off by default: live playtesting
 	// showed that the hunch fires while the player is calmly exploring the world
 	// — the idle-turn counter counts any turn without a find, and an examination
@@ -254,6 +257,15 @@ func (s *Session) emitRefusal(refusal string) {
 }
 
 // WithHunch enables hunch hints. Off by default — see the hunch field.
+// WithWorld подключает слой общего мира: после каждого хода воркер
+// разбирает накопленные события и решает, что из них становится фактом мира.
+//
+// Без него мир не живёт: события копятся в журнале и ждут.
+func (s *Session) WithWorld(w func()) *Session {
+	s.world = w
+	return s
+}
+
 func (s *Session) WithHunch() *Session {
 	s.hunch = true
 	return s
@@ -450,8 +462,19 @@ func (s *Session) afterFeed() bool {
 	if s.ended() {
 		return true
 	}
+	// Слой мира — между ходами. Ход уже применён, и мир переписывается под
+	// сессией, а не внутри неё (ADR-0001).
+	s.runWorld()
 	s.offerAffordances()
 	return false
+}
+
+// runWorld — проход воркера мира после хода. nil — сервер без общего мира.
+func (s *Session) runWorld() {
+	if s.world == nil {
+		return
+	}
+	s.world()
 }
 
 // numeric — the string is entirely a number. Separate from chosen, because

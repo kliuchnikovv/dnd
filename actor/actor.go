@@ -1014,6 +1014,23 @@ type GameVoicer struct {
 	//
 	// Optional: without it the canon works as it did, silently.
 	OnPropose func(role llm.Role, m core.Mutation, app core.Applied, ref core.Refusal)
+	// World — куратор общего мира (ADR-0001). Через него деталь, значимая для
+	// других партий, становится событием мира.
+	//
+	// nil означает, что общего мира нет: деталь остаётся каноном этой сессии,
+	// и ничего не ломается. Тип интерфейсом, а не конкретным куратором,
+	// потому что актёр лежит ниже слоя мира и не должен знать про него.
+	World WorldCurator
+}
+
+// WorldCurator — то, что актёру нужно от слоя мира: предложить событие.
+//
+// Интерфейс вместо пакета world: актёр лежит ниже, и обратная стрелка
+// (актёр → world) сделала бы слой мира зависимым от актёра.
+type WorldCurator interface {
+	// Propose — предложить событие мира. Отказ — это отказ: деталь тогда
+	// остаётся каноном сессии.
+	Propose(topic, text string, turn int) (core.Applied, core.Refusal)
 }
 
 func (v *GameVoicer) turn() int {
@@ -1202,9 +1219,35 @@ func (v *GameVoicer) resolveNeeds(ctx context.Context, needs []string,
 			}
 			g.Answer = text
 		}
+		// Деталь, значимая для общего мира, становится его событием. Отказ
+		// куратора — не отказ Мастера: деталь остаётся каноном сессии, и
+		// голос персонажа не должен замолкать из-за того, что чужая партия
+		// этого не увидит.
+		v.share(g)
 		out = append(out, g)
 	}
 	return out, refused
+}
+
+// share предлагает деталь как событие общего мира.
+//
+// Куратор решает, примет ли мир событие, — это его работа (ADR-0001). Здесь
+// только предложение и отчёт о вердикте.
+func (v *GameVoicer) share(g master.Grant) {
+	if !g.Shared || v.World == nil {
+		return
+	}
+	m := core.Mutation{
+		Kind:    core.MutWorldEvent,
+		Target:  string(v.Game.WorldID),
+		Text:    g.Topic,
+		Payload: g.Answer,
+		Delta:   v.turn(),
+	}
+	app, ref := v.World.Propose(g.Topic, g.Answer, v.turn())
+	if v.OnPropose != nil {
+		v.OnPropose(llm.RoleWorldsmith, m, app, ref)
+	}
 }
 
 // canonize passes the Master's detail through the capability gate and core.

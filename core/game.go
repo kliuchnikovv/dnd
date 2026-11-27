@@ -30,6 +30,9 @@ type Config struct {
 	// nil означает, что мира нет: игра идёт как всегда, а предложения события
 	// мира отвергаются ядром — нет мира, нет и события.
 	World *store.DB
+	// WorldID — в каком мире эта партия играет. Мир может быть один на
+	// развёртывание или по одному на регион; партия знает свой.
+	WorldID store.WorldID
 	// CaseID — какое это дело. Ключует канон мира: деталь, решённую в одном
 	// деле, нельзя молча применять к другому.
 	CaseID store.CaseID
@@ -69,10 +72,12 @@ type Game struct {
 	// World — общий слой мира. Отдельное хранилище: DB — состояние этой
 	// сессии, мир — общий и переживает её. nil — мира нет.
 	World *store.DB
-	Rules RuleSystem
-	Dice  Dice
-	K     *Knowledge
-	C     *Clocks
+	// WorldID — в каком мире играет партия. Пусто, если мира нет.
+	WorldID store.WorldID
+	Rules   RuleSystem
+	Dice    Dice
+	K       *Knowledge
+	C       *Clocks
 	// Scenario — архетип прогона: держит цель, условие победы, панель
 	// клиента и AI монстров.
 	Scenario Scenario
@@ -138,7 +143,8 @@ type Game struct {
 
 func NewGame(cfg Config) *Game {
 	g := &Game{
-		DB: cfg.DB, World: cfg.World, Rules: cfg.Rules, Dice: cfg.Dice,
+		DB: cfg.DB, World: cfg.World, WorldID: cfg.WorldID,
+		Rules: cfg.Rules, Dice: cfg.Dice,
 		K: NewKnowledge(cfg.DB), C: NewClocks(cfg.DB),
 		Scenario: cfg.Scenario,
 		Node:     cfg.Start, Actor: cfg.Actor,

@@ -44,6 +44,13 @@ type Grant struct {
 	// Canon — устойчивая деталь мира, которую надо запомнить. Мимолётное
 	// (настроение, кто сейчас прошёл мимо) каноном не становится.
 	Canon bool `json:"canon"`
+	// Shared — деталь значима для ОБЩЕГО мира: она касается других партий и
+	// должна стать событием мира, а не только каноном этой сессии.
+	//
+	// Отдельный флаг, а не следствие Canon: канон живёт в сессии, а событие
+	// мира — в общем слое, и у них разные адресаты. Деталь может быть
+	// устойчивой и при этом частной.
+	Shared bool `json:"shared"`
 }
 
 // World — мир, в котором Мастер решает. Setting — авторская сеттинг-библия
@@ -686,6 +693,8 @@ func grantSchema() string {
 							"description": "what the world has on that account, in one phrase"},
 						"canon": map[string]any{"type": "boolean",
 							"description": "a stable detail of the world, it must be remembered"},
+						"shared": map[string]any{"type": "boolean",
+							"description": "the detail concerns the SHARED world — other parties can see it; true only for what other parties would notice"},
 					},
 				},
 			},
