@@ -179,7 +179,7 @@ func (g *Game) ProposeMutation(m Mutation) (Applied, Refusal) {
 		// раздавал бы ранения словом.
 		return refuseMutation(m, "a numeric mutation is decided by the rules system, not by a proposal")
 	case MutWorldEvent:
-		return refuseMutation(m, "world events are not executed yet")
+		return g.proposeWorldEvent(m)
 	default:
 		return refuseMutation(m, "unknown kind of mutation")
 	}

@@ -42,6 +42,9 @@ type DB struct {
 	Regions     map[RegionID]Region
 	WorldEvents []WorldEvent
 	Outbox      []OutboxMessage
+	// Worlds — the shared, authoritative world layer (ADR-0001). Filled by the
+	// world worker, read by the sessions that project it. See store/world.go.
+	Worlds map[WorldID]World
 
 	// Action journal (ADR-0002). Append-only: the incoming command journal
 	// mirrors the outgoing Outbox, the audit is the trace of untrusted input.
@@ -70,6 +73,7 @@ func NewDB() *DB {
 		Conditions:  map[EntityID]map[string]int{},
 		Cases:       map[CaseID]*Case{},
 		Regions:     map[RegionID]Region{},
+		Worlds:      map[WorldID]World{},
 	}
 }
 
