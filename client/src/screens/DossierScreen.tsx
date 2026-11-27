@@ -8,9 +8,10 @@ import { Panel, OptionsRail } from '../components/turnview';
 import { TurnView } from '../turnview/types';
 import { Intent } from '../turnview/intents';
 
-// Досье (8a, обзор) — рабочее место дедукции: обобщённая Panel (секции + слоты) от сценария.
-// Сборка обвинения (8b) — вне этого захода; переключатель показан, «обвинение» неактивно.
-// Анти-спойлер держит сам компонент Panel (ничего «верным/зелёным»).
+// Dossier (8a, overview) — the deduction workspace: a generic Panel (sections + slots)
+// from the scenario. Building the accusation (8b) is out of scope for this pass; the
+// switch is shown but "accusation" is inactive. The anti-spoiler rule lives in the Panel
+// component itself (nothing is ever painted "correct/green").
 export const DossierScreen: React.FC<{ view: TurnView; onIntent: (i: Intent) => void }> = ({ view, onIntent }) => {
     const { descriptor: theme } = useTheme();
     const c = theme.colors;
@@ -25,12 +26,12 @@ export const DossierScreen: React.FC<{ view: TurnView; onIntent: (i: Intent) => 
                 <View style={[styles.modeSwitch, { borderColor: c.stroke ?? c.border }]}>
                     <View style={[styles.mode, styles.modeActive, { backgroundColor: c.amberFill }]}>
                         <Text theme={theme} variant="mono" style={[styles.modeText, { color: c.amberText }]}>
-                            ОБЗОР
+                            OVERVIEW
                         </Text>
                     </View>
                     <View style={styles.mode}>
                         <Text theme={theme} variant="mono" style={[styles.modeText, { color: c.inkFaint }]}>
-                            ОБВИНЕНИЕ
+                            ACCUSATION
                         </Text>
                     </View>
                 </View>

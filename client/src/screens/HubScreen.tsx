@@ -9,8 +9,8 @@ import { Avatar } from '../components/turnview';
 import { havenHub, HubModel } from '../mocks/app';
 import { useAppStore } from '../state/store';
 
-// Хаб (13b) — точка входа: async-каденс на поверхности. Пульсирующая приоритетная карточка
-// «твой ход готов» + дайджест «мир сдвинулся» + мини-карточка героя.
+// Hub (13b) — the entry point: an async cadence on the surface. A pulsing priority
+// card ("your turn is ready") plus a "the world moved" digest and a mini hero card.
 export const HubScreen: React.FC<{ model?: HubModel }> = ({ model = havenHub }) => {
     const { descriptor: theme } = useTheme();
     const c = theme.colors;
@@ -27,7 +27,7 @@ export const HubScreen: React.FC<{ model?: HubModel }> = ({ model = havenHub }) 
                 showsVerticalScrollIndicator={false}
             >
                 <Text theme={theme} variant="display" style={{ color: c.text }}>
-                    Дознание
+                    Investigation
                 </Text>
 
                 <PulsePriorityCard model={model} onGo={() => setTab('case')} />

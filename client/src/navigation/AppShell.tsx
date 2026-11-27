@@ -13,8 +13,9 @@ import { SessionScreen } from '../screens/SessionScreen';
 import { CharacterCreateScreen } from '../screens/CharacterCreateScreen';
 import { ProfileScreen } from '../screens/auth/ProfileScreen';
 
-// AppShell — оболочка: FloatingDock (12a) + маршрутизация табов. В сессии («Дело») док уступает
-// место (immersive), а выход даёт мини-хэндл сверху — так композер сессии не спорит с доком.
+// AppShell — the shell: FloatingDock (12a) plus tab routing. In a session ("Case") the
+// dock yields the screen (immersive) and the exit gets a mini-handle on top — so the
+// session composer does not fight the dock.
 export const AppShell: React.FC = () => {
     const { descriptor: theme } = useTheme();
     const c = theme.colors;
@@ -37,11 +38,11 @@ export const AppShell: React.FC = () => {
                     onPress={() => setTab('home')}
                     hitSlop={10}
                     style={[styles.exit, { top: insets.top + 8, backgroundColor: c.surfaceAlt, borderColor: c.stroke ?? c.border }]}
-                    accessibilityLabel="Выйти из дела"
+                    accessibilityLabel="Exit the case"
                 >
                     <Icon name="back" size={16} color={c.inkMuted ?? c.textSecondary} />
                     <Text theme={theme} variant="mono" style={[styles.exitText, { color: c.inkMuted }]}>
-                        ВЫЙТИ
+                        EXIT
                     </Text>
                 </Pressable>
             ) : (
@@ -58,10 +59,10 @@ const MoreScreen: React.FC = () => {
     return (
         <View style={[styles.more, { backgroundColor: c.background, paddingTop: insets.top + 24 }]}>
             <Text theme={theme} variant="display" style={{ color: c.text }}>
-                Ещё
+                More
             </Text>
             <Text theme={theme} variant="body" style={{ color: c.inkMuted }}>
-                Настройки, тема, подписка — рутина следующего захода.
+                Settings, theme, subscription — the boring part of the next session.
             </Text>
             <ProfileScreen />
         </View>

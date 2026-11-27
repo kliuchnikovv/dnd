@@ -8,18 +8,18 @@ import { useTheme } from '../theme/ThemeContext';
 import { Icon, IconName } from '../components/Icon';
 import { TabKey } from '../state/store';
 
-// Навигационный док (12a) — плавающая пилюля, 5 табов, приподнятый центральный слот «Дело»
-// (амбер-круг) с бейджем «ход», точка события у «Мир», DockFade-градиент, safe-area.
-// Это оболочка, НЕ командная панель сессии.
+// Navigation dock (12a) — a floating pill with 5 tabs and a raised center slot "Case"
+// (amber circle) carrying a "turn" badge, an event dot on "World", a DockFade gradient
+// and safe-area insets. This is the shell, NOT the session command panel.
 
 type Item = { key: TabKey; label: string; icon: IconName; center?: boolean; badge?: 'turn' | 'dot' };
 
 const ITEMS: Item[] = [
-    { key: 'home', label: 'Дом', icon: 'home' },
-    { key: 'world', label: 'Мир', icon: 'globe', badge: 'dot' },
-    { key: 'case', label: 'Дело', icon: 'magnifier', center: true, badge: 'turn' },
-    { key: 'hero', label: 'Герой', icon: 'user' },
-    { key: 'more', label: 'Ещё', icon: 'dots' },
+    { key: 'home', label: 'Home', icon: 'home' },
+    { key: 'world', label: 'World', icon: 'globe', badge: 'dot' },
+    { key: 'case', label: 'Case', icon: 'magnifier', center: true, badge: 'turn' },
+    { key: 'hero', label: 'Hero', icon: 'user' },
+    { key: 'more', label: 'More', icon: 'dots' },
 ];
 
 export const FloatingDock: React.FC<{ active: TabKey; onSelect: (t: TabKey) => void }> = ({ active, onSelect }) => {
@@ -56,7 +56,7 @@ const DockTab: React.FC<{ item: Item; active: boolean; onPress: () => void }> = 
                     {item.badge === 'turn' ? (
                         <View style={[styles.turnBadge, { backgroundColor: c.blood ?? c.error }]}>
                             <Text theme={theme} variant="mono" style={styles.turnText}>
-                                ХОД
+                                TURN
                             </Text>
                         </View>
                     ) : null}

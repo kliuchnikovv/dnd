@@ -10,13 +10,14 @@ import { TurnView, Who } from '../turnview/types';
 import { Intent } from '../turnview/intents';
 import { dispositionTone } from '../components/turnview/tone';
 
-// Диалог (10a, гибрид) — на машинерии чата: шапка с аватаром/именем/расположением, пузыри NPC
-// слева, реплики игрока справа БЕЗ подписи/аватара (правило контента), варианты списком над вводом.
+// Dialogue (10a, hybrid) — on chat machinery: a header with avatar/name/location, NPC
+// bubbles on the left, player lines on the right WITHOUT a caption/avatar (content
+// rule), options listed above the input.
 
 function dispositionWord(d: number): string {
-    if (d > 0) return 'расположен';
-    if (d < 0) return 'настороже';
-    return 'нейтрален';
+    if (d > 0) return 'friendly';
+    if (d < 0) return 'wary';
+    return 'neutral';
 }
 
 export const DialogueScreen: React.FC<{
@@ -33,7 +34,7 @@ export const DialogueScreen: React.FC<{
     const npc: Who | undefined = (view.participants ?? []).find((w) => w.id !== 'pc');
 
     const handleIntent = (intent: Intent) => {
-        // Локальное эхо реплики игрока (в моке сервер не возвращает её обратно).
+        // Local echo of the player's line (the mock server never sends it back).
         if (intent.kind === 'free') {
             setEchoes((e) => [...e, intent.text]);
         } else {
@@ -49,13 +50,13 @@ export const DialogueScreen: React.FC<{
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
             <View style={[styles.header, { paddingTop: insets.top + 48, borderBottomColor: c.hairline, backgroundColor: c.background }]}>
-                <Pressable onPress={onExit} hitSlop={10} style={styles.back} accessibilityLabel="Назад к сцене">
+                <Pressable onPress={onExit} hitSlop={10} style={styles.back} accessibilityLabel="Back to the scene">
                     <Icon name="back" size={22} color={c.inkMuted ?? c.textSecondary} />
                 </Pressable>
                 {npc ? <Avatar who={npc} size={34} /> : null}
                 <View style={styles.headTitles}>
                     <Text theme={theme} variant="title" style={{ color: c.text }}>
-                        {npc?.name ?? 'Разговор'}
+                        {npc?.name ?? 'Conversation'}
                     </Text>
                     {npc ? (
                         <Text theme={theme} variant="mono" style={[styles.disp, { color: dispositionTone(npc.disposition, c) }]}>
@@ -90,7 +91,7 @@ export const DialogueScreen: React.FC<{
 
             <View style={[styles.dock, { backgroundColor: c.background, borderTopColor: c.hairline, paddingBottom: insets.bottom + 8 }]}>
                 <OptionsRail options={view.options} onIntent={handleIntent} layout="list" />
-                <Composer onIntent={handleIntent} placeholder="ответить…" />
+                <Composer onIntent={handleIntent} placeholder="reply…" />
             </View>
         </KeyboardAvoidingView>
     );
