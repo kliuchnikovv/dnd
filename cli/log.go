@@ -61,7 +61,7 @@ func (l *GameLog) turn(n int) {
 	}
 	l.prev = ""
 	l.unsigned = false
-	l.write(fmt.Sprintf("\n[ход %d]\n", n))
+	l.write(fmt.Sprintf("\n[turn %d]\n", n))
 }
 
 // input records what the player entered.
@@ -143,7 +143,7 @@ func (l *GameLog) write(s string) {
 	if _, err := io.WriteString(l.w, s); err != nil {
 		l.broken = true
 		if l.note != nil {
-			l.note("запись игры: " + err.Error())
+			l.note("game log: " + err.Error())
 		}
 	}
 }

@@ -59,7 +59,7 @@ func TestStartReachesTheFullscreenSink(t *testing.T) {
 	for len(m.events) > 0 {
 		got.WriteString((<-m.events).Text)
 	}
-	for _, want := range []string{"Что известно:", "== Пристань ==", "Что можно:", "своими словами"} {
+	for _, want := range []string{"What is known:", "== Пристань ==", "What you can do:", "in your own words"} {
 		if !strings.Contains(got.String(), want) {
 			t.Errorf("на стартовом экране нет %q:\n%s", want, got.String())
 		}

@@ -28,7 +28,7 @@ func TestTranscriptLabelsOnSpeakerChange(t *testing.T) {
 func TestTranscriptLabelsMaster(t *testing.T) {
 	var tr Transcript
 	tr.Append(cli.Event{Kind: cli.EventProse, Text: "Дождь бьёт по доскам.\n"})
-	if !strings.Contains(tr.Render(60), "Мастер") {
+	if !strings.Contains(tr.Render(60), "Master") {
 		t.Errorf("проза не подписана Мастером:\n%s", tr.Render(60))
 	}
 }
@@ -38,7 +38,7 @@ func TestTranscriptLabelsMaster(t *testing.T) {
 func TestTranscriptLeavesSystemUnsigned(t *testing.T) {
 	var tr Transcript
 	tr.Append(cli.Event{Kind: cli.EventSystem, Text: "команды: look, facts\n"})
-	if strings.Contains(tr.Render(60), "Мастер") {
+	if strings.Contains(tr.Render(60), "Master") {
 		t.Errorf("служебный вывод подписан автором:\n%s", tr.Render(60))
 	}
 }

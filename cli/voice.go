@@ -24,14 +24,14 @@ func (s *Session) Turn() int { return s.turn }
 // PlayerName — how the player's speech is labelled. One place for the whole
 // game: the label takes part in full-screen mode layout, and a divergence in
 // labels is immediately visible there.
-const PlayerName = "Вы"
+const PlayerName = "You"
 
 // HunchName — how the hunch is labelled. It belongs to the player, not to a
 // character: the hint is chosen by the engine, and the only place where
 // engine-chosen knowledge is legitimate is inside the player's own head. A
 // partner who spoke it before was held responsible for words they did not
 // choose.
-const HunchName = "Чутьё"
+const HunchName = "Hunch"
 
 // HunchMark — how the hunch is marked IN THE LINE. The mark lives in the text,
 // not only in the event's author, because line-by-line mode does not print
@@ -43,7 +43,7 @@ const HunchMark = HunchName + ": "
 // character, and the player must see who exactly is speaking to them. One place
 // for the whole game, same reason as PlayerName: a divergence in labels is
 // immediately visible.
-const MasterName = "Мастер"
+const MasterName = "Master"
 
 // Voicer — optional NPC voice. Without it the game works as before on authored
 // prose: voicing is a superstructure, not a prerequisite for operation.
@@ -78,7 +78,7 @@ func (s *Session) speak(in core.Intent, res core.TurnResult) {
 	}
 	line, err := s.voicer.Voice(s.turnContext(), in, res)
 	if err != nil {
-		s.emit(EventNote, "(персонаж промолчал: %v)\n", err)
+		s.emit(EventNote, "(the character stayed silent: %v)\n", err)
 		return
 	}
 	if line != "" {
@@ -129,7 +129,7 @@ func (s *Session) WithNarrator(n Narrator) *Session {
 		// through a whole session.
 		out, err := n.Narrate(s.turnContext(), p)
 		if err != nil {
-			s.noteOnce("Мастер промолчал: " + err.Error())
+			s.noteOnce("The Master stayed silent: " + err.Error())
 			return p.Frame
 		}
 		if strings.TrimSpace(out) == "" {
@@ -149,14 +149,14 @@ type Refuser interface {
 
 // WithRefuser hands world refusals to the Master, taking on exactly the same
 // responsibility as WithNarrator: a superstructure failure does not break the
-// turn — the old "нельзя: …" is printed — but it also does not go unnoticed.
+// turn — the old "cannot: …" is printed — but it also does not go unnoticed.
 // Silently falling back, the game looks operational with the Master switched
 // off.
 func (s *Session) WithRefuser(r Refuser) *Session {
 	return s.WithRefusalVoice(func(refusal string) string {
 		out, err := r.Refuse(s.turnContext(), refusal)
 		if err != nil {
-			s.noteOnce("Мастер промолчал: " + err.Error())
+			s.noteOnce("The Master stayed silent: " + err.Error())
 			return ""
 		}
 		return out

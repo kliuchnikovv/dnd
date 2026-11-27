@@ -247,7 +247,7 @@ func TestAuditRecordsMutationVerdict(t *testing.T) {
 		s.WithVoicer(voicerFunc(func() {
 			s.AuditMutation(llm.RoleNarrator,
 				core.Mutation{Kind: core.MutCanonAmbient, Target: "погода", Text: "морось"},
-				core.Applied{}, core.Refusal{Reason: "тема уже канонизирована иначе"})
+				core.Applied{}, core.Refusal{Reason: "the topic is already canonised differently"})
 			s.AuditMutation(llm.RoleWorldsmith,
 				core.Mutation{Kind: core.MutCanonAmbient, Target: "быт", Text: "рынок по средам"},
 				core.Applied{Kind: core.MutCanonAmbient, Target: "быт", Text: "рынок по средам"},
@@ -276,7 +276,7 @@ func TestAuditRecordsMutationVerdict(t *testing.T) {
 	if refused == nil || applied == nil {
 		t.Fatalf("mutation verdicts not recorded: %+v", rows)
 	}
-	if !strings.Contains(refused.CoreVerdict, "тема уже канонизирована иначе") {
+	if !strings.Contains(refused.CoreVerdict, "the topic is already canonised differently") {
 		t.Errorf("refusal reason not propagated: %q", refused.CoreVerdict)
 	}
 	if refused.LLMRole != string(llm.RoleNarrator) {

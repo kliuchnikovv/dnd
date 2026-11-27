@@ -36,7 +36,7 @@ func TestAffordancesReadAsWords(t *testing.T) {
 func TestAffordanceListOffersFreeText(t *testing.T) {
 	g := renderGame(t)
 	out := Render{}.Affordances(g, g.Affordances(""), nil)
-	if !strings.Contains(out, "своими словами") {
+	if !strings.Contains(out, "in your own words") {
 		t.Errorf("list looks like a closed menu:\n%s", out)
 	}
 }
@@ -100,7 +100,7 @@ func TestCheckTagCarriesClassNotThreshold(t *testing.T) {
 			t.Errorf("list contains threshold %s:\n%s", n, out)
 		}
 	}
-	if !strings.Contains(out, "[расследование]") {
+	if !strings.Contains(out, "[investigation]") {
 		t.Errorf("rollable option has no class tag:\n%s", out)
 	}
 }
@@ -157,7 +157,7 @@ func TestOutOfRangeNumberSpendsNoTurn(t *testing.T) {
 	if run.journalled != 0 {
 		t.Errorf("out-of-range number reached the command log: %d", run.journalled)
 	}
-	if !strings.Contains(run.out, "такого варианта нет") {
+	if !strings.Contains(run.out, "there is no such option") {
 		t.Errorf("player was not told they missed:\n%s", run.out)
 	}
 }
@@ -171,10 +171,10 @@ func TestNumberIsPlainInputWithoutAffordances(t *testing.T) {
 	if err := s.Run(); err != nil {
 		t.Fatalf("run: %v", err)
 	}
-	if strings.Contains(out.String(), "Что можно:") {
+	if strings.Contains(out.String(), "What you can do:") {
 		t.Errorf("set printed without being enabled:\n%s", out.String())
 	}
-	if strings.Contains(out.String(), "такого варианта нет") {
+	if strings.Contains(out.String(), "there is no such option") {
 		t.Errorf("number parsed as option with set disabled:\n%s", out.String())
 	}
 }
@@ -182,7 +182,7 @@ func TestNumberIsPlainInputWithoutAffordances(t *testing.T) {
 // The set is printed every turn: it is the answer to "what now".
 func TestAffordancesArePrintedEveryTurn(t *testing.T) {
 	run := affordSession(t, "survey\nsurvey\nquit\n")
-	if n := strings.Count(run.out, "Что можно:"); n < 3 {
+	if n := strings.Count(run.out, "What you can do:"); n < 3 {
 		t.Errorf("set printed %d times across start and two turns:\n%s", n, run.out)
 	}
 }
@@ -233,7 +233,7 @@ func TestNameInPhraseDropsTheApposition(t *testing.T) {
 }
 
 // The tag does not promise a check that will not happen. Zone transitions are
-// not rolled at all, and "[перемещение]" would read as a risk declaration.
+// not rolled at all, and "[movement]" would read as a risk declaration.
 func TestMoveOptionPromisesNoCheck(t *testing.T) {
 	g := renderGame(t)
 	for _, a := range g.Affordances("") {
@@ -274,7 +274,7 @@ func TestAffordancesHaveTheirOwnEventKind(t *testing.T) {
 	s.Start()
 	var found bool
 	for _, e := range rec.events {
-		if strings.Contains(e.Text, "Что можно:") {
+		if strings.Contains(e.Text, "What you can do:") {
 			found = true
 			if e.Kind != EventOptions {
 				t.Errorf("set arrived with kind %q", e.Kind)
@@ -357,7 +357,7 @@ func TestMismatchedVoicingFallsBackWholesale(t *testing.T) {
 	if strings.Contains(got, "раз") {
 		t.Errorf("partial voicing was applied:\n%s", got)
 	}
-	if !strings.Contains(got, "заговорить") {
+	if !strings.Contains(got, "talk to") {
 		t.Errorf("fallback to coded words did not work:\n%s", got)
 	}
 }
@@ -371,7 +371,7 @@ func TestVoicingFailureKeepsTheGameRunning(t *testing.T) {
 	s := NewSession(g, strings.NewReader("quit\n"), &out).
 		WithAffordances().WithOptionVoicer(v)
 	s.Start()
-	if !strings.Contains(out.String(), "заговорить") {
+	if !strings.Contains(out.String(), "talk to") {
 		t.Errorf("voicing failure ate the list:\n%s", out.String())
 	}
 }

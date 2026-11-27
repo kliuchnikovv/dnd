@@ -45,10 +45,10 @@ func TestOptionsLiveInAPaneNotTheTranscript(t *testing.T) {
 	if len(m.offered) == 0 {
 		t.Fatal("панель не забрала варианты")
 	}
-	if got := m.transcript.Render(80); strings.Contains(got, "Что можно:") {
+	if got := m.transcript.Render(80); strings.Contains(got, "What you can do:") {
 		t.Errorf("набор попал в транскрипт:\n%s", got)
 	}
-	if !strings.Contains(m.optionsView(), "Что можно:") {
+	if !strings.Contains(m.optionsView(), "What you can do:") {
 		t.Errorf("панель пуста:\n%s", m.optionsView())
 	}
 }
@@ -58,7 +58,7 @@ func TestOptionsLiveInAPaneNotTheTranscript(t *testing.T) {
 func TestOptionsPaneSitsAboveTheInput(t *testing.T) {
 	m := optionsModel(t)
 	view := m.View()
-	options := strings.Index(view, "Что можно:")
+	options := strings.Index(view, "What you can do:")
 	input := strings.Index(view, m.input.Prompt)
 	if options < 0 || input < 0 {
 		t.Fatalf("на экране нет панели или ввода:\n%s", view)

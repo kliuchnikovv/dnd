@@ -24,7 +24,7 @@ func TestProbeLandsAsProseNotRefusal(t *testing.T) {
 		t.Fatalf("run: %v", err)
 	}
 	got := out.String()
-	if strings.Contains(got, "так не получится") || strings.Contains(got, "нельзя:") {
+	if strings.Contains(got, "так не получится") || strings.Contains(got, "cannot:") {
 		t.Errorf("probe arrived as a refusal:\n%s", got)
 	}
 	if !strings.Contains(got, probeFallback) {

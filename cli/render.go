@@ -140,13 +140,13 @@ func (r Render) Briefing(g *core.Game) string {
 func (Render) Known(g *core.Game) string {
 	var b strings.Builder
 	if bank := g.K.TopicBank(); len(bank) > 0 {
-		b.WriteString("Что известно:\n")
+		b.WriteString("What is known:\n")
 		for _, f := range bank {
 			fmt.Fprintf(&b, "  · %s\n", g.DB.Facts[f].Key)
 		}
 	}
 	if carried := g.Carried(); len(carried) > 0 {
-		b.WriteString("При себе:\n")
+		b.WriteString("Carried:\n")
 		for _, item := range carried {
 			fmt.Fprintf(&b, "  · %s\n", item.Name)
 		}
@@ -158,9 +158,9 @@ func (Render) Known(g *core.Game) string {
 // contradicting the setting.
 func sceneOf(g *core.Game) []string {
 	loc := g.DB.Locations[g.Node]
-	out := []string{"Место: " + loc.Name}
+	out := []string{"Place: " + loc.Name}
 	if len(loc.Tags) > 0 {
-		out = append(out, "Обстановка: "+strings.Join(loc.Tags, ", "))
+		out = append(out, "Surroundings: "+strings.Join(loc.Tags, ", "))
 	}
 	return out
 }
@@ -200,7 +200,7 @@ func (r Render) Probe(g *core.Game, probe string) string {
 // see this without thinking.
 func (r Render) Turn(g *core.Game, in core.Intent, t core.TurnResult) string {
 	if t.Refused {
-		return "нельзя: " + t.Refusal + "\n"
+		return "cannot: " + t.Refusal + "\n"
 	}
 	var b strings.Builder
 	if t.FlavourKey != "" {
@@ -215,16 +215,16 @@ func (r Render) Turn(g *core.Game, in core.Intent, t core.TurnResult) string {
 		b.WriteString(r.roll(*t.Res))
 	}
 	for _, l := range t.Learned {
-		fmt.Fprintf(&b, "  + узнали: %s (от %s)\n", g.DB.Facts[l.Fact].Key, l.From)
+		fmt.Fprintf(&b, "  + learned: %s (from %s)\n", g.DB.Facts[l.Fact].Key, l.From)
 	}
 	if names := costNames(t.Costs); names != "" {
-		fmt.Fprintf(&b, "  цена: %s\n", names)
+		fmt.Fprintf(&b, "  cost: %s\n", names)
 	}
 	if t.FalseLead {
-		b.WriteString("  ! след оказался ложным\n")
+		b.WriteString("  ! the trail turned out to be false\n")
 	}
 	if t.HalfEffect {
-		b.WriteString("  ~ помогло только наполовину\n")
+		b.WriteString("  ~ it only helped halfway\n")
 	}
 	for _, c := range t.Fired {
 		fmt.Fprintf(&b, "  ⏱ %s\n", g.Flavour(c.FlavourKey))
@@ -271,7 +271,7 @@ func speakerID(g *core.Game, in core.Intent, t core.TurnResult) store.EntityID {
 func outcomeOf(g *core.Game, t core.TurnResult) []string {
 	var out []string
 	if t.Res != nil {
-		out = append(out, "исход: "+t.Res.Class.String())
+		out = append(out, "outcome: "+t.Res.Class.String())
 	}
 	// A fact that a character will pronounce is not handed to the Master.
 	// Forbidding "don't speak for them" is not enough: the Master must show
@@ -281,17 +281,17 @@ func outcomeOf(g *core.Game, t core.TurnResult) []string {
 	// is no content in the prompt.
 	if t.SpokenBy == "" {
 		for _, l := range t.Learned {
-			out = append(out, "узнали: "+g.DB.Facts[l.Fact].Key)
+			out = append(out, "learned: "+g.DB.Facts[l.Fact].Key)
 		}
 	}
 	if names := costNames(t.Costs); names != "" {
-		out = append(out, "цена: "+names)
+		out = append(out, "cost: "+names)
 	}
 	if t.FalseLead {
-		out = append(out, "след оказался ложным")
+		out = append(out, "the trail turned out to be false")
 	}
 	if t.HalfEffect {
-		out = append(out, "помогло только наполовину")
+		out = append(out, "it only helped halfway")
 	}
 	return out
 }
@@ -303,7 +303,7 @@ func (Render) roll(res core.Resolution) string {
 			terms = append(terms, fmt.Sprintf("%s %+d", t.Name, t.Value))
 		}
 	}
-	return fmt.Sprintf("  [d20=%d %s против %d] %s, маржа %+d\n",
+	return fmt.Sprintf("  [d20=%d %s against %d] %s, margin %+d\n",
 		res.Log.Die, strings.Join(terms, " "), res.Log.Threshold, res.Class, res.Margin)
 }
 
@@ -313,7 +313,7 @@ func (Render) roll(res core.Resolution) string {
 func (Render) Items(g *core.Game) string {
 	carried := g.Carried()
 	if len(carried) == 0 {
-		return "при себе ничего нет\n"
+		return "you carry nothing\n"
 	}
 	var b strings.Builder
 	for _, item := range carried {
@@ -330,7 +330,7 @@ func (Render) Items(g *core.Game) string {
 func (Render) Facts(g *core.Game) string {
 	bank := g.K.TopicBank()
 	if len(bank) == 0 {
-		return "парти пока ничего не знает\n"
+		return "the party knows nothing yet\n"
 	}
 	var b strings.Builder
 	for _, f := range bank {
@@ -351,14 +351,14 @@ func (Render) Facts(g *core.Game) string {
 	// NOT mean. Playtesting read it as the accusation condition and stopped
 	// with everything needed: the accusation slot is opened by knowing the
 	// fact, and corroboration makes the case strong.
-	b.WriteString("(* — подтверждён тремя независимыми источниками; " +
-		"обвинять можно и без звёздочки — она про крепость дела, не про право)\n")
+	b.WriteString("(* — corroborated by three independent sources; " +
+		"you can accuse without the star — it is about the strength of the case, not about the right to accuse)\n")
 	return b.String()
 }
 
 func (r Render) State(g *core.Game) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "узел: %s\n", g.Node)
+	fmt.Fprintf(&b, "node: %s\n", g.Node)
 	// Meters are printed from the ruleset's descriptors and ONLY when surfaced:
 	// a healthy character does not see a wound line. Minimalism is held by the
 	// Surface flag in the rule, not by the presentation's discretion — the same
@@ -369,12 +369,12 @@ func (r Render) State(g *core.Game) string {
 	// go through LookupRuleset and fall back to Threshold only as a fallback
 	// (with a warning).
 	b.WriteString(surfacedMeters(resolveRuleset(r.Ruleset).Meters(g)))
-	fmt.Fprintf(&b, "попыток обвинения: %d\n", g.Attempts)
+	fmt.Fprintf(&b, "accusation attempts: %d\n", g.Attempts)
 	if g.Incapacitated() {
-		b.WriteString("выведен из строя: доступны только осмотр и отдых\n")
+		b.WriteString("you are out of action: only examining and resting are available\n")
 	}
 	if len(g.Theories) > 0 {
-		fmt.Fprintf(&b, "гипотезы:\n")
+		fmt.Fprintf(&b, "hypotheses:\n")
 		for i, th := range g.Theories {
 			fmt.Fprintf(&b, "  %d. %s\n", i+1, th)
 		}
@@ -462,12 +462,12 @@ func targetList(g *core.Game) string {
 // duplicating them in the cost list is unnecessary. A cost visible only when
 // the clock fills is not a cost — it is a surprise twenty minutes later.
 var costWords = map[core.CostKind]string{
-	core.CostTickClock:       "часы сдвинулись",
-	core.CostDebt:            "за вами теперь должок",
-	core.CostDispositionDown: "расположение испорчено",
-	core.CostPositionWorse:   "вас заметили",
-	core.CostHarmSelf:        "ранение",
-	core.CostResourceSpent:   "ресурс потрачен впустую",
+	core.CostTickClock:       "the clocks moved",
+	core.CostDebt:            "you owe them now",
+	core.CostDispositionDown: "the disposition is spoiled",
+	core.CostPositionWorse:   "you were noticed",
+	core.CostHarmSelf:        "wound",
+	core.CostResourceSpent:   "the resource was spent for nothing",
 }
 
 func costNames(cs []core.CostKind) string {

@@ -13,8 +13,8 @@ import (
 // Reference view configuration: one canonical pair (Threshold ruleset ×
 // detective scenario).
 //
-// The core vocabulary lives here and only here — "ранения"/"grit" labels,
-// who/how/when/why accusation slots, "Досье". The view package does not know
+// The core vocabulary lives here and only here — "wounds"/"grit" labels,
+// who/how/when/why accusation slots, "Dossier". The view package does not know
 // them: it holds descriptors, and this configuration fills them (view.Ruleset
 // and view.Scenario). A second ruleset or scenario would mean a second such
 // file; the view interface would not change.
@@ -52,7 +52,7 @@ var harmMax = core.HarmMax
 func (RefRuleset) Meters(g *core.Game) []view.Meter {
 	ch := g.DB.Characters[g.Actor]
 	out := []view.Meter{
-		{Label: "ранения", Kind: "harm", Value: ch.Harm, Max: &harmMax, Surface: ch.Harm > 0},
+		{Label: "wounds", Kind: "harm", Value: ch.Harm, Max: &harmMax, Surface: ch.Harm > 0},
 		{Label: "grit", Kind: "grit", Value: ch.Grit, Surface: ch.Grit > 0},
 	}
 	for _, c := range g.C.Snapshot() {
@@ -79,7 +79,7 @@ type Detective struct{}
 // accusationSlotLabels — accusation slot labels. Order is fixed: who → how →
 // when → why, as in the resolution.
 var accusationSlotLabels = []struct{ name, label string }{
-	{"who", "Кто"}, {"how", "Как"}, {"when", "Когда"}, {"why", "Почему"},
+	{"who", "Who"}, {"how", "How"}, {"when", "When"}, {"why", "Why"},
 }
 
 // Objective — the detective's goal panel: facts with sources and confidence,
@@ -87,18 +87,18 @@ var accusationSlotLabels = []struct{ name, label string }{
 // opened by gesture, not left on screen (Surface is decided by whoever shows
 // the view, not this assembly — the panel is handed over hidden).
 func (Detective) Objective(g *core.Game) *view.Panel {
-	p := &view.Panel{Kind: "deduction", Title: "Досье", Surface: false}
+	p := &view.Panel{Kind: "deduction", Title: "Dossier", Surface: false}
 
 	if facts := factItems(g); len(facts) > 0 {
-		p.Sections = append(p.Sections, view.Section{Label: "Факты", Items: facts})
+		p.Sections = append(p.Sections, view.Section{Label: "Facts", Items: facts})
 	}
-	p.Sections = append(p.Sections, view.Section{Label: "Обвинение", Slots: accusationSlots4(g)})
+	p.Sections = append(p.Sections, view.Section{Label: "Accusation", Slots: accusationSlots4(g)})
 	if len(g.Theories) > 0 {
 		items := make([]view.PanelItem, len(g.Theories))
 		for i, th := range g.Theories {
 			items[i] = view.PanelItem{Label: th}
 		}
-		p.Sections = append(p.Sections, view.Section{Label: "Гипотезы", Items: items})
+		p.Sections = append(p.Sections, view.Section{Label: "Hypotheses", Items: items})
 	}
 	return p
 }

@@ -200,7 +200,7 @@ func TestAccusationIsJournaledWithItsForm(t *testing.T) {
 // tail is not allowed.
 func TestRefusedTurnIsJournaledAndApplied(t *testing.T) {
 	db, out := journalSession(t, "question ghost\nquit\n", nil)
-	if !strings.Contains(out, "нельзя") {
+	if !strings.Contains(out, "cannot") {
 		t.Fatalf("turn was not refused, test checked nothing: %q", out)
 	}
 	cmds := db.Commands("s1")

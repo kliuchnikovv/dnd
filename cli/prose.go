@@ -101,7 +101,7 @@ func ProbeProse(g *core.Game, probe core.Probe) Prose {
 		Kind:    ProseProbe,
 		Frame:   probeFallback,
 		Probe:   probe.Text,
-		Outcome: []string{"Игрок пробует: " + probe.Text},
+		Outcome: []string{"The player tries: " + probe.Text},
 		Scene:   sceneOf(g),
 		State:   core.StateDigest(g, core.TurnResult{}).Lines(),
 	}
@@ -109,7 +109,7 @@ func ProbeProse(g *core.Game, probe core.Probe) Prose {
 
 // clarifyFallback — the response to an unclear address when there is no
 // Master: a game without models works as before, and silence reads as a crash.
-const clarifyFallback = "Ваши слова повисли без ответа — непонятно, к кому вы обращаетесь."
+const clarifyFallback = "Your words hang unanswered — it is not clear whom you are addressing."
 
 // ClarifyProse — a diegetic response to an unclear address: the world did not
 // understand the player and waits for them to speak more clearly. The frame is
