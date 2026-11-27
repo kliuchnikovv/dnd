@@ -7,8 +7,8 @@ import "github.com/kliuchnikovv/dnd/store"
 // внутри — монотонное продвижение с обёрткой на len(Order).
 type Encounter struct {
 	Order   []store.EntityID
-	Turn    int  // индекс в Order, чей сейчас ход
-	Round   int  // сквозной номер раунда
+	Turn    int // индекс в Order, чей сейчас ход
+	Round   int // сквозной номер раунда
 	Actions ActionState
 }
 

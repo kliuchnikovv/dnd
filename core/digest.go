@@ -100,21 +100,21 @@ func StateDigest(g *Game, res TurnResult) Digest {
 func (d Digest) Lines() []string {
 	out := make([]string, 0, 8)
 	if len(d.Carried) > 0 {
-		out = append(out, "Несёт при себе: "+strings.Join(d.Carried, ", "))
+		out = append(out, "Carries: "+strings.Join(d.Carried, ", "))
 	} else {
-		out = append(out, "При себе ничего нет")
+		out = append(out, "Carries nothing")
 	}
-	out = append(out, fmt.Sprintf("Состояние: раны %d, стойкость %d", d.Harm, d.Grit))
+	out = append(out, fmt.Sprintf("State: wounds %d, grit %d", d.Harm, d.Grit))
 	if d.Node != "" {
-		out = append(out, "Сейчас находится: "+d.Node)
+		out = append(out, "Is at: "+d.Node)
 	}
 	if len(d.Known) > 0 {
-		out = append(out, "Знает по делу: "+strings.Join(d.Known, "; "))
+		out = append(out, "Knows about the case: "+strings.Join(d.Known, "; "))
 	} else {
-		out = append(out, "По делу пока не знает ничего")
+		out = append(out, "Knows nothing about the case yet")
 	}
 	for _, c := range d.Clocks {
-		out = append(out, fmt.Sprintf("Часы «%s»: %d из %d", c.Name, c.Filled, c.Segments))
+		out = append(out, fmt.Sprintf("Clock «%s»: %d of %d", c.Name, c.Filled, c.Segments))
 	}
 	out = append(out, d.Outcome.line())
 	return out
@@ -124,16 +124,16 @@ func (d Digest) Lines() []string {
 func (o DigestOutcome) line() string {
 	switch {
 	case o.Refused:
-		return "Итог хода: мир не принял действие (отказ)"
+		return "Turn outcome: the world did not accept the action (refused)"
 	case o.Rolled:
-		s := "Итог хода: " + o.Class.String()
+		s := "Turn outcome: " + o.Class.String()
 		if len(o.Learned) > 0 {
-			s += "; открылось: " + strings.Join(o.Learned, "; ")
+			s += "; learned: " + strings.Join(o.Learned, "; ")
 		}
 		return s
 	case len(o.Learned) > 0:
-		return "Итог хода: открылось: " + strings.Join(o.Learned, "; ")
+		return "Turn outcome: learned: " + strings.Join(o.Learned, "; ")
 	default:
-		return "Итог хода: без изменений в состоянии"
+		return "Turn outcome: no change in the state"
 	}
 }

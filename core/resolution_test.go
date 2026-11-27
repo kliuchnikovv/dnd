@@ -41,8 +41,8 @@ func TestEveryCostKindHasName(t *testing.T) {
 
 func TestOutcomeStringIsHumanReadable(t *testing.T) {
 	want := map[Outcome]string{
-		OutcomeFail: "ПРОВАЛ", OutcomePartial: "ЧАСТИЧНО",
-		OutcomeSuccess: "УСПЕХ", OutcomeCrit: "КРИТ",
+		OutcomeFail: "FAIL", OutcomePartial: "PARTIAL",
+		OutcomeSuccess: "SUCCESS", OutcomeCrit: "CRIT",
 	}
 	for o, w := range want {
 		if got := o.String(); got != w {

@@ -26,9 +26,9 @@ func TestScenarioRegistryUnknownIsFalse(t *testing.T) {
 
 type stubScenario struct{ kind ScenarioKind }
 
-func (s stubScenario) Kind() ScenarioKind { return s.kind }
-func (s stubScenario) ExtraVerbs() []VerbDef { return nil }
-func (s stubScenario) Victory(*Game) (bool, string) { return false, "" }
-func (s stubScenario) Defeat(*Game) (bool, string) { return false, "" }
-func (s stubScenario) Panel(*Game) Panel { return Panel{} }
+func (s stubScenario) Kind() ScenarioKind                           { return s.kind }
+func (s stubScenario) ExtraVerbs() []VerbDef                        { return nil }
+func (s stubScenario) Victory(*Game) (bool, string)                 { return false, "" }
+func (s stubScenario) Defeat(*Game) (bool, string)                  { return false, "" }
+func (s stubScenario) Panel(*Game) Panel                            { return Panel{} }
 func (s stubScenario) NPCTurn(*Game, store.EntityID) (Intent, bool) { return Intent{}, false }

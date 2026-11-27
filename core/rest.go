@@ -44,7 +44,7 @@ func (g *Game) RestPreview(kind RestKind) []store.ClockID {
 func (g *Game) Rest(kind RestKind) TurnResult {
 	ch := g.DB.Characters[g.Actor]
 	if ch == nil {
-		return refuse("некому отдыхать")
+		return refuse("there is no one to rest")
 	}
 	if kind == RestShort {
 		ch.Grit = GritMax

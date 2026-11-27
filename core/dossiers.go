@@ -240,11 +240,11 @@ func foldOne(e store.Exchange) string {
 	case player == "" && reply == "":
 		return ""
 	case player == "":
-		return "он сказал: " + reply
+		return "they said: " + reply
 	case reply == "":
-		return "спрашивали: " + player
+		return "asked about: " + player
 	}
-	return "спрашивали: " + player + " — он: " + reply
+	return "asked about: " + player + " — them: " + reply
 }
 
 // clip обрезает фразу до обозримой длины по границе слова.

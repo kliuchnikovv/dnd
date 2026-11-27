@@ -30,13 +30,13 @@ func (o Outcome) Down() Outcome {
 func (o Outcome) String() string {
 	switch o {
 	case OutcomeCrit:
-		return "КРИТ"
+		return "CRIT"
 	case OutcomeSuccess:
-		return "УСПЕХ"
+		return "SUCCESS"
 	case OutcomePartial:
-		return "ЧАСТИЧНО"
+		return "PARTIAL"
 	default:
-		return "ПРОВАЛ"
+		return "FAIL"
 	}
 }
 
