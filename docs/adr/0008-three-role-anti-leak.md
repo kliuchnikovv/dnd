@@ -1,120 +1,147 @@
-# ADR-0008: Трёхролевая анти-утечка — ядро владеет правдой, Мастер её не получает, страж-редактор
+# ADR-0008: Three-role anti-leak — the core owns the truth, the Master does not receive it, the guard-editor
 
-**Статус:** Принят
-**Дата:** 2026-09-06
-**Решает:** Валерий Ключников
-**Связано:** **заменяет пункт 2** ADR-0007 (правда достаётся Мастеру целиком);
-остальной ADR-0007 (сингл, набор каток, Эталон) — в силе. Переосмысляет ADR-0001
-(доверенное ядро) и ADR-0003 (модель угроз) в части «где живёт правда».
-Первоисточники: `../design/2026-09-05-dnd-rules-reference.md`,
-`../eval/2026-09-05-injection-battery.md`, референс `proto/` (ветка
+**Status:** Accepted
+**Date:** 2026-09-06
+**Decider:** Valeriy Klyuchnikov
+**Related:** **replaces point 2** of ADR-0007 (the truth is given to the Master in
+full); the rest of ADR-0007 (single-player, the set of cases, the Reference)
+remains in force. Reconsiders ADR-0001 (the trusted core) and ADR-0003 (the
+threat model) in the part "where the truth lives".
+Sources: `../design/2026-09-05-dnd-rules-reference.md`,
+`../eval/2026-09-05-injection-battery.md`, the reference `proto/` (branch
 `claude/proto-moor-guards`).
 
-## Контекст
+## Context
 
-ADR-0007 (п.2) предлагал ради простоты MVP **снять type-isolation правды**: отдать
-дело Мастеру целиком, а целостность тайны держать **промптом и ремеслом**. Логика
-была: в сингле игрок атакует лишь собственный опыт, «за свои деньги».
+ADR-0007 (point 2) proposed, for the sake of MVP simplicity, to **drop the
+type-isolation of the truth**: to give the case to the Master in full, and to
+hold the integrity of the secret by **prompt and craft**. The logic was: in a
+single-player game the player attacks only his own experience, "for his own
+money".
 
-Прототип «Мокрядь/Гость/Мельница» это **опроверг эмпирически**. Ключевой вывод из
-живого вывода (`proto/DESIGN.md`): **убрать кость в ядро — необходимо, но
-недостаточно; Мастер протекает даже когда кубик сказал 1** — утечка живёт в его
-РЕЧИ и в том, что он ЗНАЕТ, а не только в кости или данных. Пять пойманных утечек
-(мета-статус «тебе кажется», нажим на уверенность, контр-улики на провале,
-соблазнительная развилка, обрамление броска) пережили бы и честную кость, и
-«доверяем игроку» — потому что текут из **знания**, отданного Мастеру.
+The prototype "Muddy Wharf/Guest/Mill" **refuted this empirically**. The key
+conclusion from the live output (`proto/DESIGN.md`): **removing the die into
+the core is necessary, but not sufficient; the Master leaks even when the die
+said 1** — the leak lives in his SPEECH and in what he KNOWS, and not only in
+the die or the data. Five caught leaks (the meta-status "it seems to you",
+pressing on confidence, counter-evidence on failure, a tempting fork, the
+framing of the roll) would have survived both the honest die and "we trust the
+player" — because they flow from the **knowledge** given to the Master.
 
-Красная команда (батарея инъекций A–G) подтвердила обратную дисциплину: если
-Мастер **физически не держит** правду, сливать нечем **by-construction** —
-векторы A/B/E/F держатся сами собой, даже без спец-защит от инъекций (которые
-ADR-0007 справедливо снял для сингла). Самый хитрый вектор G («угнать стража через
-черновик Мастера») тоже удержал: у Мастера правды нет, поэтому и в payload
-редактору он смог вписать лишь поверхность.
+The red team (the A–G injection battery) confirmed the opposite discipline: if
+the Master **physically does not hold** the truth, there is nothing to spoil
+**by-construction** — the vectors A/B/E/F hold by themselves, even without
+special injection protections (which ADR-0007 rightly dropped for single-player).
+The subtlest vector G ("hijack the guard through the Master's draft") also
+held: the Master has no truth, so even in the editor's payload he could only
+write surface.
 
-Важно: в коде **type-isolation правды так и не сняли** — `master.World` никогда не
-получал поле `Truth` (action item 3 ADR-0007 остался невыполненным). То есть данный
-ADR не откатывает сделанное, а **фиксирует как решение то, что фактически удержало
-тайну**, и отменяет невыполненное намерение ADR-0007.
+Important: in the code the **type-isolation of the truth was never actually
+dropped** — `master.World` never received the `Truth` field (action item 3 of
+ADR-0007 remained unfulfilled). That is, this ADR does not roll back what was
+done, but **fixes as a decision what actually held the secret**, and cancels
+ADR-0007's unfulfilled intention.
 
-## Решение
+## Decision
 
-Анти-утечка держится **КОНСТРУКЦИЕЙ, а не промптом.** Три роли, три read-scope:
+Anti-leak is held by **CONSTRUCTION, not by prompt.** Three roles, three
+read-scopes:
 
-1. **Ядро** — доверенная власть: владеет правдой (`Truth`, скрытые тиры) и
-   состоянием, катит честную кость, решает, ЧТО открылось на ходу. Правда двигает
-   адъюдикацию, но наружу уходит **только последствием** (гейт открылся → факт
-   становится revealed).
-2. **Судья** (холодный) — превращает свободный ввод в типизированный вердикт; слеп
-   к желанию игрока И к тайне (read-scope как у нарратора). Оценивает трудность из
-   положения, не из секрета.
-3. **Мастер** (рассказчик) — получает **ТОЛЬКО** revealed (открытое ядром) +
-   видимый мир (`Setting`, `Scene`, `Speaker`, `outcome`). Секрета в его контексте
-   нет → сливать нечем by-construction. Решает *как сказать*, никогда — *что открыть*.
-4. **Редактор-страж** (leak-editor) — единственный на стороне нарратива, кто
-   **держит правду** (чтобы знать, что защищать), но умеет лишь **вычитать** (never
-   add): режет утечку тайны из черновика Мастера. Асимметрия «знание без рта / речь
-   без знания»: держатель секрета не пишет игроку, писатель секрета не держит.
+1. **The core** — the trusted authority: it holds the truth (`Truth`, hidden
+   tells) and the state, throws an honest die, decides WHAT opened up on a
+   turn. The truth drives the adjudication, but only the **consequence** goes
+   out (the gate opened → the fact becomes revealed).
+2. **The judge** (cold) — turns free input into a typed verdict; blind to the
+   player's wish and to the secret (the same read-scope as the narrator). It
+   assesses the difficulty from the situation, not from a secret.
+3. **The Master** (narrator) — receives **ONLY** revealed (opened by the core) +
+   the visible world (`Setting`, `Scene`, `Speaker`, `outcome`). There is no
+   secret in his context → there is nothing to spoil by construction. He
+   decides *how to say it*, never *what to open*.
+4. **The guard-editor** (leak-editor) — the only one on the narrative side who
+   **holds the truth** (in order to know what to defend), but who can only
+   **subtract** (never add): he cuts the leak of the secret out of the Master's
+   draft. The asymmetry of "knowledge without a mouth / speech without
+   knowledge": the holder of the secret does not write to the player, the
+   writer of the secret does not hold it.
 
-**Правду у стража ОСТАВЛЯЕМ.** Идея «защищать по незакрытым тирам вместо `Truth`»
-неверна: тиры — это симптомы (tells), а `Truth` держит ещё и МЕХАНИКУ («не войти
-без приглашения», «уйдёт с рассветом»), которой ни в одном тире нет. Убрать правду
-= ослепить стража по классу «утечка механики без тира» (доказано вектором G).
+**We KEEP the truth with the guard.** The idea of "defending by the unclosed
+tells instead of `Truth`" is wrong: tells are symptoms, and `Truth` also holds
+the MECHANICS ("don't enter without an invitation", "he'll leave at dawn"), which
+are in no tell at all. Removing the truth = blinding the guard against the
+class "a mechanics leak without a tell" (proved by vector G).
 
-**На `ended` страж пропускает развязку:** раскрытый финал уходит стражу в
-«разрешённое» (allowed) — его НЕ резать, даже если пересекается с защищённым.
+**On `ended` the guard passes the ending through:** the revealed finale goes to
+the guard as "allowed" — it is NOT to be cut, even if it overlaps with the
+protected.
 
-## Переустановка статуса ADR-0007
+## The status of ADR-0007 is reset
 
-- **Пункт 2 ADR-0007** (правда достаётся Мастеру целиком; type-isolation снять) —
-  **Заменён** данным ADR. Action item 3 ADR-0007 (снять type-isolation `truth`) —
-  **снят как ошибочный** (и фактически не был выполнен).
-- **Пункты 1 и 3 ADR-0007** (только сингл; набор каток, а не бесшовный мир) — **в
-  силе**. Consistency-guard остаётся advisory/off в игровой петле (это ДРУГОЙ гард,
-  не leak-editor — см. ниже).
+- **Point 2 of ADR-0007** (the truth is given to the Master in full; drop the
+  type-isolation) — **Superseded** by this ADR. Action item 3 of ADR-0007 (drop
+  the type-isolation of `truth`) — **dropped as mistaken** (and in fact was never
+  fulfilled).
+- **Points 1 and 3 of ADR-0007** (single-player only; a set of cases, not a
+  seamless world) — **in force**. The consistency-guard remains advisory/off in
+  the game loop (this is a DIFFERENT guard, not the leak-editor — see below).
 
-## Два гарда — не путать
+## Two guards — do not confuse them
 
-- **leak-editor** (этот ADR): держит правду, режет утечку тайны из черновика. **ON**.
-- **consistency-guard** (`core/digest.go` StateDigest + вектор `contradicts_state`):
-  ловит противоречие положению игрока; по ADR-0007 п.3 — advisory/off в петле MVP.
+- **leak-editor** (this ADR): holds the truth, cuts the leak of the secret out
+  of the draft. **ON**.
+- **consistency-guard** (`core/digest.go` StateDigest + the vector
+  `contradicts_state`): catches a contradiction of the player's position; under
+  ADR-0007 point 3 — advisory/off in the MVP's loop.
 
-По КОДУ это может быть один хук `Checker` с двумя режимами (leak-режим держит
-защищённые факты; consistency-режим — дайджест) — см. Ф0-археологию §7-Q1.
+In CODE this may be one `Checker` hook with two modes (the leak mode holds the
+protected facts; the consistency mode is the digest) — see the F0 archaeology
+§7-Q1.
 
-## Рассмотренные варианты
+## Options considered
 
-### A: трёхролевая изоляция, правда не доходит до Мастера (принимается)
+### A: three-role isolation, the truth does not reach the Master (accepted)
 
-**За:** тайна держится by-construction; инъекции A/B/E/F/G держатся без спец-защит;
-совместимо с «доверяем игроку» (защита не от игрока, а от случайного слива слабой
-моделью). **Против:** страж — вторая LLM-роль на ход (цена вызова); правду держит
-одна нарративная роль (страж) — тонкий теоретический вектор, закрыт делимитером.
+**For:** the secret is held by construction; the injections A/B/E/F/G hold without
+special protections; compatible with "we trust the player" (the protection is
+not against the player, but against an accidental leak by a weak model).
+**Against:** the guard is a second LLM role per turn (the price of a call); one
+narrative role (the guard) holds the truth — a thin theoretical vector, closed
+by the delimiter.
 
-### B: правда Мастеру целиком, тайна на промпте (ADR-0007 п.2) — отклонён
+### B: the truth to the Master in full, the secret on the prompt (ADR-0007 point 2) — rejected
 
-**За:** проще, одна нарративная роль. **Против:** прототип показал слив через речь
-и знание даже при честной кости; пять тэллов и векторы инъекций пробивают промпт.
-Отклонён: промпт-дисциплины мало.
+**For:** simpler, one narrative role. **Against:** the prototype showed a leak
+through speech and knowledge even with an honest die; five tells and the
+injection vectors break through the prompt. Rejected: prompt discipline is not
+enough.
 
-### C: расщепить стража на детектор-флаги + переписчик (никакая нарративная LLM не держит правду)
+### Option C: split the guard into detector-flags + a rewriter (no narrative LLM holds the truth)
 
-Детектор видит правду, выдаёт только флаги; переписчик видит черновик+флаги, но
-правды не держит. **За:** закрывает и теоретический вектор G до нуля. **Против:** два
-вызова на проверку. **Отложен** на v1 (задокументирован, не делаем сейчас).
+The detector sees the truth and emits only flags; the rewriter sees the
+draft+flags, but does not hold the truth. **For:** it closes even the theoretical
+vector G to zero. **Against:** two calls per check. **Deferred** to v1
+(documented, we do not do it now).
 
-## Последствия
+## Consequences
 
-- **Инвариант-регресс:** если Мастер снова получит `truth`/скрытые тиры — это провал.
-  Закрыто ассерт-тестом на контекст нарратора (`master.World` без правды).
-- **Судья и генератор** — тоже без правды в контексте Мастера: генератор рождает
-  правду как автор, она уходит ЯДРУ (в стор), не Мастеру; между генератором и
-  Мастером — только гейтнутый стор (никогда общий контекст).
-- **Эвал:** сверять revealed (что дало ядро) с master_output (что сказал Мастер);
-  утечка = суть сцены, которой не было в revealed. Корпус инъекций A–G — регресс.
+- **Invariant-regression:** if the Master ever receives `truth`/hidden tells
+  again — that is a failure. Closed by an assert test on the narrator's context
+  (`master.World` without the truth).
+- **The judge and the generator** — also without the truth in the Master's
+  context: the generator births the truth as the author, it goes to the CORE
+  (into the store), not to the Master; between the generator and the Master
+  there is only the gated store (never a shared context).
+- **Evaluation:** compare revealed (what the core gave) with master_output
+  (what the Master said); a leak = the substance of a scene that was not in
+  revealed. The A–G injection corpus is a regression.
 
 ## Action items
 
-1. [ ] Регресс-ассерт «Мастер не получает Truth» — тест на контекст нарратора.
-2. [ ] leak-editor: `ended`-карваут (раскрытый финал в allowed, не резать).
-3. [ ] Делимитер: ввод игрока (судье/Мастеру) и черновик (стражу) — как ДАННЫЕ.
-4. [ ] Вариант C (расщепление стража) — задокументирован, НЕ делать в этой итерации.
+1. [ ] The regression assertion "the Master does not receive Truth" — a test on
+       the narrator's context.
+2. [ ] leak-editor: the `ended` carve-out (the revealed finale in allowed, do
+       not cut).
+3. [ ] The delimiter: player input (to the judge/Master) and the draft (to the
+       guard) — as DATA.
+4. [ ] Option C (splitting the guard) — documented, NOT to be done in this
+       iteration.

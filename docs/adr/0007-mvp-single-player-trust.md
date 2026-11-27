@@ -1,134 +1,151 @@
-# ADR-0007: MVP — одиночная игра, доверие к ИИ-мастеру, набор каток
+# ADR-0007: MVP — single-player game, trust in the AI Master, a set of cases
 
-**Статус:** Принят
-**Дата:** 2026-09-02
-**Решает:** Валерий Ключников
-**Связано:** сужает ADR-0003 (модель угроз), откладывает ADR-0005 (мультиплеер),
-переосмысляет ADR-0001 (доверенное ядро); вводит критерий качества
-`docs/design/2026-09-02-master-reference-standard.md` (Эталон Мастера)
+**Status:** Accepted
+**Date:** 2026-09-02
+**Decider:** Valeriy Klyuchnikov
+**Related:** narrows ADR-0003 (the threat model), defers ADR-0005 (multiplayer),
+reconsiders ADR-0001 (the trusted core); introduces the quality criterion
+`docs/design/2026-09-02-master-reference-standard.md` (the Master's Reference)
 
-## Контекст
+## Context
 
-Мы собрали крупный аппарат защиты и валидации: доверенное ядро и propose-validate
-(ADR-0001), модель угроз с classifier'ом инъекций и consistency-guard против
-газлайтинга (ADR-0003), барьер пати и раскол verdict/truth (ADR-0005),
-непротиворечивость мира (StateDigest + `guard/`). Всё это оправдывалось **двумя
-опорами**:
+We have assembled a large apparatus of protection and validation: the trusted
+core and propose-validate (ADR-0001), the threat model with an injection
+classifier and the consistency-guard against gaslighting (ADR-0003), the party
+barrier and the verdict/truth split (ADR-0005), the non-contradiction of the
+world (StateDigest + `guard/`). All of this was justified by **two pillars**:
 
-1. **Мультиплеер** — общий мир, где контент чужого игрока это поверхность атаки, а
-   состояние должно быть непротиворечивым между сессиями и пати.
-2. **Враждебная модель угроз** — игрок или чужой контент пытаются сломать игру,
-   слить дело, угнать нарратора инъекцией или загазлайтить состояние.
+1. **Multiplayer** — a shared world where another player's content is an attack
+   surface, and where the state must be non-contradictory between sessions and
+   parties.
+2. **A hostile threat model** — the player or foreign content tries to break the
+   game, spoil the case, hijack the narrator with an injection or gaslight the
+   state.
 
-Живая катка показала другое: **источник веселья — хороший живой Мастер**, который
-говорит «да» выдумке и делает кости значимыми (см. Эталон Мастера). Причём тем
-Мастером был человек, который **знал дело целиком** и раскрывал его с ремеслом —
-то есть type-isolation правды и «нарратор враждебен» работали скорее против модели
-хорошего Мастера, чем на неё.
+A live case showed something else: **the source of fun is a good live Master**,
+who says "yes" to invention and makes dice meaningful (see the Master's
+Reference). And that Master was a human who **knew the whole case** and revealed
+it with craft — that is, the type-isolation of the truth and the "hostile
+narrator" worked more against the model of a good Master than for it.
 
-Для MVP мы сужаем охват до **одиночных каток** и **доверяем ИИ**. Это убирает обе
-опоры разом и переносит вес на душу: главным критерием качества становится Эталон,
-а не аппарат защиты.
+For the MVP we narrow the scope to **single-player cases** and **trust the AI**.
+This removes both pillars at once and shifts the weight onto the soul: the
+main quality criterion becomes the Reference, and not the apparatus of
+protection.
 
-## Решение
+## Decision
 
-Три хода (по пунктам заказчика).
+Three moves (according to the customer's points).
 
-**1. Только одиночная игра.** Один игрок, одна сессия за раз. Всё, что оправдано
-исключительно мультиплеером, — отложено (ADR-0005 целиком: барьер пати, воркер
-мира, канал `user`, verdict/truth-раскол, атрибуция героев).
+**1. Single-player only.** One player, one session at a time. Everything
+justified exclusively by multiplayer is deferred (ADR-0005 in full: the party
+barrier, the world worker, the `user` channel, the verdict/truth split, hero
+attribution).
 
-**2. Доверяем ИИ — снимаем защиту от инъекций и газлайтинга.** В сингле
-единственный, кто может «атаковать» игру, — сам игрок, против собственного опыта.
-Хочет сломать иммерсию или выпытать разгадку — **за свои деньги**, чужого опыта это
-не касается. Следствия:
+**2. We trust the AI — we drop the protection against injections and
+gaslighting.** In a single-player game the only one who can "attack" the game
+is the player himself, against his own experience. If he wants to break the
+immersion or fish out the solution — **for his own money**, it does not affect
+anyone else's experience. Consequences:
 
-- Свободный текст игрока идёт **прямо в Мастера**, без разметки «недоверенный вход
-  = данные, не инструкция» и без classifier'а инъекций (`RoleModeration` не строим).
-- **Правда дела достаётся Мастеру целиком.** Снимаем type-isolation/несериализуемость
-  `truth` для MVP: Мастер знает дело, как знал его человек в катке. Целостность
-  тайны держится **промптом и ремеслом** (пункт D Эталона), а не архитектурой.
-  Риск: слабая модель может слить случайно — поэтому «не спойлерить» остаётся
-  **критерием качества** (D13) и предметом эвала, хоть и не гарантией типа.
-- Посылка «нарратор враждебен» (ADR-0003) для сингла **снята**.
+- The player's free text goes **straight to the Master**, without the marking
+  "untrusted input = data, not instruction" and without an injection classifier
+  (`RoleModeration` is not built).
+- **The truth of the case is given to the Master in full.** We drop the
+  type-isolation/non-serializability of `truth` for the MVP: the Master knows
+  the case, as the human in the case knew it. The integrity of the secret is
+  held by the **prompt and the craft** (point D of the Reference), and not by
+  architecture. Risk: a weak model may spoil it accidentally — so "don't spoil"
+  remains a **quality criterion** (D13) and a subject of evaluation, though not
+  a guarantee of type.
+- The premise "the narrator is hostile" (ADR-0003) is **dropped** for a
+  single-player game.
 
-**3. Смягчаем непротиворечивость — набор каток, не бесшовная жизнь.** Континьюити
-требуется **внутри одной сессии** (Мастер держит её в контексте), но **не сквозь
-мир**. Между катками сквозная непротиворечивость персонажа/мира не гарантируется.
-Следствие: consistency-guard (`core/digest.go` StateDigest + `guard/`) переводится
-в **advisory/off** для игровой петли MVP; корпусный тест непротиворечивости не
-блокирует игру.
+**3. We soften non-contradiction — a set of cases, not a seamless life.**
+Continuity is required **within one session** (the Master keeps it in context),
+but **not across the world**. Between cases, cross-case non-contradiction of
+the character/world is not guaranteed. Consequence: the consistency-guard
+(`core/digest.go` StateDigest + `guard/`) is moved to **advisory/off** for the
+MVP's game loop; the corpus non-contradiction test does not block the game.
 
-### Что остаётся (пивот не сносит ядро игры)
+### What remains (the pivot does not demolish the core of the game)
 
-- **Ядро как механическая власть.** Кость, порог, переходы состояния, ранения,
-  grit — считает **ядро**, не нарратор. Это не «защита от враждебного ллм», а
-  **фундамент Эталона**: «показанная честная кость» (A2) держится тем, что ядро
-  бросает и показывает. Отсюда переосмысление ADR-0001 (ниже).
-- **Не-блокирующий парсер / свободная проба** (из ADR-0003) — остаётся: это прямой
-  пункт Эталона «нет тупика» (A4), pro-fun, а не защита.
-- **ADR-0006 (две оси пластичности)** — остаётся и усиливается: «набор каток» это
-  и есть разные сценарии (и правила) за швами.
-- **Журнал (ADR-0002)** — остаётся как реплей/возобновление сессии (полезно серверу),
-  но аудит-поток под инъекции не нужен.
-- **turn-view, сервер, RN-клиент** — остаются.
+- **The core as the mechanical authority.** The die, the threshold, state
+  transitions, wounds, grit — are computed by the **core**, not the narrator.
+  This is not "protection from a hostile LLM", but the **foundation of the
+  Reference**: the "shown honest die" (A2) holds because the core throws and
+  shows it. Hence the reconsideration of ADR-0001 (below).
+- **The non-blocking parser / free attempt** (from ADR-0003) — remains: it is a
+  direct point of the Reference's "no dead end" (A4), pro-fun, not protection.
+- **ADR-0006 (the two axes of plasticity)** — remains and is reinforced: the
+  "set of cases" is exactly different scenarios (and rules) behind the seams.
+- **The journal (ADR-0002)** — remains as the replay/resumption of the session
+  (useful for the server), but the audit stream for injections is not needed.
+- **turn-view, the server, the RN client** — remain.
 
-## Переустановка статусов смежных ADR
+## The statuses of the neighbouring ADRs are reset
 
-- **ADR-0001 (доверенное ядро):** остаётся **Принят**, но **переосмыслен**. Ядро
-  авторитетно над **механикой** ради честности игры (Эталон A2/A3), а не потому что
-  «нарратор враждебен». Propose-validate живёт как «ядро владеет костью и состоянием»,
-  без пафоса reference-monitor против угнанной модели.
-- **ADR-0003 (модель угроз):** **Заменён** данным ADR **для MVP**. Threat-model
-  (инъекция, газлайтинг, consistency-guard, classifier) отложен до возврата
-  мультиплеера. Не-блокирующее приземление и leak-безопасные подсказки из 0003 —
-  **сохранены** и переезжают под Эталон.
-- **ADR-0005 (мультиплеер):** **Отложен** (post-MVP). В MVP ничего из него.
+- **ADR-0001 (the trusted core):** remains **Accepted**, but is
+  **reconsidered**. The core is authoritative over the **mechanics** for the
+  sake of the honesty of the game (Reference A2/A3), and not because "the
+  narrator is hostile". Propose-validate lives as "the core owns the die and the
+  state", without the pathos of a reference monitor against a hijacked model.
+- **ADR-0003 (the threat model):** **Superseded** by this ADR **for the MVP**.
+  The threat model (injection, gaslighting, consistency-guard, classifier) is
+  deferred until multiplayer returns. The non-blocking landing and the leak-safe
+  hints from 0003 are **kept** and move under the Reference.
+- **ADR-0005 (multiplayer):** **Deferred** (post-MVP). Nothing of it in the MVP.
 
-## Рассмотренные варианты
+## Options considered
 
-### A: сингл + доверие + катки, Эталон — критерий (принимается)
+### A: single-player + trust + cases, the Reference is the criterion (accepted)
 
-Убираем обе опоры защиты, фокус на душе. Просто, быстро до играбельности, честно к
-тому, что реально делает игру хорошей.
+We remove both pillars of protection and focus on the soul. Simple, fast to
+playability, honest about what actually makes the game good.
 
-**За:** минус большой пласт кода на пути к MVP; критерий качества явный и
-проверяемый. **Против:** целостность тайны и непротиворечивость теперь держатся
-ремеслом Мастера — их надо **проверять эвалом**, а не гарантировать типами.
+**For:** minus a large layer of code on the path to the MVP; the quality
+criterion is explicit and checkable. **Against:** the integrity of the secret and
+non-contradiction are now held by the Master's craft — they have to be
+**checked by evaluation**, not guaranteed by types.
 
-### B: держать всю защиту и в сингле
+### B: keep all the protection even in single-player
 
-**За:** ничего не переделывать. **Против:** платим сложностью за угрозу, которой в
-сингле нет; аппарат отвлекает от Мастера, а именно Мастер не проверен. Отклонён.
+**For:** nothing to rework. **Against:** we pay complexity for a threat that does
+not exist in single-player; the apparatus distracts from the Master, and it is
+precisely the Master who is unverified. Rejected.
 
-### C: доверять ллм даже в механике (Мастер сам считает кости)
+### C: trust the LLM even in the mechanics (the Master computes the dice itself)
 
-**За:** максимум простоты. **Против:** убивает «честную показанную кость» (A2) —
-прямой путь в тряпку, ставка исчезает. Отклонён: ядро-механика — про честность
-игры, а не про безопасность, и остаётся.
+**For:** maximum simplicity. **Against:** it kills the "honest shown die" (A2) —
+a direct path to being useless, the bet disappears. Rejected: the core
+mechanics is about the honesty of the game, not about safety, and it stays.
 
-## Последствия
+## Consequences
 
-- **Проще:** минус classifier инъекций, минус consistency-guard в проде, минус
-  type-isolation правды, минус вся мультиплеер-машина в MVP. Меньше кода до
-  играбельности.
-- **Сдвиг ответственности:** целостность тайны и непротиворечивость теперь на
-  **промпте и ремесле** Мастера → эвал-харнесс из Эталона становится основным
-  механизмом качества, а не тесты изоляции.
-- **Засыпает как scaffold (не сносим, глушим):** `guard/`, `core/digest.go` (в
-  игровой петле), `store/future.go`, барьер пати, `RoleModeration`, воркер мира —
-  остаются в репозитории инертными до post-MVP.
-- **Пересмотреть:** где теперь живёт правда дела (Мастер видит всё) и как скоупится
-  актёр-NPC — это стало вопросом ремесла/промпта, не безопасности.
+- **Simpler:** minus the injection classifier, minus the consistency-guard in
+  production, minus the type-isolation of the truth, minus the whole multiplayer
+  machine in the MVP. Less code before playability.
+- **A shift of responsibility:** the integrity of the secret and
+  non-contradiction now rest on the **prompt and the craft** of the Master → the
+  evaluation harness of the Reference becomes the main quality mechanism, and
+  not the isolation tests.
+- **Falls asleep as scaffold (we do not demolish it, we mute it):** `guard/`,
+  `core/digest.go` (in the game loop), `store/future.go`, the party barrier,
+  `RoleModeration`, the world worker — remain in the repository inert until
+  post-MVP.
+- **To reconsider:** where the truth of the case now lives (the Master sees
+  everything) and how the NPC-actor is scoped — this has become a question of
+  craft/prompt, not of safety.
 
 ## Action items
 
-1. [ ] Consistency-guard — advisory-флаг, по умолчанию **off** в игровой петле сингла.
-2. [ ] Свободный текст игрока — прямой путь в Мастера (снять разметку
-       «недоверенный вход» для сингла).
-3. [ ] Мастер получает **полное дело** (снять type-isolation `truth` для MVP);
-       тайна держится промптом.
-4. [ ] **Не строить** `RoleModeration`/classifier инъекций для MVP.
-5. [x] Эталон Мастера как критерий качества + эвал —
+1. [ ] Consistency-guard — an advisory flag, **off** by default in the
+       single-player game loop.
+2. [ ] Free player text — a direct path to the Master (drop the "untrusted
+       input" marking for single-player).
+3. [ ] The Master receives the **whole case** (drop the type-isolation of
+       `truth` for the MVP); the secret is held by the prompt.
+4. [ ] **Do not build** `RoleModeration`/the injection classifier for the MVP.
+5. [x] The Master's Reference as the quality criterion + evaluation —
        `docs/design/2026-09-02-master-reference-standard.md`.
-6. [ ] Сохранить не-блокирующий парсер и ядро-механику (кость/порог/состояние).
+6. [ ] Keep the non-blocking parser and the core mechanics (die/threshold/state).

@@ -1,100 +1,113 @@
-# ADR-0006: Две оси пластичности — правило и сценарий, клиент рендерит дескрипторы
+# ADR-0006: Two axes of plasticity — rule and scenario, the client renders descriptors
 
-**Статус:** Принят (реализован в коде)
-**Дата:** 2026-08-28 · реализация подтверждена 2026-09-02
-**Решает:** Валерий Ключников
-**Связано:** `docs/adr/0001-layered-world-trusted-core.md` (шов `RuleSystem`),
-`docs/adr/0004-client-and-turn-view.md` (клиент, turn-view), ADR-0007 (набор каток
-= разные сценарии/правила за швами)
+**Status:** Accepted (implemented in code)
+**Date:** 2026-08-28 · implementation confirmed 2026-09-02
+**Decider:** Valeriy Klyuchnikov
+**Related:** `docs/adr/0001-layered-world-trusted-core.md` (the `RuleSystem` seam),
+`docs/adr/0004-client-and-turn-view.md` (client, turn-view), ADR-0007 (a set of
+cases = different scenarios/rules behind the seams)
 
-## Контекст
+## Context
 
-Игра построена на D&D-механиках и на детективном сценарии — но это **референс**,
-а не потолок. Две разные вещи должны настраиваться и меняться, и их легко спутать:
+The game is built on D&D mechanics and on a detective scenario — but this is a
+**reference**, not a ceiling. Two different things have to be configurable and
+changeable, and they are easy to confuse:
 
-1. **Набор правил** — как разрешается действие, какие статы и ресурсы, модель
-   кости. «Порог»/D&D — одна реализация. В ядре это уже заложено: `core` не
-   импортирует `rules`, шов через интерфейс `RuleSystem` (Intent/SceneView/Dice →
-   Resolution).
-2. **Сценарный архетип** — жанр: цель, спец-экраны/рабочее пространство, условие
-   победы, спец-ресурсы. Детектив (дедукция: факты, корроборация, who/how/when/
-   why) — один архетип; подземелье, ограбление, интрига — другие.
+1. **A ruleset** — how an action is resolved, which stats and resources, the
+   model of the die. "Threshold"/D&D is one implementation. In the core this is
+   already laid down: `core` does not import `rules`, the seam is via the
+   `RuleSystem` interface (Intent/SceneView/Dice → Resolution).
+2. **A scenario archetype** — a genre: the goal, special screens/workspace, the
+   victory condition, special resources. Detective (deduction: facts,
+   corroboration, who/how/when/why) is one archetype; dungeon, heist, intrigue are
+   others.
 
-Первая ось в ядре уже была. Второй **не было**: детективная логика (граф фактов,
-корроборация, форма обвинения) жила прямо в `core`, не за швом. И новый слой —
-клиент/turn-view — рисковал вшить обе конкретики (grit, d20, casebook, who/how/
-when/why) в презентацию. Нужен явный принцип, иначе портируемость осталась бы на
-словах.
+The first axis was already in the core. The second **was not**: the detective
+logic (the fact graph, corroboration, the accusation form) lived directly in
+`core`, not behind a seam. And the new layer — client/turn-view — risked
+stitching both specifics (grit, d20, casebook, who/how/when/why) into the
+presentation. An explicit principle is needed, otherwise portability would
+remain words only.
 
-## Решение
+## Decision
 
-**Две ортогональные оси пластичности, и всё над доменом говорит дескрипторами.**
+**Two orthogonal axes of plasticity, and everything above the domain speaks with
+descriptors.**
 
-- **Ось правил** — шов `RuleSystem`. Статы, ресурсы, резолюция, кость — свойства
-  правила.
-- **Ось сценария** — шов «архетип»: цель, рабочая панель, условие победы,
-  спец-ресурсы — свойства сценария. Детективная дедукция становится **одним
-  архетипом за этим швом**, а не встроенным ядром.
-- **Презентация (turn-view, UI) рендерит дескрипторы, не конкретику:** меры и
-  резолюция от правила (`Meter{Label,Kind,…}`, `Resolution{Terms,Target,Outcome}`),
-  панель цели — от сценария (`Panel/Section/Slot`; детективное досье — её экземпляр).
-  Ни «grit», ни «d20», ни «casebook» как понятий в презентации нет.
+- **The rule axis** — the `RuleSystem` seam. Stats, resources, resolution, the
+  die — properties of the rule.
+- **The scenario axis** — the "archetype" seam: the goal, the work panel, the
+  victory condition, special resources — properties of the scenario. Detective
+  deduction becomes **one archetype behind that seam**, not a built-in core.
+- **The presentation (turn-view, UI) renders descriptors, not specifics:**
+  meters and resolution come from the rule (`Meter{Label,Kind,…}`,
+  `Resolution{Terms,Target,Outcome}`), the goal panel comes from the scenario
+  (`Panel/Section/Slot`; the detective dossier is its instance). Neither
+  "grit", nor "d20", nor "casebook" as concepts exist in the presentation.
 
-**Дисциплина:** строим **одну пару** за честными швами, не N реализаций сразу. Шов
-бережёт тест — как `architecture_test` бережёт границу домена.
+**Discipline:** we build **one pair** behind honest seams, not N implementations
+at once. The seam is guarded by a test — as `architecture_test` guards the domain
+boundary.
 
-## Рассмотренные варианты
+## Options considered
 
-### A: две дескрипторные оси, шов сценария заводится (принят)
+### A: two descriptor axes, the scenario seam is introduced (accepted)
 
-**За:** делает «настраивать и менять правила и сценарии» реальным; ось правил уже
-есть, достраиваем ось сценария и дескрипторную презентацию. **Против:** детективную
-логику в `core` придётся со временем увести за шов.
+**For:** it makes "configure and change rules and scenarios" real; the rule axis
+already exists, we extend it with the scenario axis and the descriptor
+presentation. **Against:** the detective logic in `core` will have to be moved
+behind the seam over time.
 
-### B: вшить D&D-детектив, рефакторить потом
+### B: bake in the D&D detective, refactor later
 
-**Против:** портируемость через ретрофит — самый дорогой и рискованный путь.
-Отклонён.
+**Against:** portability via retrofit — the most expensive and risky path.
+Rejected.
 
-### C: только ось правил, сценарий вшит
+### C: only the rule axis, the scenario is baked in
 
-**Против:** детектив течёт в ядро и UI; «не только детектив» невыполнимо. Отклонён
-как половинчатый.
+**Against:** the detective leaks into the core and the UI; "not only detective"
+is unachievable. Rejected as half-hearted.
 
-## Как реализовано
+## How it was implemented
 
-Обе оси доведены до кода (подтверждено 2026-09-02).
+Both axes have reached the code (confirmed 2026-09-02).
 
-**Ось правил** — реестр в `core/ruleset.go`: `RegisterRuleset(kind, factory)` /
-`LookupRuleset(kind)`, регистрация через `init`. Две реализации: `threshold`
-(«Порог», референс) и `dnd5e`. Правило **принадлежит персонажу** (`Character.Ruleset`),
-а не делу: коммит `character вне case.json — ruleset у героя, не у дела`, старт
-сессии проверяет совместимость ruleset героя и дела.
+**The rule axis** — a registry in `core/ruleset.go`: `RegisterRuleset(kind, factory)`
+/ `LookupRuleset(kind)`, registration through `init`. Two implementations:
+`threshold` ("Threshold", the reference) and `dnd5e`. The rule **belongs to the
+character** (`Character.Ruleset`), and not to the case: the commit `character
+outside case.json — the ruleset belongs to the hero, not to the case`, and the
+start of the session checks the compatibility of the hero's ruleset and the
+case's.
 
-**Ось сценария** — `core/scenarios/` с архетипами `deduction` (детективная дедукция
-за швом, а не в ядре) и `adventure` (соло-D&D: спец-глаголы attack/hide/disarm_trap
-и т.п.), регистрация через `RegisterScenario`; `cases` не знает специфики архетипа.
+**The scenario axis** — `core/scenarios/` with the archetypes `deduction`
+(detective deduction behind the seam, not in the core) and `adventure` (solo
+D&D: the special verbs attack/hide/disarm_trap and the like), registered through
+`RegisterScenario`; `cases` knows nothing about the specifics of an archetype.
 
-**Презентация** — turn-view (`view/`, ред.2) дескрипторный: меры/резолюция от
-правила, панель от сценария.
+**The presentation** — turn-view (`view/`, rev.2) is descriptor-based: meters and
+resolution from the rule, the panel from the scenario.
 
-## Последствия
+## Consequences
 
-- **Проще:** второе правило или жанр не переписывает презентацию и движок; принцип
-  стал решением, а не устной нормой; «набор каток» (ADR-0007) естественно ложится
-  на разные сценарии за швом.
-- **Сложнее:** детективную логику со временем увести за шов до конца; дескрипторная
-  презентация чуть дороже вшитой.
-- **Пересмотреть:** полноту демаркации детективного кода под сценарный шов; тест
-  агностичности презентации.
+- **Simpler:** a second rule or genre does not rewrite the presentation and the
+  engine; the principle became a decision, not a verbal norm; the "set of cases"
+  (ADR-0007) naturally rests on different scenarios behind the seams.
+- **Harder:** the detective logic will have to be moved behind the seam
+  eventually; the descriptor presentation is slightly more expensive than a
+  baked-in one.
+- **To reconsider:** the completeness of the demarcation of the detective code
+  under the scenario seam; a test of the agnosticism of the presentation.
 
 ## Action items
 
-1. [x] **Сценарный шов** — `core/scenarios/` (deduction, adventure), `RegisterScenario`.
-2. [~] **Демаркировать детективное в `core`** как архетип «дедукция» — заведено;
-       полный увод за шов — по мере касания.
-3. [x] **turn-view дескрипторный** — `view/` (ред.2).
-4. [ ] **Тест агностичности презентации** — нет захардкоженных меток правила/
-       сценария; в духе `architecture_test`.
-5. [x] **Одна пара за ось** — `threshold`+`dnd5e` по оси правил, `deduction`+
-       `adventure` по оси сценария; швы отлаживаются на них.
+1. [x] The **scenario seam** — `core/scenarios/` (deduction, adventure),
+       `RegisterScenario`.
+2. [~] **Demarcate the detective in `core`** as the archetype "deduction" — it is
+       declared; the full move behind the seam happens as it is touched.
+3. [x] **turn-view is descriptor-based** — `view/` (rev.2).
+4. [ ] A **test of the agnosticism of the presentation** — no hardcoded labels of
+       a rule/scenario; in the spirit of `architecture_test`.
+5. [x] **One pair per axis** — `threshold`+`dnd5e` on the rule axis,
+       `deduction`+`adventure` on the scenario axis; the seams are debugged on
+       them.

@@ -1,46 +1,46 @@
-# Хендофф в разработку: Свободный диалог и не-блокирующее исследование
+# Handoff to development: Free dialogue and non-blocking exploration
 
-**Статус:** готово к работе · **Дорожка:** серверное ядро (Go) · **Исполнитель:** локальный Claude Code
-**Дата:** 2026-08-21
+**Status:** ready to work on · **Track:** server core (Go) · **Executor:** local Claude Code
+**Date:** 2026-08-21
 
-## Одно предложение
+## One sentence
 
-Парсер перестаёт отбивать невокабулярный ввод («так не получится») — любая
-попытка приземляется в фикшен; плюс генератор Divinity-аффордансов из read-scope.
+The parser stops bouncing off non-vocabulary input ("that won't work") — any
+attempt lands in the fiction; plus a generator of Divinity-affordances from read-scope.
 
-## Документы
+## Documents
 
-- Дизайн: `docs/superpowers/specs/2026-08-21-free-dialogue-nonblocking-design.md`
-- План (5 фаз): `docs/superpowers/plans/2026-08-21-free-dialogue-nonblocking-plan.md`
+- Design: `docs/superpowers/specs/2026-08-21-free-dialogue-nonblocking-design.md`
+- Plan (5 phases): `docs/superpowers/plans/2026-08-21-free-dialogue-nonblocking-plan.md`
 - ADR: `docs/adr/0003-threat-model-free-dialogue.md`
 
-## Почему это, почему сейчас
+## Why this, why now
 
-Живой прогон уткнулся в тупик «так не получится» — исследование рубится на корню.
-Это самый заметный разрыв между текущим движком и желаемым Divinity-ощущением, и
-он чистый домен (Go), без внешних зависимостей и без клиента. Результат сразу
-видно в консольном `--nl`-прогоне.
+A live run ran into the "that won't work" dead end — exploration is cut off at the root.
+This is the most visible gap between the current engine and the desired Divinity-feel, and
+it's pure domain (Go), with no external dependencies and no client. The result is immediately
+visible in a console `--nl` run.
 
 ## Definition of Done
 
-- Невокабулярный ввод даёт **свободную пробу** (фикшен-отклик), не отказ.
-- Проба, совпавшая с авторской целью/гейтом, резолвится ядром; несовпавшая —
-  только повествование, канон не меняется (проверено тестом до/после).
-- Генератор аффордансов отдаёт 2–4 leak-безопасных варианта из read-scope, с
-  опциями-проверками (класс + порог); leak-тест зелёный.
-- Консоль принимает **номер или свободный текст** единым путём.
-- `go test ./...` зелёный; `e2e/architecture_test.go` не тронут.
+- Non-vocabulary input yields a **free probe** (a fiction reply), not a refusal.
+- A probe that matches the author's goal/gate is resolved by the core; a non-matching one —
+  only narration, the canon doesn't change (verified by a before/after test).
+- The affordance generator returns 2–4 leak-safe options from read-scope, with
+  check-options (class + threshold); the leak test is green.
+- The console accepts **a number or free text** through a single path.
+- `go test ./...` is green; `e2e/architecture_test.go` is untouched.
 
-## Kickoff (вставить в локальный `claude` в корне репо)
+## Kickoff (paste into the local `claude` at the repo root)
 
-> Прочитай `docs/adr/0003-threat-model-free-dialogue.md`,
-> `docs/superpowers/specs/2026-08-21-free-dialogue-nonblocking-design.md` и
+> Read `docs/adr/0003-threat-model-free-dialogue.md`,
+> `docs/superpowers/specs/2026-08-21-free-dialogue-nonblocking-design.md` and
 > `docs/superpowers/plans/2026-08-21-free-dialogue-nonblocking-plan.md`.
-> Выполни **Фазу 1**, TDD, тест раньше кода. После фазы — `go test ./...`,
-> коммить только на зелёном. К Фазе 2 не переходи без моего слова.
+> Execute **Phase 1**, TDD, the test before the code. After the phase — `go test ./...`,
+> commit only on green. Don't move on to Phase 2 without my word.
 
-## Риск-заметка
+## Risk note
 
-Фаза 2 (разрешение пробы) граничит с consistency-guard из ADR-0003 — но полный
-guard в этот объём не входит: здесь достаточно «проба не меняет канон и не выдаёт
-факт дела». Guard по состоянию — отдельная спека, не блокирует эту работу.
+Phase 2 (resolving the probe) borders on the consistency-guard from ADR-0003 — but a full
+guard is not in this scope: here "a probe doesn't change the canon and doesn't give out a
+case fact" is enough. A state-based guard is a separate spec, it doesn't block this work.

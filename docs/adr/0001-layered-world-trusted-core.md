@@ -1,152 +1,167 @@
-# ADR-0001: Слои мир / окружение / сессия и доверенное ядро
+# ADR-0001: Layers world / environment / session and a trusted core
 
-**Статус:** Принят
-**Дата:** 2026-08-21 (принят 2026-08-21)
-**Решает:** Валерий Ключников
-**Связано:** `docs/superpowers/specs/2026-08-18-m1a-console-detective-design.md`,
+**Status:** Accepted
+**Date:** 2026-08-21 (accepted 2026-08-21)
+**Decider:** Valeriy Klyuchnikov
+**Related:** `docs/superpowers/specs/2026-08-18-m1a-console-detective-design.md`,
 `…/2026-08-21-dialogue-actor-master-authority-design.md`,
 `…/2026-08-21-inventory-and-present-design.md`
 
-## Контекст
+## Context
 
-Игра идёт к тому, где мир описывают и населяют LLM (мастер-рассказчик, актёр),
-мир общий и живой (действия одной парти видны другим), а ввод игрока свободен.
-Три силы тянут в разные стороны:
+The game is heading towards a world that LLMs describe and populate (master
+narrator, actor), a shared and living world (the actions of one party are
+visible to others), and free player input. Three forces pull in different
+directions:
 
-- **Живость.** Мир должен расширяться и реагировать — иначе это книга-игра.
-- **Целостность.** Дело не должно сливаться, правила не должны гнуться под кость,
-  канон не должен противоречить сам себе.
-- **Безопасность.** Ввод игрока и вывод модели — недоверенные. Промпт-инъекция
-  не должна уметь менять состояние мира, экономику или исход броска. Защитой
-  этого ещё никто не занимался, но закладывать её надо в фундамент, не потом.
+- **Liveliness.** The world must expand and react — otherwise it is a gamebook.
+- **Integrity.** The case must not fall apart, the rules must not bend under the
+  die, canon must not contradict itself.
+- **Safety.** Player input and model output are untrusted. A prompt injection
+  must not be able to change the state of the world, the economy or the outcome
+  of a roll. Nobody has worked on that protection yet, but it must be laid into
+  the foundation, not later.
 
-Живой прогон-катка вживую подсветил, что именно свободный ввод (импровизация:
-«сальто, доставая лук», «воткнуть стрелу в узел») сильнее всего давит на
-границу «кто и что вправе изменить» и «кто ставит порог броска». Нужен один
-принцип, под который лягут и мастер, и инвентарь, и импровизация.
+A live playthrough highlighted that it is precisely free input (improvisation:
+"a backflip, drawing the bow", "stick the arrow into the node") that presses
+hardest on the boundary of "who and what may change what" and "who sets the
+roll threshold". One principle is needed, under which the master, the inventory
+and the improvisation will all lie.
 
-## Решение
+## Decision
 
-Принять **слоистую архитектуру с доверенным ядром как reference monitor** и
-капабилити-моделью полномочий:
+Adopt a **layered architecture with a trusted core as a reference monitor** and
+a capability model of authorities:
 
-**Слои по темпу и области:**
-- **Мир** — общий, авторитетный, медленный. Двигает фоновый воркер раз-два в
-  сутки. Событийно-консистентен.
-- **Окружение** — проекция мира на игрока/парти, живёт в темпе сессии.
-- **Сессия** — реальное время: ходы, кости, разговор.
+**Layers by tempo and scope:**
+- **World** — shared, authoritative, slow. A background worker moves it once or
+  twice a day. Event-consistent.
+- **Environment** — the projection of the world onto the player/party, living at
+  the tempo of the session.
+- **Session** — real time: turns, dice, conversation.
 
-**Полномочия (капабилити):**
-- **Рассказчик** и **актёр** — только читают и порождают текст. **Права на
-  мутацию нет.** Захваченный инъекцией рассказчик портит абзац, но не состояние.
-- **Куратор окружения** — единственный, кто меняет окружение, но **только
-  предлагая мутацию ядру**, которое её валидирует и применяет. Вывод куратора
-  недоверенный, как и любой LLM.
-- **Воркер мира** — единственный, кто меняет общий мир, тоже через валидацию
-  ядром.
-- **Ядро** — единственная доверенная сторона. Детерминированное, тестируемое.
-  Валидирует легальность, ставит пороги, бросает кости, применяет мутации,
-  изолирует правду. LLM **предлагают, ядро располагает** (propose-validate,
-  как syscall через ядро).
+**Authorities (capabilities):**
+- **Narrator** and **actor** — only read and produce text. **They have no right
+  to mutate.** A narrator captured by an injection ruins a paragraph, but not
+  the state.
+- **Environment curator** — the only one who changes the environment, but
+  **only by proposing a mutation to the core**, which validates and applies it.
+  The curator's output is untrusted, like any LLM's.
+- **World worker** — the only one who changes the shared world, also through
+  validation by the core.
+- **Core** — the only trusted party. Deterministic, testable. It validates
+  legality, sets thresholds, rolls dice, applies mutations, isolates the truth.
+  LLMs **propose, the core disposes** (propose-validate, like a syscall through
+  the core).
 
-**Следствие для кости:** порог броска ставит **ядро** функцией от позиции и
-состояния, а не рассказчик. Так рассказчик остаётся бесправным над исходом —
-он описывает результат, но не двигает матожидание.
+**Consequence for the die:** the roll threshold is set by the **core** as a
+function of position and state, and not by the narrator. That way the narrator
+stays powerless over the outcome — it describes the result, but does not move
+the expectation.
 
-## Рассмотренные варианты
+## Options considered
 
-### Вариант A: Доверенное ядро, LLM предлагают (принимается)
+### Option A: Trusted core, LLMs propose (accepted)
 
-| Измерение | Оценка |
+| Dimension | Assessment |
 |---|---|
-| Сложность | Средняя: нужен строгий API мутаций и валидатор |
-| Безопасность | Высокая: ни один LLM не доверенный, инъекция не трогает состояние |
-| Живость | Высокая: куратор и воркер расширяют мир, но в рамках проверки |
-| Тестируемость | Высокая: доверенная логика детерминированная |
+| Complexity | Medium: a strict mutation API and a validator are needed |
+| Safety | High: no LLM is trusted, an injection does not touch the state |
+| Liveliness | High: the curator and the worker expand the world, but within verification |
+| Testability | High: the trusted logic is deterministic |
 
-**За:** инъекция локализована в текст; один принцип на все роли; ложится на уже
-существующее (`Role.MutatesState`, `StrictOutput`, изоляция `truth`, `outbox`).
-**Против:** каждая мутация проходит валидатор — больше инженерии на границе.
+**For:** the injection is localised to the text; one principle for all roles; it
+rests on what already exists (`Role.MutatesState`, `StrictOutput`, `truth`
+isolation, `outbox`). **Against:** every mutation goes through the validator —
+more engineering at the boundary.
 
-### Вариант B: Доверенный LLM-оркестратор
+### Option B: Trusted LLM orchestrator
 
-Рассказчик/куратор имеют реальную власть над состоянием; ядро — тонкий слой.
+The narrator/curator have real power over the state; the core is a thin layer.
 
-| Измерение | Оценка |
+| Dimension | Assessment |
 |---|---|
-| Сложность | Низкая на старте |
-| Безопасность | Низкая: инъекция = компрометация состояния и экономики |
-| Живость | Высокая |
-| Тестируемость | Низкая: правда состояния в выводе модели |
+| Complexity | Low at the start |
+| Safety | Low: an injection means compromising the state and the economy |
+| Liveliness | High |
+| Testability | Low: the truth of the state is in the model's output |
 
-**За:** быстро, гибко. **Против:** ровно та дыра, которую ADR закрывает;
-фабрикация канона возвращается. Отклонён.
+**For:** fast, flexible. **Against:** exactly the hole this ADR closes;
+fabrication of canon comes back. Rejected.
 
-### Вариант C: Ноль мутаций от LLM
+### Option C: Zero mutations from LLMs
 
-Модель только пересказывает авторское; мир меняет лишь детерминированный код.
+The model only retells the author's; only deterministic code changes the world.
 
-| Измерение | Оценка |
+| Dimension | Assessment |
 |---|---|
-| Сложность | Низкая |
-| Безопасность | Максимальная |
-| Живость | Низкая: мир не расширяется, только авторские данные |
-| Тестируемость | Максимальная |
+| Complexity | Low |
+| Safety | Maximal |
+| Liveliness | Low: the world does not expand, only the authored data |
+| Testability | Maximal |
 
-**За:** безопаснее некуда, полностью воспроизводимо. **Против:** убивает живой
-и общий мир — центральную ставку проекта. Годится как деградация, не как цель.
+**For:** safest possible, fully reproducible. **Against:** it kills the living
+and shared world — the central bet of the project. Suitable as a degradation,
+not as a goal.
 
-## Анализ trade-off
+## Trade-off analysis
 
-A против B — это «доверять коду» против «доверять модели». Для игры с
-недоверенным вводом и общим миром доверять модели нельзя: цена ошибки —
-испорченная чужая партия и сломанная экономика, а не один плохой ход. A против C
-— «живой мир под проверкой» против «безопасный, но мёртвый». A берёт живость C-шной
-ценой одной инженерной дисциплины: **строгий API мутаций**. Это та же дисциплина,
-что уже держит актёра, поднятая до общего правила.
+A against B is "trust the code" against "trust the model". For a game with
+untrusted input and a shared world, you cannot trust the model: the price of an
+error is a spoiled other party's game and a broken economy, not one bad turn. A
+against C is "a living world under verification" against "safe but dead". A
+takes the liveliness of C at the price of one engineering discipline: a **strict
+mutation API**. It is the same discipline that already holds the actor
+together, raised to a general rule.
 
-## Три границы, дожатые (под-решения)
+## Three boundaries, forced to a conclusion (sub-decisions)
 
-**1. Мутации мир↔окружение и гонка.** Сессия открывается на **замороженном
-снепшоте мира**. В сессии куратор меняет только **окружение** (проекцию) —
-локально и обратимо. Изменения, значимые для общего мира, ядро пишет в
-`outbox`/`world_events`; воркер применяет их к миру асинхронно. Конфликт
-«игрок изменил то, что воркер переписал» разрешается на стороне мира: истина —
-мир, окружение перепроецируется на следующем открытии. Живая сессия от
-переписывания мира не рвётся, потому что читает снепшот.
+**1. Mutations world↔environment and the race.** The session opens on a
+**frozen snapshot of the world**. Inside the session the curator changes only
+the **environment** (the projection) — locally and reversibly. Changes
+significant to the shared world are written by the core into `outbox`/
+`world_events`; the worker applies them to the world asynchronously. The
+conflict "the player changed what the worker rewrote" is resolved on the world's
+side: the truth is the world, the environment is re-projected at the next
+opening. A live session is not torn apart by a rewrite of the world, because it
+reads the snapshot.
 
-**2. Что даёт куратор-агент, чего не даёт ядро.** Только **не-каноничное
-обогащение**: ambient-детали, быт, погода, фон — то, что оживляет, но не решает
-дело и не меняет правил. Каноничное (факты дела, токены правды, экономика, исход
-броска) куратору недоступно by-design: ядро отвергает такую предложенную мутацию.
-Куратор — рассказчик с узким правом на ambient-канон, а не второй мастер.
+**2. What the curator agent gives that the core does not.** Only
+**non-canonical enrichment**: ambient details, daily life, weather, background —
+what brings things to life but does not decide the case and does not change the
+rules. The canonical (case facts, truth tokens, economy, roll outcome) is
+inaccessible to the curator by design: the core rejects such a proposed
+mutation. The curator is a narrator with a narrow right to ambient canon, not a
+second master.
 
-**3. Контракт воспроизводимости.** M1a-контракт `(seed, script)` заменяется на
-**`(снепшот мира, seed, script)` воспроизводит сессию**. Эволюция мира сама по
-себе недетерминирована (живой воркер), но журналируется событиями: прогон
-восстановим из снепшота, баг-репорт — снепшот + seed + ввод.
+**3. The reproducibility contract.** The M1a contract `(seed, script)` is
+replaced with **`(world snapshot, seed, script)` reproduces the session**. The
+evolution of the world by itself is nondeterministic (a live worker), but it is
+journalled by events: a run is recoverable from the snapshot, a bug report is a
+snapshot + seed + input.
 
-## Последствия
+## Consequences
 
-- **Проще:** думать о безопасности — правило одно, «LLM предлагает, ядро
-  проверяет»; добавлять новые LLM-роли, не расширяя доверенную базу.
-- **Сложнее:** каждая мутация нуждается в схеме, валидаторе и тесте границы;
-  появляется слой снепшотов и проекций окружения.
-- **Пересмотреть:** протокол `world_events`/`outbox` под реальный воркер;
-  функцию порога от позиции (нужна для импровизации из катки); модель окружения
-  как проекции; политику разрешения конфликтов мир↔сессия под нагрузкой.
+- **Simpler:** thinking about safety — there is one rule, "the LLM proposes, the
+  core checks"; adding new LLM roles without widening the trusted base.
+- **Harder:** every mutation needs a schema, a validator and a boundary test;
+  a layer of snapshots and environment projections appears.
+- **To reconsider:** the `world_events`/`outbox` protocol under a real worker;
+  the threshold-from-position function (needed for improvisation from a case);
+  the environment model as a projection; the conflict resolution policy
+  world↔session under load.
 
 ## Action items
 
-1. [ ] Зафиксировать капабилити-таблицу ролей: кто читает, кто предлагает, что
-       именно вправе мутировать. Расширить `llm.Role`/`MutatesState` до неё.
-2. [ ] Описать **API мутаций ядра**: закрытый набор типов мутаций + валидатор,
-       единственный путь изменения окружения и мира.
-3. [ ] Вынести **порог броска в функцию от позиции/состояния** (закрывает
-       развилку импровизации из катки) — отдельным дизайном.
-4. [ ] Спроектировать **снепшот мира и проекцию окружения**; определить контракт
-       воспроизводимости сессии от снепшота.
-5. [ ] Поднять `outbox`/`world_events` до рабочего протокола воркера;
-       политика конфликтов мир↔сессия.
-6. [ ] Свести мастера, куратора и актёра к одному паттерну propose-validate;
-       выстроить границу так, чтобы `architecture_test` её стерёг.
+1. [ ] Fix the role capabilities table: who reads, who proposes, what exactly
+       each may mutate. Extend `llm.Role`/`MutatesState` to it.
+2. [ ] Describe the **core mutation API**: a closed set of mutation types + a
+       validator, the only path for changing the environment and the world.
+3. [ ] Move the **roll threshold into a function of position/state** (closes the
+       improvisation fork from the case) — as a separate design.
+4. [ ] Design the **world snapshot and the environment projection**; define the
+       contract of session reproducibility from the snapshot.
+5. [ ] Raise `outbox`/`world_events` to a working worker protocol; the
+       conflict policy world↔session.
+6. [ ] Bring the master, the curator and the actor to one propose-validate
+       pattern; arrange the boundary so that `architecture_test` guards it.

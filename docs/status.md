@@ -1,379 +1,416 @@
-# Состояние проекта
+# Project Status
 
-Дата: 2026-08-23
-Ветка: `main`; `props-in-scene-hint` сведена (68f6719, fe02c6a). API мутаций
-ядра сведён пятью фазами (cf3cf77..1170b50). Работа по взаимодействию игрока с
-игрой лежит в рабочем дереве и не закоммичена.
-Тесты: 692 тестовые функции (включая незакоммиченную работу в дереве),
-`go test ./...` зелёный целиком, `go vet` и `gofmt` чистые,
-`go test -race ./tui` чистый
-Предшественник: `docs/m1a-status.md` (сверка с брифом M1a)
+Date: 2026-08-23
+Branch: `main`; `props-in-scene-hint` is merged (68f6719, fe02c6a). The core mutation
+API was merged in five phases (cf3cf77..1170b50). The work on player–game
+interaction sits in the working tree and is uncommitted.
+Tests: 692 test functions (including the uncommitted work in the tree),
+`go test ./...` is green across the board, `go vet` and `gofmt` are clean,
+`go test -race ./tui` is clean
+Predecessor: `docs/m1a-status.md` (reconciliation with the M1a brief)
 
-Документ описывает, что в игре есть сейчас, чем это проверяется и что
-осознанно не сделано. Он не пересказывает дизайны — они лежат в
-`docs/superpowers/specs/`, а планы работ в `docs/superpowers/plans/`.
-
----
-
-## 1. Что игра умеет
-
-**Чутьё вместо напарника.** Подсказку застрявшему игроку выбирает движок:
-первый неизвестный факт, чей держатель достижим, после `HintAfter` холостых
-ходов. Раньше её произносил напарник-NPC — и оказывался в ответе за слова,
-которых не выбирал: четыре подсказки «Гавани» из шести называют человека или
-запись, то есть ровно те две категории, которые guard обязан рубить как
-выдумку персонажа. Теперь подсказка принадлежит игроку и помечена «Чутьё»;
-говорящего у неё нет, `companion` из схемы дела убран, а Нильс и Ковач
-остались полноценными NPC со своими фактами.
-
-Само чутьё пока ВЫКЛЮЧЕНО (включается флагом `-hunch`) — см. §4.
-
-Чутьё опирается только на виденное: подсказка приходит, если держатель факта
-стоит там, где игрок УЖЕ БЫЛ, а не просто в смежном узле. И язык у неё сухой —
-она называет места и вещи и говорит, чего игрок не сделал, но не называет
-людей и не приписывает им мотивов. Оба правила из одного живого прогона: на
-Пристани чутьё сообщило «Ивар не отходит от стойки, спросите его про деньги»
-про кузнеца, которого игрок не встречал, — и мотив, и имя взялись из ниоткуда.
-Двенадцать подсказок в двух делах переписаны под это правило.
-
-**Брифинг.** Игра начинается с того, зачем игрок здесь: авторский абзац (кто
-он, что случилось, чего от него ждут), затем список известного и того, что при
-себе, и только потом место. Материал у дел был и раньше — стартовый факт
-полным предложением и предписание магистрата в инвентаре, — но игра их не
-показывала: живой прогон встал на «мы ничего не знаем о деле в начале игры».
-Брифинг оживляет Мастер, как и описание места, но промпт у него свой и самый
-строгий: это единственное место, где игрок обязан получить факты дела точно,
-поэтому добавлять имена, должности, числа и версии запрещено прямо. Список
-известного печатает код — прозе нельзя доверять точность. Поле `briefing`
-обязательно, валидатор его требует.
-
-**Ядро расследования (M1a).** Факты, держатели с гейтами, пороговая система
-правил, часы давления, обвинение из токенов, развязка из авторских клауз,
-корроборация по независимым источникам, камуфляж из пропов. Два рукописных
-дела: «Гавань» и «Форте Мерло».
-
-**Диалоговый актёр и Мастер** (`actor/`, `master/`). Персонаж говорит от
-первого лица, помнит разговор, знает только три вещи: свой быт и посёлок
-(авторская затравка), сказанное в этом разговоре и факты дела по белому списку.
-Чего не знает — запрашивает у Мастера, а не выдумывает. Мастер решает
-ambient-детали и канонизирует их: спросят второй раз — вернётся то же. Он же
-описывает сцену и исход прозой, где авторский текст остаётся рамкой.
-
-**Guard на утечку дела.** Ловится конкретика про преступление и новые
-обитатели мира вне материала; быт, эмоция и уклонение проходят. При
-срабатывании — один дешёвый переспрос «то же, без придуманного», и лишь потом
-заглушка. Тир основной, а не дешёвый: измерение на размеченном корпусе (22
-реплики) показало, что дешёвый судья пропускает одну утечку из десяти, а
-основной — ни одной, при нуле ложных срабатываний у обоих.
-
-**Полноэкранный консольный чат** (`tui/`). Транскрипт с метками говорящего и
-переносом строк, история ввода, прокрутка, панель отладки по `Tab`, ход в
-отдельной горутине. Включается только когда И ввод, И вывод — терминал; `-plain`
-возвращает построчный режим принудительно.
-
-**Своя строка в транскрипте.** Игрок видит, что напечатал, под подписью «Вы» —
-и может сверить это с тем, как игра его поняла. Эхо живёт в `tui`, а не в
-`cli`: приёмник `TextSink` напечатал бы его, и построчный вывод перестал бы
-быть побайтово прежним. Ход `say` печатает реплику игрока сам, и ближайший
-дубль снимается точным сравнением строк — команда «скажи Берну "…"» и сказанное
-различны, и видеть надо оба.
-
-**Отказ произносит Мастер.** «Нельзя» перестало быть безличной служебной
-строкой: `master.Refuse` переформулирует отказ языком мира дешёвым тиром, а в
-транскрипте он подписан Мастером. Формулировку по-прежнему решает ядро —
-Мастеру уходит только текст отказа и сцена. Механический хвост «(ход не
-потрачен)» дописывает код, иначе живая фраза съедает единственный признак, по
-которому отказ отличим от провала. Служебный отказ («не понял», «переводчик
-недоступен») автора не получает: это про инструмент, а не про мир.
-
-**Чат-режим** (`-chat`, эксперимент). Один вызов модели разбирает фразу и тем
-же ответом отвечает игроку безоценочной репликой Мастера; ядро решает после,
-и отказ реплику съедает. Исход в этом режиме Мастер не описывает — его печатает
-ядро авторской рамкой и механикой, — поэтому ход стоит один вызов, дешевле
-`-nl` с его разбором и нарративом. Живёт рядом с основным путём: `-nl` вместе
-с `-chat` — ошибка запуска, а не молчаливый приоритет.
-
-**Инвентарь и предъявление.** Предмет — ключ к существующим примитивам, эффект
-авторский: `disposition_delta` двигает расположение, `gate.requires_items`
-открывает гейт по ПРЕДЪЯВЛЕННОМУ (не по владению). Факт может приносить
-предмет. Валидатор требует, чтобы предмет из любого гейта был добываем.
-Инструмент — один вид на две таблицы (`kind: "tool"` у пропа узла и у носимого).
-
-**Разбор ввода** — четыре слоя, из которых модель только один: структурный
-разбор без модели → дешёвые перехваты (инвентарь словами, одно имя как
-обращение) → один вызов модели со строгой схемой, чьи перечисления собраны из
-сцены → детерминированный ремонт, проверка арности и один раунд переспроса.
-`-chat` меняет ровно третий слой — тем же вызовом просит и реплику; остальные
-три работают как есть, поэтому справка, факты, состояние и выход в диалоговом
-режиме модель не трогают.
-
-**Граница мутаций.** «LLM предлагают, ядро располагает» перестало быть устным
-правилом. Состояние меняется двумя дверями, и обе валидируют: `Apply` — команды
-игрока, `ProposeMutation` — предложения тех, кому ядро не доверяет. Вторая
-дверь новая, и она закрывает дыру, из-за которой «куратор мутирует окружение»
-был либо невозможен, либо небезопасен: недоверенного входа не существовало
-вовсе, а доверенный путь правил незнакомое молча игнорирует.
-
-Проходит через неё пока один вид — ambient-канон мира: погода, быт, фон по
-ключу «дело + тема». Проверок две, по слоям. Полномочие роли смотрит пакет
-`propose` над доменом (ядро об LLM не знает): канон вправе предлагать нарратор
-и куратор, актёр и судьи — ничего. Само изменение проверяет ядро: тема не из
-пространства имён фактов дела, повтор того же ответа идемпотентен, иной ответ
-на решённой теме — отказ, потому что канон держит слово. Числовые мутации —
-ранения, часы, расположение — недоверенным не предлагаются вовсе: у них нет ни
-полномочия в реестре, ни прохода в ядре.
-
-Живой вызывающий у границы уже есть: канон, который решает Мастер по запросу
-персонажа, идёт через неё. Отвергнутую деталь персонаж не озвучивает — для него
-это тот же отказ, что и молчание Мастера, — а вердикт ядра ложится строкой
-аудит-потока на ту же команду: без неё реплика в аудите есть, а отвергнутая
-деталь мира не оставляла следа нигде.
+This document describes what the game has right now, how it is verified, and what
+was deliberately not done. It does not restate the designs — those live in
+`docs/superpowers/specs/`, and the work plans in `docs/superpowers/plans/`.
 
 ---
 
-## 2. Инварианты, которые держат тесты
+## 1. What the game can do
 
-- **Граница домена.** `core`, `rules`, `store`, `cases`, `dice` не знают о
-  моделях, сети и представлении; `cli` не знает о `tui`. Проверяется
-  `e2e/architecture_test.go` по зависимостям, а не по договорённости.
-- **Внешние зависимости по списку.** Аллоулист в том же тесте: SDK Anthropic,
-  три модуля charmbracelet, `golang.org/x/term`. Расширение списка — сознательный
-  акт, а не побочный эффект.
-- **Воспроизводимость.** Структурный прогон повторяется парой `(seed, script)`;
-  полноэкранный режим не включается вне терминала именно поэтому. Построчный
-  вывод побайтово прежний — это спецификация, зафиксированная тестами `cli`.
-- **Решаемость by-design.** Путь `mandatory` к каждому факту цел; «40 seed из
-  40» и достижимость зелёные; предмет — рычаг, а не единственный ключ (есть
-  тест прохождения БЕЗ предъявления).
-- **Проходимость вслепую.** `TestCaseIsSolvableWithoutKnowingFactIDs`: дело
-  закрывается за 24 хода игроком, который не знает идентификаторов фактов и
-  добывает всё осмотром и открытыми вопросами. Тест отдельно проверяет, что
-  путь не называет `f_`-идентификаторов вне `compare`.
-- **Справка — контракт.** `TestHelpFormsActuallyParse` подставляет образец в
-  каждый заполнитель справки и требует, чтобы форма разобралась и значение
-  легло в своё поле. Соврать справкой молча нельзя.
-- **Промпт согласован с примерами.** `TestExamplesAgreeWithTheRules`: пример,
-  противоречащий правилу, роняет тест. За сессию дважды именно устаревший
-  пример учил модель неправильному.
-- **Ни одна роль не остаётся без маршрута.** `appRoles` сверяется с
-  `llm.AllRoles()`, а тот — с объявлениями констант в `role.go`, которые тест
-  читает разбором исходника. Новая роль обязана попасть либо в проводку, либо в
-  список неиспользуемых с причиной. Раньше список велся руками, и этого не
-  хватило: роль чат-режима вызывалась без маршрута, не сломав ни одного теста.
-- **Ядро — единственная власть над «можно».** `Game.Check` отвечает, разрешает
-  ли мир действие, и НИЧЕГО не меняет; `Apply` ходит через него же, поэтому
-  второго места правды не появляется. Тесты требуют обоего: одинаковых отказов
-  у `Check` и `Apply` и неизменного состояния после `Check` (узел, часы,
-  знания, расположение, счётчик холостых ходов, гипотезы).
-- **Отказ гейта не подсказывает — теперь границей данных.** Раньше это держала
-  формулировка в коде, и живой голос мог её размыть. Мастеру передаётся только
-  текст отказа и сцена; требований гейта ядро наружу не отдаёт вовсе, так что
-  подсказать нечем структурно. Проверяется тестом на содержимое промпта.
-- **Ответ на вопрос игры договаривает начатое.** Спросив «к кому ты
-  обращаешься?», игра придерживает ход и договаривает его ответом. Раньше
-  интент выбрасывался, следующая строка разбиралась заново, и одно
-  слово-имя перехватывалось как обращение: живой прогон получил «вы заводите
-  разговор о погоде» вместо своего вопроса. Отпускается ход в любом случае —
-  запирать игрока в вопросе нельзя.
-- **Персонаж знает сказанное в этом разговоре — и guard это соблюдает.**
-  Прошлые реплики САМОГО персонажа входят в разрешённый материал. Строки
-  игрока — нет, и это не забывчивость: иначе мир вписывается вводом, достаточно
-  назвать «фермера Олсена» самому и попросить повторить.
-- **Брифинг печатается один раз и раньше места.** Порядок событий старта —
-  проза, список известного, сцена — закреплён тестом: игрок обязан узнать,
-  зачем он здесь, прежде чем увидеть, где он.
-- **Чутьё не знает того, чего игрок не видел.** Держатель факта обязан стоять
-  в посещённом узле; посещённое ведёт ядро (`Game.MoveTo`), а не презентация,
-  которая узел меняет. Помощь при этом не исчезает: стартовый узел посещён с
-  первого хода, и в «Гавани» три подсказки из шести доступны сразу.
-- **Подсказка не называет человека, который факта не держит.** Валидатор ловит
-  это, сверяя РАЗЛИЧАЮЩИЕ слова имени (слово, которое есть и в названии места,
-  или в имени другого, за имя не считается — иначе честная подсказка «в конторе
-  гильдии ведут книги» читается как упоминание писаря по фамилии «гильдии»).
-  Проверка нужна затем, что глазами это не ловится: подсказка про Ивара,
-  которого f_ivar_debt не держит — держит вдова, — пережила и авторскую
-  редактуру, и правку вслед за ней.
-- **Заглушка актёра называет причину.** К ней ведут четыре пути — пустая
-  реплика, сбой guard, провал ремонта, утечка после ремонта, — и снаружи все
-  дают одну фразу. Причина уходит в кольцо отладки (`Tab`), не игроку: живой
-  прогон принял заглушку за игнор вопроса, и разобраться удалось только
-  чтением кода. Удачная реплика не сообщает ничего — шум в отладке хуже
-  тишины.
-- **Подсказка обязана быть достижимой.** Валидатор отбивает подсказку на факт
-  из `start_facts`: чутьё пропускает известное, и такая подсказка не сработает
-  никогда. Требуются подсказки только там, где есть что добывать — дело, все
-  факты которого выданы на старте, указывать может лишь на известное. Правило
-  сразу нашло три негодные подсказки в фикстурах.
-- **Единственная граница состояния.** Записи мимо `Apply`/`ProposeMutation` нет.
-  Что можно закрыть языком — закрыто: писатель канона неэкспортирован,
-  `applyMutations` тоже, а список экспортированного в `core/mutate.go` держит
-  тест. Остальное стережёт `e2e/border_test.go`: разбором исходника он ловит
-  вызов мутирующего метода мира и запись в таблицу стора из слоёв над доменом.
-  Он не запрещает третью дверь — он делает её видимой: добавить можно, только
-  вписав в список исключений с причиной. Сейчас там два: сам гейт и диалоговая
-  память актёра.
-- **Недоверенное предложение получает вердикт, а не тишину.** Незнакомый вид в
-  доверенном пути правил — законная граница ответственности и молчание; в
-  `ProposeMutation` — отказ с причиной. Тишина в ответ на недоверенное
-  предложение неотличима от применения, и именно поэтому пути различены.
-- **Канон не выдаёт факты дела.** Тема отвергается и по префиксу
-  идентификатора, и по авторскому ключу факта: предложить `f_toke_lied` и
-  предложить «Токе соврал о ночи прилива» — одна и та же попытка обойти
-  `fact_holders`. Проверяется на реальном стыке: Мастер, потянувшийся к
-  территории дела, отсекается ядром, и деталь не доезжает до актёра даже как
-  материал. Промпт эту границу уже не держал.
-- **Полномочие роли выводится из реестра, а не из второго списка.** `propose`
-  спрашивает `llm.Capabilities`; незаявленная роль получает пустые полномочия,
-  потому что молчание реестра означает «ничего не предлагает», а не «можно
-  всё». Закрытый список в тесте требует объяснить новое полномочие, а не
-  получить его молча.
-- **Отказ считается холостым ходом во всех режимах.** Чат-режим не имеет права
-  потерять этот счёт: застрявший игрок производит именно отказы, и без счёта
-  напарник молчит ровно тогда, когда нужен. Проверяется тем, что напарник
-  заговаривает после `HintAfter` отказов подряд.
+**A hunch instead of a companion.** The engine picks the hint for a stuck player:
+the first unknown fact whose holder is reachable, after `HintAfter` wasted turns.
+Earlier the hint was spoken by the companion-NPC — and it ended up answerable for
+words it had not chosen: four of the six "Harbour" hints name a person or a
+record, that is, exactly the two categories that the guard is obliged to cut as
+character invention. Now the hint belongs to the player and is labelled "Hunch";
+it has no speaker, `companion` has been removed from the action schema, and Nils
+and Koval remain full-fledged NPCs with their own facts.
 
----
+The hunch itself is currently OFF (enabled by the `-hunch` flag) — see §4.
 
-## 3. Что нашли плейтесты и чего это стоило
+The hunch rests only on what has been seen: the hint arrives if the holder of the
+fact stands where the player HAS ALREADY BEEN, and not merely in an adjacent
+node. Its language is dry too — it names places and things and says what the
+player has not done, but it does not name people and does not ascribe motives to
+them. Both rules come from one live run: at the Wharf the hunch reported "Ivar
+doesn't leave the counter, ask him about the money" about a blacksmith the player
+had never met — both the motive and the name came out of thin air. Twelve hints
+across two cases were rewritten to this rule.
 
-Пять прогонов агентами-игроками (три на haiku, два на sonnet) с запретом
-читать `cases/`, `e2e/` и `docs/`. Ни один не раскрыл дело; вот из-за чего, и
-всё это починено:
+**Briefing.** The game starts with the reason the player is here: an authored
+paragraph (who he is, what happened, what is expected of him), then a list of
+what is known and what he carries, and only then the place. The cases always had
+that material — the starting fact as a full sentence and the magistrate's
+instruction in the inventory — but the game did not show it: a live run stalled
+on "we know nothing about the case at the start of the game". The briefing
+brings the Master to life, just like the description of the place, but its prompt
+is its own and the strictest: this is the only place where the player is obliged
+to get the case facts exactly, so adding names, positions, numbers and versions is
+forbidden outright. The list of what is known prints code — prose cannot be
+trusted for accuracy. The `briefing` field is mandatory and the validator
+requires it.
 
-1. **Справка врала о грамматике** трёх команд: `search <локация>` и
-   `stake_out <локация>` требовали цели, у `cross_reference` аргументы стояли в
-   обратном порядке. Игрок пробовал документированную форму, получал отказ и
-   решал, что механика недоступна.
-2. **Спросить человека о том, чего не знаешь, было нечем.** Слот «кто» открывают
-   три факта, все добываются вопросом; тема требовалась обязательно, а
-   идентификатор неизвестного факта взять негде. Ядро умело открытый вопрос с
-   самого начала — наружу его не пускала одна строка разбора.
-3. **Напарник молчал.** Счётчик холостых ходов считал только исполненные пробы,
-   а застрявший игрок производит отказы. Самый чистый признак «встал» не
-   считался вовсе.
-4. **Легенда экрана фактов** объясняла звёздочку и молчала о том, обязательна
-   ли она; агент вывел, что обвинение требует трёх источников, и остановился,
-   имея на руках всё нужное.
-5. **Модель не заполняла необязательные поля.** Со строгой схемой и одним
-   `outcome` в `required` она возвращала действие без цели даже там, где цель
-   названа словами, — четыре раза из четырёх, включая раунд переспроса.
-   Уговоры в описании поля и в тексте ввода не помогли; помогло объявить
-   `target`, `topic` и `item` обязательными с пустым значением в перечислении.
+**Investigation core (M1a).** Facts, holders with gates, a threshold-based rules
+system, pressure clocks, an accusation assembled from tokens, an ending built
+from authored clauses, corroboration across independent sources, camouflage from
+props. Two hand-written cases: "Harbour" and "Fort Merlo".
 
-Первый живой прогон `-chat` (семь ходов, около цента за ход) дал ещё четыре,
-и все они про честность авторства:
+**Dialogue actor and Master** (`actor/`, `master/`). The character speaks in the
+first person, remembers the conversation, and knows only three things: their
+daily life and the settlement (the authored hook), what was said in this
+conversation, and the case facts within the whitelist. What they do not know they
+ask the Master for, rather than invent. The Master decides ambient details and
+canonicalises them: ask a second time and the same thing comes back. He also
+describes the scene and the outcome in prose, where the authored text remains the
+frame.
 
-6. **Игра съедала вопрос игрока.** «"А откуда ты знаешь про деньги?"» → «к
-   кому?» → «Нильс» — и вопрос исчезал: интент выбрасывался, а имя уезжало в
-   движок отдельным обращением.
-7. **Заглушка выглядела как игнор.** «Кто ж его знает. Сыро только» — не ответ
-   модели, а зашитое дно уклонения. К нему ведут четыре пути из `finish()`, и
-   снаружи они неразличимы; какой сработал, видно только в дампе.
-8. **Напарник не знал, что сам сказал.** Подсказка печаталась мимо дневника, а
-   `allowedMaterial` не включал историю разговора вовсе — значит любой ответ по
-   существу guard был вправе счесть выдумкой. Отсюда и заглушка: игра заставила
-   Нильса показать пальцем и структурно запретила отвечать за свои слова.
-   Починено дважды: подсказка больше не чья-то речь (см. §1), а свои прошлые
-   реплики входят в материал.
-9. **Чутьё работало оракулом.** Подсказка приходила, если держатель в СМЕЖНОМ
-   узле, то есть «туда можно дойти» вместо «ты там был»: с Пристани игрок
-   получал имя кузнеца, которого не встречал, и мотив, о котором знать не мог.
-   Отдельно вскрылось, что подсказка про долг Ивара указывала мимо цели —
-   держит этот факт вдова, — и ошибка была ещё в авторском тексте.
-10. **Дубль реплики и двойное имя.** Эхо в кавычках не сводилось с «— …» точным
-   сравнением, а имя напарника стояло и меткой, и внутри строки.
+**Guard against case leakage.** It catches specifics about the crime and new
+inhabitants of the world that are outside the material; daily life, emotion and
+evasion pass. When it fires, there is one cheap re-ask — "the same, without the
+invented part" — and only then a stub. The tier is the main one, not the cheap
+one: measurement on a marked corpus (22 utterances) showed that the cheap judge
+lets one leak in ten through, while the main one lets none through, with zero
+false positives for both.
 
-11. **Чутьё срабатывало на спокойном осмотре** — счётчик «застрял» считает
-   холостым любой ход без находки. Выключено до тех пор, пока признак не
-   станет честнее.
-12. **Игра не говорила, зачем игрок здесь.** Стартовый факт и предписание
-   магистрата лежали в данных и не показывались; всё, что дальше опиралось на
-   склад или на бумагу, читалось как знание из ниоткуда.
+**Full-screen console chat** (`tui/`). A transcript with speaker labels and line
+wrapping, input history, scrolling, a debug panel on `Tab`, and the turn in a
+separate goroutine. It is enabled only when both input and output are a
+terminal; `-plain` forcibly returns to line-by-line mode.
 
-Отдельно, от живого игрока, а не от агентов:
+**Your own line in the transcript.** The player sees what they typed, under the
+label "You" — and can compare it with how the game understood it. The echo lives
+in `tui`, not in `cli`: a `TextSink` receiver would print it, and the line-by-line
+output would stop being byte-for-byte the same. The `say` turn prints the
+player's line itself, and the nearest duplicate is removed by exact string
+comparison — the command "say to Bern "…"" and what was said differ, and both
+must be visible.
 
-- детали места не попадали в подсказку вовсе — движок считал их целями,
-  свободный текст о них не знал;
-- в полноэкранном режиме своей строки не было видно совсем. Построчный режим
-  печатает ввод терминалом, и на нём это не замечалось: разговор читался как
-  монолог мира, а сверить свою формулировку с тем, как игра её поняла, было
-  нечем.
+**The Master utters refusals.** "You can't" is no longer an impersonal service
+line: `master.Refuse` reformulates the refusal in the language of the world with
+the cheap tier, and in the transcript it is signed by the Master. The wording is
+still decided by the core — only the refusal text and the scene are sent to the
+Master. The mechanical tail "(turn not spent)" is appended by the code, otherwise
+a living phrase would eat the only sign by which a refusal is distinguishable
+from a failure. Service refusals ("not understood", "translator unavailable") are
+not given to the author: that is about the tool, not about the world.
+
+**Chat mode** (`-chat`, experiment). One model call parses the phrase and answers
+the player with the same call via a non-evaluative Master utterance; the core
+decides afterwards, and a refusal eats the utterance. In this mode the Master does
+not describe the outcome — the core prints it with an authored frame and
+mechanics — so a turn costs one call, cheaper than `-nl` with its parsing and
+narrative. It lives alongside the main path: `-nl` together with `-chat` is a
+startup error, not a silent priority.
+
+**Inventory and presenting.** An item is a key to existing primitives, the effect
+is authored: `disposition_delta` shifts disposition, `gate.requires_items` opens a
+gate by PRESENTED item (not by possession). A fact can bring an item. The
+validator requires that an item from any gate be obtainable. A tool is one kind
+for two tables (`kind: "tool"` on a node prop and on a carried item).
+
+**Input parsing** — four layers, of which the model is only one: structural
+parsing without a model → cheap intercepts (inventory by words, a single name as
+an addressee) → one model call with a strict schema, whose enumerations are
+assembled from the scene → deterministic repair, an arity check and one round of
+re-asking. `-chat` changes exactly the third layer — the same call also asks for
+the utterance; the other three work as they are, so help, facts, state and exit
+in chat mode are untouched by the model.
+
+**The mutation boundary.** "LLMs propose, the core disposes" has stopped being an
+verbal rule. State changes through two doors, and both validate: `Apply` for
+player commands, `ProposeMutation` for proposals from those the core does not
+trust. The second door is new, and it closes the hole that made "a curator
+mutates the environment" either impossible or unsafe: there was no untrusted
+input at all, while the trusted path silently ignores the unknown.
+
+Only one kind currently passes through it — ambient world canon: weather, daily
+life, background by the key "case + topic". There are two checks, by layer. The
+role's authority looks at the `propose` package over the domain (the core knows
+nothing about LLMs): canon may be proposed by the narrator and the curator, the
+actor and the judges — nothing. The change itself is checked by the core: the
+topic is not from the namespace of case facts, a repeat of the same answer is
+idempotent, a different answer on a resolved topic is refused, because canon
+keeps its word. Numeric mutations — wounds, clocks, disposition — are not
+proposed to the untrusted at all: they have neither authority in the registry nor
+a passage in the core.
+
+There is already a live caller at the boundary: canon that the Master decides on
+a character's request goes through it. The character does not voice a rejected
+detail — for them it is the same refusal as the Master's silence — and the core's
+verdict lands as a line of the audit stream on the same command: without it the
+utterance is in the audit, but the rejected world detail left no trace anywhere.
 
 ---
 
-## 4. Не сделано осознанно
+## 2. Invariants that the tests hold
 
-- **Форма обвинения не говорит, какой слот неверен.** Защита от перебора:
-  иначе слоты брутфорсятся по одному.
-- **Отказ гейта не подсказывает.** Иначе перебор темы по людям читает граф
-  дела. С живым голосом Мастера правило не ослабло: подсказать ему нечем,
-  потому что требований гейта ядро наружу не отдаёт (см. §2).
-- **`stake_out` тратит время без гарантии отдачи.** Свойство действия, а не
-  дефект; на нём один из плейтестов сжёг часы.
-- **Морфология в `naming` узкая:** совпадение допускает расхождение в одной
-  последней букве. Ослабить нельзя — «страна» начнёт совпадать со «стражником».
-  Падежи разбирает модель, `resolveByName` — запасной путь.
-- **Блеф негодным предметом, передача предметов NPC, key-предметы к узлам, вес
-  инвентаря** — заявлены дизайном инвентаря и отложены.
-- **`seed` по умолчанию 1**, а его последовательность открывается двумя
-  четвёрками подряд: первое впечатление от игры по умолчанию — «кубик залип».
-  Кубик исправен, проверено; вопрос косметики и одного числа.
-- **Мастер вправе давать краску людям в сцене** (назвал стражника «стариком»).
-  По дизайну законно: мир расширяет Мастер. Если внешность должен задавать
-  только автор дела — это строка в промпте нарратива.
-- **Отказ формы обвинения остался служебным.** Мастеру он не отдаётся: форма
-  сознательно не говорит, какой слот неверен, а живая формулировка это
-  размывала бы. Обвинение — механика, а не разговор с миром.
-- **Чутьё выключено по умолчанию.** Живой прогон показал, что оно срабатывает,
-  пока игрок спокойно осматривает мир: счётчик «застрял» считает холостым любой
-  ход без находки, а осмотр без находки — нормальный осмотр. Подсказка пришла
-  сразу после КРИТа. Пока признак «застрял» не стал честнее, помощь молчит:
-  подсказка не вовремя читает решение вслух, и это хуже её отсутствия. Флаг
-  `-hunch` включает.
-- **Гейт чутья не ограничивает ТЕКСТ подсказки.** Он проверяет, где стоит
-  держатель факта, а текст говорит о предмете факта — и это разные вещи: про
-  склад за углом вправе рассказать тот, кто стоит здесь. Поэтому «Склад
-  запирался на замок» проходило гейт при Берне на пристани. Закрывает это не
-  гейт, а брифинг: место преступления игроку теперь названо с первой строки.
-- **Исход в чат-режиме не оживляется.** Мастер уже ответил игроку ДО броска, и
-  вторая проза о том же ходе была бы пересказом только что прочитанного. Цена
-  решения: авторская рамка исхода в `-chat` бледнее, чем в `-nl`. Это и есть
-  предмет сравнения двух режимов, а не недоделка.
-- **`MutWorldEvent` объявлен формой без обработчика.** Вид в наборе есть, гейт
-  куратора его пропускает, ядро отказывает: событий слоя мира некому исполнять
-  до серверного воркера. Объявлен заранее нарочно — форма, на которую можно
-  ссылаться, честнее вида, придуманного вместе с первым вызовом.
-- **Записи-эффекта мутации в журнале КОМАНД нет.** Она означала бы, что реплей
-  заново применяет канон, а сегодня канон при воспроизведении без моделей просто
-  не возникает. Менять семантику реплея внутри работы про мутации неправильно:
-  граница возвращает применённое, дописать событие — одна строка, когда решено,
-  как реплей обходится с каноном. Вердикты при этом уже пишутся — в аудит.
-- **Диалоговая память актёра идёт мимо границы.** `MarkTold` и `Remember` пишут
-  дневник сущности: что персонаж уже рассказал и что было сказано в разговоре.
-  Своего вида мутации у неё нет, и придумывать его ради двух вызовов значило бы
-  расширить закрытый набор раньше, чем понятно, каким он должен быть. Фактов
-  дела и правды эта запись не касается; исключение выписано в тесте границы.
-- **`-chat` вживую доигран не был.** Первый прогон на живой модели упал на
-  первом же ходу: роль `RoleChatMaster` была объявлена, вызывалась и НЕ была
-  зароучена — шлюз отдал `ErrNoProvider`, а откат надстройки сказал «переводчик
-  недоступен». Маршрут добавлен; заодно закрыт весь класс — `llm.AllRoles`
-  сверяется с объявлениями в `role.go` разбором исходника, а проводка обязана
-  каждую роль либо использовать, либо назвать неиспользуемой с причиной. Но
-  дальше первого хода режим пока не ходил: сходится ли схема с репликой на
-  живом провайдере и читается ли безоценочная реплика как разговор — не
-  проверено.
+- **Domain boundary.** `core`, `rules`, `store`, `cases`, `dice` know nothing
+  about models, the network or presentation; `cli` knows nothing about `tui`.
+  This is checked by `e2e/architecture_test.go` by dependencies, not by agreement.
+- **External dependencies are on a list.** The allowlist is in the same test: the
+  Anthropic SDK, three charmbracelet modules, `golang.org/x/term`. Extending the
+  list is a deliberate act, not a side effect.
+- **Reproducibility.** A structural run is repeated with a `(seed, script)` pair;
+  full-screen mode is not enabled outside a terminal precisely for this reason.
+  The line-by-line output being byte-for-byte the same is a specification, fixed
+  by the `cli` tests.
+- **Solvability by design.** The `mandatory` path to each fact is intact; "40 of
+  40 seeds" and reachability are green; an item is a lever, not the only key
+  (there is a test of passing WITHOUT presenting).
+- **Blind solvability.** `TestCaseIsSolvableWithoutKnowingFactIDs`: the case is
+  closed in 24 turns by a player who does not know the fact identifiers and
+  obtains everything by inspection and open questions. The test separately checks
+  that the path does not name `f_` identifiers outside `compare`.
+- **Help is a contract.** `TestHelpFormsActuallyParse` substitutes a sample into
+  every help placeholder and requires that the form parses and the value lands in
+  its field. Help cannot silently lie.
+- **The prompt agrees with the examples.** `TestExamplesAgreeWithTheRules`: an
+  example that contradicts a rule fails the test. Twice in one session it was
+  exactly an outdated example that taught the model the wrong thing.
+- **No role is left without a route.** `appRoles` is reconciled with
+  `llm.AllRoles()`, and that with the constant declarations in `role.go`, which
+  the test reads by parsing the source. A new role must either make it into the
+  wiring or into the list of unused roles with a reason. Earlier the list was
+  kept by hand, and that was not enough: the chat-mode role was invoked without a
+  route, breaking not a single test.
+- **The core is the only authority on "allowed".** `Game.Check` answers whether
+  the world permits an action, and changes NOTHING; `Apply` goes through it too,
+  so no second source of truth appears. The tests require both: identical
+  refusals from `Check` and `Apply`, and unchanged state after `Check` (node,
+  clocks, knowledge, disposition, the wasted-turn counter, hypotheses).
+- **A gate refusal does not hint — now a matter of data.** Earlier this was held
+  by the wording in the code, and a living voice could blur it. The Master is
+  given only the refusal text and the scene; the core does not hand out the
+  gate's requirements at all, so there is nothing to hint with structurally. It
+  is checked by a test on the prompt content.
+- **The game's answer completes what was started.** Having asked "who are you
+  addressing?", the game holds the turn and completes it with the answer.
+  Earlier the intent was discarded, the next line was parsed afresh, and a
+  single-word name was intercepted as an addressee: a live run received "you
+  are starting a conversation about the weather" instead of its question. The
+  turn is released in any case — locking the player into a question is not
+  allowed.
+- **The character knows what was said in this conversation — and the guard
+  respects that.** Earlier utterances of the character THEMSELVES are part of the
+  allowed material. The player's lines are not, and this is not forgetfulness:
+  otherwise the world is fitted to the input, enough to name "farmer Olsen"
+  yourself and ask for a repeat.
+- **The briefing is printed once and before the place.** The order of the start
+  events — prose, list of what is known, scene — is fixed by a test: the player
+  must learn why he is here before seeing where he is.
+- **The hunch does not know what the player has not seen.** The holder of a fact
+  must stand in a visited node; visits are tracked by the core (`Game.MoveTo`),
+  not by the presentation, which changes the node. The help does not disappear
+  in the process: the starting node is visited from the first turn, and in
+  "Harbour" three of six hints are available immediately.
+- **A hint does not name a person who does not hold the fact.** The validator
+  catches this by comparing the DISTINCTIVE words of the name (a word that is
+  also in the name of a place, or in the name of another person, does not count
+  as a name — otherwise an honest hint like "in the guild office they keep the
+  books" reads as a mention of the clerk by the surname "guild"). The check is
+  needed because the eye cannot catch it: a hint about Ivar, whom
+  `f_ivar_debt` does not hold — the widow holds it — survived both the author's
+  edit and the correction right after it.
+- **The actor's stub names the cause.** Four paths lead to it — an empty
+  utterance, a guard failure, a repair failure, a leak after repair — and from
+  the outside they all give the same phrase. The cause goes into the debug ring
+  (`Tab`), not to the player: a live run took the stub for the question being
+  ignored, and it could only be figured out by reading the code. A successful
+  utterance reports nothing — noise in the debug output is worse than silence.
+- **A hint must be reachable.** The validator rejects a hint on a fact from
+  `start_facts`: the hunch skips what is known, and such a hint would never
+  fire. Hints are required only where there is something to obtain — a case all
+  of whose facts are given at the start can only point to what is known. The
+  rule immediately found three bad hints in the fixtures.
+- **The single state boundary.** There are no writes outside `Apply`/
+  `ProposeMutation`. What can be closed off in words is closed off: the canon
+  writer is not exported, neither is `applyMutations`, and a test holds the list
+  of exported items in `core/mutate.go`. The rest is guarded by
+  `e2e/border_test.go`: by parsing the source it catches a call to a mutating
+  method of the world and a write to a store table from layers above the domain.
+  It does not forbid a third door — it makes it visible: one can only add it by
+  writing it into the list of exceptions with a reason. There are two there now:
+  the gate itself and the actor's dialogue memory.
+- **An untrusted proposal gets a verdict, not silence.** An unknown kind in the
+  trusted rules path is a legitimate boundary of responsibility and silence; in
+  `ProposeMutation` it is a refusal with a reason. Silence in response to an
+  untrusted proposal is indistinguishable from application, and that is exactly
+  why the paths differ.
+- **Canon does not hand out case facts.** A topic is rejected both by the
+  prefix of the identifier and by the authored fact key: proposing `f_toke_lied`
+  and proposing "Toke lied about the night of the tide" are the same attempt to
+  get around `fact_holders`. It is checked at a real seam: the Master, reaching
+  out towards the case territory, is cut off by the core, and the detail does
+  not reach the actor even as material. The prompt no longer held this boundary.
+- **A role's authority is derived from the registry, not from a second list.**
+  `propose` asks `llm.Capabilities`; an undeclared role gets empty capabilities,
+  because the registry's silence means "proposes nothing", not "anything is
+  allowed". The closed list in the test requires a new capability to be
+  explained, not obtained silently.
+- **A refusal counts as a wasted turn in all modes.** Chat mode has no right to
+  lose that count: a stuck player produces precisely refusals, and without the
+  count the companion falls silent exactly when it is needed. It is checked by
+  the fact that the companion speaks up after `HintAfter` refusals in a row.
 
 ---
 
-## 5. Как запускать
+## 3. What the playtests found and what it cost
 
-Подсказки чутья по умолчанию выключены; `--hunch` их включает.
+Five runs by player-agents (three on haiku, two on sonnet) with a ban on reading
+`cases/`, `e2e/` and `docs/`. None solved the case; here is why, and all of it is
+fixed:
 
-Без моделей — детерминированно и бесплатно:
+1. **Help lied about the grammar** of three commands: `search <location>` and
+   `stake_out <location>` required a target, and `cross_reference` had its
+   arguments in the reverse order. The player tried the documented form, got a
+   refusal and concluded the mechanic was unavailable.
+2. **There was no way to ask a person about something you do not know.** Three
+   facts open the "who" slot, all obtained by asking; a topic was required, and
+   there was nowhere to get the identifier of an unknown fact. The core could
+   handle an open question from the very beginning — one line of parsing kept it
+   from getting out.
+3. **The companion was silent.** The wasted-turn counter counted only executed
+   attempts, and a stuck player produces refusals. The cleanest sign of being
+   "stuck" was not counted at all.
+4. **The screen legend of facts** explained the asterisk and was silent on whether
+   it was mandatory; the agent inferred that the accusation required three
+   sources, and stopped, having everything it needed in hand.
+5. **The model did not fill optional fields.** With a strict schema and a single
+   `outcome` in `required`, it returned an action without a target even where the
+   target was named in words — four times out of four, including the re-ask
+   round. Bargaining in the field description and in the input text did not help;
+   what helped was declaring `target`, `topic` and `item` mandatory with an empty
+   value in the enumeration.
+
+The first live `-chat` run (seven turns, about a cent per turn) gave four more,
+and all of them were about the honesty of authorship:
+
+6. **The game ate the player's question.** "'And how do you know about the
+   money?'" → "to whom?" → "Nils" — and the question disappeared: the intent
+   was discarded, and the name went off to the engine as a separate addressee.
+7. **The stub looked like an ignoring.** "Who would know. Only raw" — not the
+   model's answer, but a hardcoded evasion bottom. Four paths from `finish()`
+   lead to it, and from the outside they are indistinguishable; which one fired
+   is visible only in the dump.
+8. **The companion did not know what it had said itself.** The hint was printed
+   past the diary, and `allowedMaterial` did not include the conversation
+   history at all — meaning any answer on the substance was within the guard's
+   right to count as invention. Hence also the stub: the game made Nils point
+   with a finger and structurally forbade answering for his own words. Fixed
+   twice: the hint is no longer anyone's speech (see §1), and the character's own
+   earlier utterances are part of the material.
+9. **The hunch worked like an oracle.** The hint arrived if the holder was in an
+   ADJACENT node, that is, "you could go there" instead of "you were there": from
+   the Wharf the player received the name of a blacksmith he had never met, and
+   a motive he could not possibly know. Separately it came out that the hint
+   about Ivar's debt pointed past the target — the widow holds that fact — and
+   the error was in the authored text too.
+10. **Duplicate utterance and double name.** The echo in quotation marks did not
+    collapse with "— …" by exact comparison, and the companion's name stood both
+    as a label and inside the line.
+
+11. **The hunch fired on a calm inspection** — the "stuck" counter counts any
+    turn without a find as a wasted one. Disabled until the sign becomes more
+    honest.
+12. **The game did not say why the player is here.** The starting fact and the
+    magistrate's instruction lay in the data and were not shown; everything that
+    followed relied on the warehouse or on the paper and read as knowledge out of
+    nowhere.
+
+Separately, from a live player, not from agents:
+
+- place details did not get into the hint at all — the engine counted them as
+  targets, it knew nothing about free text about them;
+- in full-screen mode your own line was not visible at all. The line-by-line
+  mode prints the input via the terminal, and on it this was not noticed: the
+  conversation read as a monologue of the world, and there was nothing with which
+  to compare your own wording against how the game understood it.
+
+---
+
+## 4. Deliberately not done
+
+- **The accusation form does not say which slot is wrong.** Protection against
+  brute force: otherwise the slots get brute-forced one by one.
+- **A gate refusal does not hint.** Otherwise brute-forcing the topic across
+  people reads the case graph. With the Master's living voice the rule did not
+  weaken: there is nothing to hint with, because the core does not hand out the
+  gate's requirements (see §2).
+- **`stake_out` spends time with no guarantee of return.** A property of the
+  action, not a defect; one of the playtests burned clocks on it.
+- **The morphology in `naming` is narrow:** a match allows a difference in one
+  last letter. It cannot be loosened — "country" would start to match
+  "guard". Cases are parsed by the model, `resolveByName` is the fallback path.
+- **Bluffing with a useless item, transferring items to NPCs, key-items to
+  nodes, inventory weight** — announced by the inventory design and deferred.
+- **`seed` defaults to 1**, and its sequence opens with two fours in a row: the
+  first impression of the game by default is "the die is stuck". The die is
+  fine, verified; it is a question of cosmetics and of one number.
+- **The Master is allowed to paint colour onto people in the scene** (called a
+  guard "an old man"). By design this is lawful: the world expands the Master.
+  If only the case author should determine appearance, that is a line in the
+  narrative prompt.
+- **The refusal of the accusation form stayed a service one.** It is not handed
+  to the Master: the form deliberately does not say which slot is wrong, and a
+  living wording would blur that. The accusation is a mechanic, not a
+  conversation with the world.
+- **The hunch is off by default.** A live run showed that it fires while the
+  player calmly inspects the world: the "stuck" counter counts any turn
+  without a find as a wasted one, and an inspection without a find is a normal
+  inspection. The hint came right after a CRIT. Until the "stuck" sign becomes
+  more honest, the help stays silent: a hint that reads the decision aloud at
+  the wrong moment is worse than no hint at all. The `-hunch` flag turns it on.
+- **The hunch gate does not limit the TEXT of the hint.** It checks where the
+  holder of the fact stands, and the text talks about the subject of the fact —
+  and those are different things: about the warehouse around the corner it is
+  entitled to tell the one who stands here. So "The warehouse was locked with a
+  lock" passed the gate with Bern at the wharf. What closes this is not the gate
+  but the briefing: the place of the crime is now named to the player from the
+  first line.
+- **The outcome in chat mode is not brought to life.** The Master has already
+  answered the player BEFORE the roll, and a second prose text about the same
+  turn would be a retelling of what was just read. The price of the decision:
+  the authored frame of the outcome in `-chat` is paler than in `-nl`. That is
+  the subject of comparing the two modes, not an unfinished job.
+- **`MutWorldEvent` is declared as a form without a handler.** The kind exists
+  in the set, the curator's gate lets it through, the core refuses: there is
+  nobody to execute world-layer events until there is a server worker. It is
+  declared in advance on purpose — a form one can refer to is more honest than
+  a kind invented together with the first call.
+- **There is no mutation-effect entry in the COMMAND journal.** It would mean
+  that the replay re-applies the canon, while today canon simply does not arise
+  during model-less reproduction. Changing the semantics of the replay in the
+  middle of the work on mutations is wrong: the boundary returns what was
+  applied, appending an event is one line, once it is decided how the replay
+  handles canon. The verdicts themselves are already written — into the audit.
+- **The actor's dialogue memory goes around the boundary.** `MarkTold` and
+  `Remember` write the entity's diary: what the character has already told and
+  what was said in the conversation. It has no kind of mutation of its own, and
+  inventing one for two calls would mean expanding the closed set before it is
+  clear what the set should be. This entry does not touch case facts or the
+  truth; the exception is written out in the boundary test.
+- **`-chat` was never played to the end live.** The first run on a live model
+  failed on the very first turn: the role `RoleChatMaster` was declared,
+  invoked and NOT routed — the gateway returned `ErrNoProvider`, and the
+  overlay's rollback said "translator unavailable". The route was added; along
+  the way the whole class was closed — `llm.AllRoles` is reconciled with the
+  declarations in `role.go` by parsing the source, and the wiring must either
+  use each role or name it as unused with a reason. But beyond the first turn
+  the mode has not yet run: whether the schema agrees with the utterance on a
+  live provider, and whether a non-evaluative utterance reads as a conversation
+  — not verified.
+
+---
+
+## 5. How to run it
+
+Hunch hints are off by default; `--hunch` turns them on.
+
+Without models — deterministic and free:
 
     go run ./cmd/dnd --case cases/harbour/case.json
 
-Со свободным текстом, разговорами и прозой Мастера:
+With free text, conversations and Master's prose:
 
     go run ./cmd/dnd --case cases/harbour/case.json --nl \
       --provider openrouter --model anthropic/claude-sonnet-5 \
@@ -381,8 +418,8 @@ ambient-детали и канонизирует их: спросят второ
       --price-in 2 --price-out 10 --price-in-cheap 1 --price-out-cheap 5 \
       --cap-day 0.30
 
-Диалоговый ввод-эксперимент: один вызов на ход вместо двух, исход печатает
-ядро.
+The dialogue input experiment: one call per turn instead of two, the outcome is
+printed by the core.
 
     go run ./cmd/dnd --case cases/harbour/case.json --chat \
       --provider openrouter --model anthropic/claude-sonnet-5 \
@@ -390,46 +427,49 @@ ambient-детали и канонизирует их: спросят второ
       --price-in 2 --price-out 10 --price-in-cheap 1 --price-out-cheap 5 \
       --cap-day 0.30
 
-`-nl` и `-chat` вместе не работают намеренно: это два разных разбора одной
-фразы, и молчаливый приоритет одного означал бы, что игрок получил разбор, о
-котором не просил, и не узнал об этом.
+`-nl` and `-chat` together deliberately do not work: these are two different
+parsings of one phrase, and a silent priority for one of them would mean the
+player got a parsing they did not ask for and did not know about it.
 
-Ход обходится примерно в два цента; потолок суток и потолок вызовов на ход
-(`-cap-turn`, по умолчанию 8) держат расход. `--debug-llm` в полноэкранном
-режиме уходит в панель по `Tab`, а не на экран. Слаги моделей у OpenRouter
-меняются: `anthropic/claude-3.5-haiku` уже не отдаётся, живые —
-`anthropic/claude-haiku-4.5` и `anthropic/claude-sonnet-5`.
+A turn costs roughly two cents; the daily cap and the per-turn call cap
+(`-cap-turn`, default 8) keep the spend down. `--debug-llm` in full-screen mode
+goes to the panel on `Tab`, not to the screen. OpenRouter's model slugs change:
+`anthropic/claude-3.5-haiku` is no longer served, the live ones are
+`anthropic/claude-haiku-4.5` and `anthropic/claude-sonnet-5`.
 
-Живой замер порогов guard (нужен ключ):
+A live measurement of the guard thresholds (needs a key):
 
     DND_GUARD_MODEL=anthropic/claude-sonnet-5 DND_GUARD_PRICE_IN=2 \
       DND_GUARD_PRICE_OUT=10 go test ./actor -run TestGuardFrequencyOnLiveModel -v
 
 ---
 
-## 6. Что дальше просится
+## 6. What comes next
 
-- **Живой прогон `-chat` и сравнение с `-nl`** на том же деле и том же seed.
-  Мерить есть чем: `reportMetrics` печатает, сколько реплик Мастера показано и
-  сколько съел отказ ядра. Высокая доля съеденных будет означать, что порядок
-  «сначала ответить, потом проверить» неверен, — и тогда эксперимент честно
-  проигрывает, а не подкручивается.
-- **Обучение игрока.** Подсказки напарника теперь срабатывают, но игра
-  по-прежнему не объясняет ни `compare` как способ связать два факта, ни того,
-  что часы тикают от цены провала. Плейтесты выводили из этого «таймер — блеф».
-- **Шестой плейтест на sonnet.** У него впервые будет всё, что нужно, включая
-  свою строку в транскрипте и живой отказ, и это станет честной проверкой
-  проходимости вслепую живым игроком, а не мной по собранному пути.
-- **Воркер мира и `MutWorldEvent`.** Граница под него уже стоит: вид объявлен,
-  полномочие куратора в реестре есть, отказывает только ядро. Осталось то, ради
-  чего это делалось, — слой, который живёт между ходами.
-- **Runtime read-scope поверх границы.** Реестр капабилити объявляет, что роль
-  читает; проверяется это пока тестами и глазами, а не сборкой промпта. Опора
-  для проверки — та же граница.
-- **Канон в реплее.** Сейчас воспроизведение без моделей даёт мир без
-  ambient-канона: вердикты в аудите есть, эффектов в журнале команд нет.
-  Решение — записывать применённое как событие или считать канон
-  невоспроизводимым по определению — стоит принять явно, а не остаться как есть
-  по умолчанию.
-- **`seed` по умолчанию и показ seed в `state`** — минуты работы, снимает
-  ложное впечатление о кубике.
+- **A live `-chat` run and a comparison with `-nl`** on the same case and the
+  same seed. There is something to measure: `reportMetrics` prints how many
+  Master utterances were shown and how many were eaten by a core refusal. A
+  high eaten share would mean that the order "answer first, check afterwards" is
+  wrong — and then the experiment honestly loses, instead of being tuned.
+- **Teaching the player.** The companion's hints now fire, but the game still
+  explains neither `compare` as a way to link two facts, nor that the clocks
+  tick from the price of failure. The playtests inferred "timer — bluff" from
+  this.
+- **A sixth playtest on sonnet.** It will for the first time have everything it
+  needs, including its own line in the transcript and a live refusal, and that
+  will become an honest check of blind solvability by a live player, and not by
+  me following the collected path.
+- **The world worker and `MutWorldEvent`.** The boundary for it already
+  stands: the kind is declared, the curator's authority is in the registry, only
+  the core refuses. What remains is the reason it was done for — a layer that
+  lives between turns.
+- **Runtime read-scope on top of the boundary.** The capability registry
+  declares what a role reads; for now it is checked by tests and by eye, not by
+  assembling the prompt. The basis for the check is the same boundary.
+- **Canon in the replay.** Right now reproduction without models gives a world
+  without ambient canon: the verdicts are in the audit, the effects are not in
+  the command journal. The decision — to record what was applied as an event, or
+  to consider canon non-reproducible by definition — should be taken explicitly,
+  rather than staying as it is by default.
+- **`seed` by default and showing the seed in `state`** — minutes of work,
+  removes the false impression about the die.

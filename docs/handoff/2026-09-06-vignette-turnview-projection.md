@@ -1,130 +1,131 @@
-# Оценка: проекция виньетки в turn-view (развилка по клиенту)
+# Assessment: projecting the vignette into turn-view (a client-side fork)
 
-Дата: 2026-09-06 · Задача B хендоффа `…-vignette-cli.md` · ТОЛЬКО оценка, кода нет.
+Date: 2026-09-06 · Task B of the handoff `…-vignette-cli.md` · ASSESSMENT ONLY, no code.
 
-## Вопрос
+## The question
 
-Сможет ли клиент рендерить виньетку **проекцией** её состояния (`vignetteView`) в
-СУЩЕСТВУЮЩУЮ turn-view (`view/turnview.go` + `client/src/turnview/types.ts`), или
-виньетке нужна **своя** turn-view?
+Can the client render a vignette **by projecting** its state (`vignetteView`) into the
+EXISTING turn-view (`view/turnview.go` + `client/src/turnview/types.ts`), or does the
+vignette need its **own** turn-view?
 
-## Вердикт: НАТУЖНОЕ. Рекомендую виньетке свою маленькую вью.
+## Verdict: AWKWARD. I recommend the vignette gets its own small view.
 
-Проекция в полный `TurnView` **возможна, но не «почти даром»**: она требует
-рукописного маппера (переиспользовать `view.Build` нельзя — см. §4), насилует два
-определяющих виньетку поля (`Surfaces`, `StateNote` — им нет дома, §3), и
-оставляет ~5 из 11 полей `TurnView` вечно пустыми, из-за чего богатые компоненты
-клиента (чипы опций, меры, панель цели, карта, участники) для виньетки не рисуют
-ничего. При этом **то, что действительно «даром», общим и так уже является** и от
-развилки не зависит (§2). Поэтому честный вывод: своя тонкая вью виньетки —
-примерно та же цена, что и маппер-с-искажением, но без модельного долга.
+Projection into a full `TurnView` **is possible, but not "almost for free"**: it requires a
+hand-written mapper (reusing `view.Build` is impossible — see §4), it does violence to two
+fields that define the vignette (`Surfaces`, `StateNote` — they have no home, §3), and it
+leaves ~5 of the 11 `TurnView` fields permanently empty, which means the client's rich
+components (option chips, meters, the objective panel, the map, participants) draw
+nothing for a vignette. At the same time **what is genuinely "for free" is already common** and doesn't
+depend on the fork (§2). So the honest conclusion: the vignette's own thin view costs
+roughly the same as a distorting mapper, but without the modelling debt.
 
-## 1. Формы, которые сравниваем
+## 1. The shapes we compare
 
-`vignetteView` (`server/vignette_runtime.go:47`) — плоский снимок из 7 полей:
-`scene` (заголовок), `surfaces` []string, `revealed` []string, `state_note`,
+`vignetteView` (`server/vignette_runtime.go:47`) — a flat snapshot of 7 fields:
+`scene` (title), `surfaces` []string, `revealed` []string, `state_note`,
 `beat`, `ended`, `end_text`.
 
-`TurnView` (`view/turnview.go`, зеркало в `client/src/turnview/types.ts`) —
-дескрипторный контракт: `scene{node,title,art_ref}`, `narration[]Block`,
+`TurnView` (`view/turnview.go`, mirrored in `client/src/turnview/types.ts`) —
+a descriptor contract: `scene{node,title,art_ref}`, `narration[]Block`,
 `resolution`, `meters[]`, `options[]`, `objective(Panel)`, `map`,
-`participants[]Who`, `ended(Ending)`. Собран под игру с графом локаций,
-акторами, аффордансами-опциями и панелью цели.
+`participants[]Who`, `ended(Ending)`. It's assembled for a game with a location graph,
+actors, affordance-options and an objective panel.
 
-## 2. Что УЖЕ общее (не зависит от развилки — это и есть настоящий «даром»)
+## 2. What is ALREADY common (doesn't depend on the fork — this is the real "for free")
 
-- **Проза Мастера.** Виньетка стримит прозу теми же кадрами `OpStart → OpMessage
-  (textDelta) → OpDone`, что и M1a (`vignette_runtime.go:214–218`). В `TurnView`
-  это `narration[]Block`, стрим — та же механика. Канал прозы общий на уровне
-  транспорта уже сейчас.
-- **Свободный ввод.** Клиентский `Intent` (`client/src/turnview/intents.ts`) уже
-  несёт `{kind:'free', text}` как **равноправную** альтернативу токену-тапу.
-  Виньетка — чистый свободный ввод; интеракционная модель клиента её принимает
-  без изменений.
+- **The game master's prose.** A vignette streams prose with the same frames `OpStart → OpMessage
+  (textDelta) → OpDone` as M1a (`vignette_runtime.go:214–218`). In `TurnView`
+  that's `narration[]Block`, and the stream is the same mechanic. The prose channel is already
+  common at the transport level today.
+- **Free input.** The client's `Intent` (`client/src/turnview/intents.ts`) already
+  carries `{kind:'free', text}` as an **equal** alternative to a tap token.
+  A vignette is pure free input; the client's interaction model accepts it
+  unchanged.
 
-Вывод: два канала, которые важнее всего для «клиент почти даром» — проза наружу и
-свободный ввод внутрь — общие при ЛЮБОЙ ветке. Спор идёт только про **тело
-механического снимка** (`OpSessionState`).
+Conclusion: the two channels that matter most for "the client almost for free" — prose out
+and free input in — are common under ANY branch. The argument is only about **the body of
+the mechanical snapshot** (`OpSessionState`).
 
-## 3. Поле-в-поле: `vignetteView` → `TurnView`
+## 3. Field by field: `vignetteView` → `TurnView`
 
-| `vignetteView`   | Куда в `TurnView`                | Оценка |
-|------------------|----------------------------------|--------|
-| `scene` (title)  | `scene.title` (`node` пуст)      | чисто (node не у дел) |
-| `ended`,`end_text` | `ended{kind,text}`             | почти чисто — нужен `kind` win/lose, которого в `vignetteView` СЕЙЧАС нет (есть в `Result`) |
-| `beat`           | `narration[]Block` (событие)     | натужно — структурное «событие эскалации» становится прозой |
-| `revealed`       | `narration[]` или никуда         | избыточно — прозу и так несёт стрим; сырые revealed-строки механики дома не имеют |
-| `surfaces` []    | **нет дома**                     | **не влезает** (§3.1) |
-| `state_note`     | **нет дома**                     | **не влезает** (§3.2) |
-| — (бросок)       | `resolution{terms,target,margin,outcome}` | чисто, НО `vignetteView` роль не отдаёт (только рекордер/нарратор). Возможность, не блокер |
+| `vignetteView`   | Where it goes in `TurnView`           | Assessment |
+|------------------|---------------------------------------|------------|
+| `scene` (title)  | `scene.title` (`node` empty)      | clean (node isn't relevant) |
+| `ended`,`end_text` | `ended{kind,text}`             | almost clean — a win/lose `kind` is needed, which `vignetteView` does NOT have right now (it's in `Result`) |
+| `beat`           | `narration[]Block` (as an event)     | awkward — a structural "escalation event" becomes prose |
+| `revealed`       | `narration[]` or nowhere             | redundant — the stream already carries prose; raw revealed strings have no home in the mechanics |
+| `surfaces` []    | **no home**                     | **doesn't fit** (§3.1) |
+| `state_note`     | **no home**                     | **doesn't fit** (§3.2) |
+| — (the roll)       | `resolution{terms,target,margin,outcome}` | clean, BUT `vignetteView` doesn't expose that role (only the recorder/narrator does). A possibility, not a blocker |
 
-Пустыми у виньетки всегда: `options` (свободный ввод, опций нет), `meters`,
+Always empty for the vignette: `options` (free input, no options), `meters`,
 `objective`, `map`, `participants`.
 
-### 3.1 `surfaces` — нет дома
+### 3.1 `surfaces` — no home
 
-Поверхности присутствующих объектов («Дверь на засове; в неё стучат.», «Пёс рычит
-на дверь.») — всегда открытый, не-секретный инвентарь сцены (`vignette/view.go`
-`Surfaces()`). В `TurnView` нет структуры «объекты, что сейчас здесь»: есть
-`participants[]Who` (акторы с dispozition — дверь и пёс не акторы) и `map.nodes`
-(локации — не то). Свернуть в `narration`-блоки = потерять семантику «это
-обстановка, не проза Мастера» — клиент перестанет отличать одно от другого.
+The surfaces of present objects ("A door is barred; someone knocks on it.", "A dog growls
+at the door.") — always an open, non-secret inventory of the scene (`vignette/view.go`
+`Surfaces()`). `TurnView` has no structure for "objects that are here right now": there is
+`participants[]Who` (actors with disposition — a door and a dog are not actors) and `map.nodes`
+(locations — not that). Folding it into `narration` blocks = losing the semantics of "this is
+the situation, not the game master's prose" — the client stops telling one from the other.
 
-### 3.2 `state_note` — нет дома
+### 3.2 `state_note` — no home
 
-Нейтральное физическое положение («Ты у очага, дверь на засове.», «Вода по
-грудь.») — **постоянная текстовая** строка статуса. `Meter` в `TurnView` числовой
-(`value int`) — текст туда не ложится. Ближайшее — снова `narration`, с той же
-потерей смысла (статус ≠ проза).
+A neutral physical position ("You're by the hearth, the door is barred.", "The water is up
+to your chest.") — a **constant textual** status line. `Meter` in `TurnView` is numeric
+(`value int`) — text doesn't fit there. The closest is `narration` again, with the same
+loss of meaning (status ≠ prose).
 
-## 4. Структурный барьер: `view.Build` требует `*core.Game`
+## 4. The structural barrier: `view.Build` requires `*core.Game`
 
-`view.Build(g *core.Game, …)` (`server/runtime.go:75,166,290`) собирает `TurnView`
-из ядра. Виньетка — **не** `core.Game`: у неё свой `State/Scene`, и `rules/
-threshold` она намеренно не импортирует (`vignette/scene.go` шапка). Значит даже
-при выборе «проекции» `view.Build` переиспользовать НЕЛЬЗЯ — нужен рукописный
-`vignette→TurnView` маппер. «Переиспользование» тут — только про ПРОВОДНУЮ ФОРМУ
-(`TurnView` struct + рендерер клиента), не про сборщик.
+`view.Build(g *core.Game, …)` (`server/runtime.go:75,166,290`) assembles a `TurnView`
+from the core. A vignette is **not** a `core.Game`: it has its own `State/Scene`, and it
+deliberately doesn't import `rules/threshold` (`vignette/scene.go` header). That means even
+with the "projection" option chosen, `view.Build` CANNOT be reused — a hand-written
+`vignette→TurnView` mapper is needed. "Reuse" here is only about the SHAPE
+(the `TurnView` struct + the client's renderer), not about the assembler.
 
-## 5. Латентное нарушение контракта уже есть
+## 5. A latent contract violation already exists
 
-`OpSessionState` задокументирован как «полный TurnView текущего хода»
-(`server/frame.go:43`), но виньетка кладёт под него `vignetteView`
-(`vignette_runtime.go:108,151`). Клиент, decode-ящий `OpSessionState` как
-`TurnView` вслепую, получил бы от виньетки почти пустой/битый `TurnView`. Значит
-клиент **обязан ветвиться по типу сессии** при любом раскладе. Это снимает мнимое
-преимущество проекции («один путь на клиенте»): ветка всё равно нужна.
+`OpSessionState` is documented as "the full TurnView of the current turn"
+(`server/frame.go:43`), but the vignette puts a `vignetteView` under it
+(`vignette_runtime.go:108,151`). A client that decodes `OpSessionState` as a
+`TurnView` blindly would get an almost empty/broken `TurnView` from the vignette. That means
+the client **must branch on session type** under any arrangement. This cancels out the
+projected advantage of the projection ("one path on the client"): the branch is needed
+anyway.
 
-## 6. Рекомендация и грубая оценка объёма
+## 6. Recommendation and a rough size estimate
 
-**Рекомендую: своя тонкая вью виньетки.** Держать `vignetteView` телом
-`OpSessionState` для виньетка-сессии и дать клиенту маленький вью-компонент
-виньетки на 7 полей, переиспользуя без изменений общий стрим прозы (§2) и
-свободный ввод (§2). Богатые дескрипторные компоненты `TurnView` виньетке не
-нужны.
+**I recommend: the vignette's own thin view.** Keep `vignetteView` as the body of
+`OpSessionState` for a vignette session and give the client a small vignette view component
+over 7 fields, reusing unchanged the common prose stream (§2) and
+free input (§2). The rich descriptor components of `TurnView` are not needed by the
+vignette.
 
-Грубая оценка:
+Rough estimate:
 
-- **Проекция в TurnView** (отвергаю): Go-маппер `vignette→TurnView` ~80–120 строк
-  + обогащение `vignetteView` (бросок, win/lose kind) + на клиенте: спец-кейсы,
-  чтобы прятать 5 пустых компонентов и переинтерпретировать «narration-блоки,
-  которые на деле surfaces/state_note» + правка фикстур паритета
-  (`source.test.ts`). Итого средне — и **навсегда** тащит модельный долг:
-  виньетка притворяется приключенческим ходом.
-- **Своя вью виньетки** (рекомендую): один небольшой RN-компонент на снимок
-  (~120–180 строк: заголовок + список surfaces + строки revealed/state_note/beat
-  + баннер ended) поверх УЖЕ общих прозы и свободного ввода. Сервер `vignetteView`
-  уже отдаёт. Чисто по смыслу, без искажения, без пустых компонентов.
+- **Projection into TurnView** (rejected): a Go mapper `vignette→TurnView` ~80–120 lines
+  + enrichment of `vignetteView` (the roll, win/lose kind) + on the client: special cases
+  to hide the 5 empty components and reinterpret "narration blocks
+  that are really surfaces/state_note" + a fix to the parity fixtures
+  (`source.test.ts`). On average — and it **forever** carries the modelling debt:
+  the vignette pretends to be an adventure turn.
+- **The vignette's own view** (recommended): one small RN component over the snapshot
+  (~120–180 lines: title + the list of surfaces + the revealed/state_note/beat lines
+  + the ended banner) on top of the ALREADY common prose and free input. The server's `vignetteView`
+  already provides it. Clean in meaning, without distortion, without empty components.
 
-Разница в объёме невелика; решает СЕМАНТИКА и долг, а не строки. Отсюда вывод.
+The difference in size is small; SEMANTICS and debt decide it, not lines. Hence the conclusion.
 
-## 7. Follow-ups (вне этой оценки)
+## 7. Follow-ups (outside this assessment)
 
-- Развести `OpSessionState`: либо тег типа тела (`turn`|`vignette`), либо
-  отдельный Op для виньетки — чтобы контракт «OpSessionState = TurnView» перестал
-  врать (§5).
-- Если позже захочется единый клиентский каркас — общим делать не `TurnView`, а
-  два уже-общих канала (проза-стрим, свободный ввод), а снимок оставить
-  per-режим.
-- `vignetteView` стоит обогатить броском (для показа строки d20) и win/lose-kind —
-  независимо от развилки.
+- Split `OpSessionState`: either a body type tag (`turn`|`vignette`), or a
+  separate Op for the vignette — so that the contract "OpSessionState = TurnView" stops
+  lying (§5).
+- If a unified client framework is ever wanted — the common part shouldn't be `TurnView`, but
+  the two already-common channels (the prose stream, free input), with the snapshot left
+  per-mode.
+- `vignetteView` is worth enriching with the roll (to show the d20 line) and the win/lose kind —
+  regardless of the fork.

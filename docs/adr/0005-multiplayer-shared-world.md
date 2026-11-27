@@ -1,137 +1,149 @@
-# ADR-0005: Мультиплеер — асинхронный общий мир и барьер между пати
+# ADR-0005: Multiplayer — an async shared world and a barrier between parties
 
-**Статус:** Предложен
-**Дата:** 2026-08-21
-**Решает:** Валерий Ключников
-**Связано:** `docs/adr/0001-layered-world-trusted-core.md` (слои, воркер, снепшот),
-`docs/adr/0002-action-log-write-ahead.md` (события, single-writer),
-`docs/adr/0003-threat-model-free-dialogue.md` (недоверенный контент),
+**Status:** Proposed
+**Date:** 2026-08-21
+**Decider:** Valeriy Klyuchnikov
+**Related:** `docs/adr/0001-layered-world-trusted-core.md` (layers, worker,
+snapshot), `docs/adr/0002-action-log-write-ahead.md` (events, single-writer),
+`docs/adr/0003-threat-model-free-dialogue.md` (untrusted content),
 `store/future.go` (`Case` verdict/truth, `WorldEvent`, `Region`, `PartyID`)
 
-## Контекст
+## Context
 
-Вижен — MMO-составляющая: действия одних игроков влияют на мир. Нужны оба
-«коопа» — играть вместе в одно окно и играть «по часам» (ход в окно пары часов,
-потом переходит). И нужно, чтобы мультиплеер **не открыл вектор инъекции/
-газлайтинга** между игроками (ADR-0003) — при этом мир ощущался общим.
+The vision has an MMO component: the actions of some players influence the
+world. Both kinds of "coop" are needed — playing together in one window and
+playing "by the clock" (a turn in a window of a couple of hours, then it
+passes on). And multiplayer must not **open an injection/gaslighting vector**
+between players (ADR-0003) — while the world is felt to be shared.
 
-## Решение
+## Decision
 
-**Асинхронный общий мир, синхронизируемый событиями.** Пати играют параллельно
-против общего персистентного мира; исходы расходятся рябью через воркер мира.
-Это то, подо что построены слои ADR-0001 (мир медленный общий, окружение —
-проекция, сессия — живая).
+**An async shared world, synchronised by events.** Parties play in parallel
+against a shared persistent world; the outcomes diverge as a ripple through the
+world worker. This is what the layers of ADR-0001 were built for (the world is
+slow and shared, the environment is a projection, the session is live).
 
-**Оба коопа — один механизм, окно хода как политика.** Сессия — мультиакторная,
-с очередью ходов; ход = закоммиченное событие (WAL). «Вместе» и «по часам» —
-это два пресета одной ручки: длина окна хода + ожидание присутствия + политика
-отсутствия. Отдельного «реалтайм-движка» нет: ядро пошаговое, журнал событийный,
-каденс — параметр.
+**Both kinds of coop — one mechanism, the turn window as a policy.** A session
+is multi-actor, with a queue of turns; a turn = a committed event (WAL).
+"Together" and "by the clock" are two presets of one knob: the length of the turn
+window + the wait for presence + the absence policy. There is no separate
+"realtime engine": the core is turn-based, the journal is event-based, the
+cadence is a parameter.
 
-**Партия — единица, и она уже в коде.** `party_knowledge`, досье per-party,
-`PartyID` ключуют всё партией. Одиночная игра — партия из одного. Кооп — населить
-партию несколькими актёрами + очередь ходов + политика каденса. Не новый мир —
-заполнение готовой абстракции.
+**A party is the unit, and it is already in the code.** `party_knowledge`, the
+per-party dossier, `PartyID` key everything by party. A single-player game is a
+party of one. Co-op is populating a party with several actors + a turn queue +
+a cadence policy. Not a new world — filling in an existing abstraction.
 
-**Два уровня состояния — один журнал в разных областях.** Внутри сессии
-(кооп): состояние живое и общее, сериализовано очередью ходов (единственный
-писатель — ядро). Сессия ↔ мир: сессия на снепшоте мира, исходы уходят
-событиями; снепшот изолирует **сессию от мира**, не участников друг от друга.
+**Two levels of state — one journal in different scopes.** Inside a session
+(coop): the state is live and shared, serialised by the turn queue (the only
+writer is the core). Session ↔ world: the session runs on a snapshot of the
+world, the outcomes leave as events; the snapshot isolates the **session from
+the world**, not the participants from each other.
 
-**Воркер мира — единственный писатель.** Сессии *предлагают* события, воркер
-применяет по порядку (event-sourcing из ADR-0002). Гонок нет — писатель один;
-конфликты общих фактов (кто опроверг дело, кто взял награду) решает политика
-воркера. Правда изолирована по делу; наружу идёт только `verdict` (раскол
-verdict/truth уже в `future.go`).
+**The world worker is the only writer.** Sessions *propose* events, the worker
+applies them in order (event sourcing from ADR-0002). There are no races — one
+writer; conflicts over shared facts (who disproved the case, who took the
+reward) are resolved by the worker's policy. The truth is isolated per case;
+only `verdict` goes out (the verdict/truth split is already in `future.go`).
 
-**Барьер между пати (стержневое ограничение).** Межпартийное влияние —
-**только через структурный канон мира, никогда напрямую.** Пати видит
-*результаты* чужой игры (сожжённая деревня, спасённый торговец, изменённая
-репутация фигуры), но не стычки, не обмен, не записки. Через границу пати
-проходит **закрытый типизированный набор фактов/событий авторства системы**, а
-`Мастер` пересказывает их **своим доверенным промптом**. Сырой ввод игрока
-заперт в его собственной сессии и в чужой контекст не попадает никогда.
+**The barrier between parties (the central constraint).** Cross-party influence
+is **only through the structural canon of the world, never directly**. A party
+sees the *results* of someone else's game (a burned village, a saved merchant, a
+changed reputation of a figure), but not the clashes, not the exchange, not the
+notes. Through the party boundary passes **a closed typed set of facts/events
+authored by the system**, and the `Master` retells them **with their own
+trusted prompt**. Raw player input is locked in its own session and never
+reaches another's context.
 
-## Почему барьер — это и безопасность, и продукт
+## Why the barrier is both safety and product
 
-**Безопасность:** вектор инъекции/газлайтинга через сохранённый чужой контент
-**схлопывается** — enum и id инъекцию не несут, а свободного текста через границу
-нет. Остаётся один тонкий канал — именная атрибуция (имя героя пати A всплывает у
-пати B): структурный id + модерируемое имя, маленькая поверхность для
-классификатора. Не хочешь и его — атрибуция абстрактна («какие-то странники»).
+**Safety:** the injection/gaslighting vector through someone else's saved
+content **collapses** — an enum and an id carry no injection, and there is no
+free text across the boundary. One thin channel remains — named attribution
+(the name of party A's hero surfaces at party B): a structural id + a moderated
+name, a small surface for the classifier. Don't want even that — attribution is
+abstract ("some travellers").
 
-**Продукт:** это не жертва, а идентичность — **мир общих последствий, а не общего
-присутствия.** Мир помнит деяния всех, но игрока напрямую не встречаешь. Чище как
-фантазия (нет токсик-PvP и спама), уникально на рынке, и безопасно строить. Цена:
-нет прямого PvP, торговли, кросс-парти коопа.
+**Product:** this is not a sacrifice but an identity — **a world of shared
+consequences, not of shared presence**. The world remembers everyone's deeds,
+but you never meet players directly. Cleaner as a fantasy (no toxic PvP and no
+spam), unique on the market, and safe to build. The price: no direct PvP, no
+trading, no cross-party coop.
 
-## Модель доверия держится
+## The trust model holds
 
-Каждый ход, кто бы из партии его ни подал, идёт через доверенное ядро — оно
-валидирует независимо. Правда изолирована, никто из партии её не видит. Кооп
-**не добавляет риска целостности канона** — только социальные риски (стоп хода,
-гриф своих), а их лечит политика каденса + модерация, не правки ядра.
+Every turn, whoever in the party submitted it, goes through the trusted core —
+it validates independently. The truth is isolated, nobody in the party sees it.
+Coop **adds no risk to the integrity of the canon** — only social risks (turn
+stopping, griefing one's own), and those are treated by the cadence policy +
+moderation, not by core changes.
 
-## Рассмотренные варианты
+## Options considered
 
-### A: async-общий-мир + барьер через структурный канон (принимается)
+### A: async shared world + barrier through structural canon (accepted)
 
-| Измерение | Оценка |
+| Dimension | Assessment |
 |---|---|
-| Ощущение общего мира | Высокое: последствия всех видны |
-| Безопасность | Высокая: межпартийный free-text-вектор устранён |
-| Сложность | Средняя: воркер, события, каденс-политики |
-| Готовность кода | Высокая: партия/verdict/outbox уже заложены |
+| Feeling of a shared world | High: everyone's consequences are visible |
+| Safety | High: the cross-party free-text vector is eliminated |
+| Complexity | Medium: the worker, events, cadence policies |
+| Code readiness | High: party/verdict/outbox are already laid down |
 
-**За:** вижен без синхронного присутствия; главный риск снят барьером.
-**Против:** нет прямого взаимодействия игроков — сознательный размен.
+**For:** the vision without synchronous presence; the main risk is removed by
+the barrier. **Against:** no direct interaction between players — a deliberate
+trade.
 
-### B: прямое взаимодействие пати (PvP/торговля/кросс-кооп)
+### B: direct interaction between parties (PvP/trading/cross-coop)
 
-**За:** «настоящий» MMO-контакт. **Против:** возвращает free-text-вектор
-инъекции/газлайтинга и гриферство в полный рост; конфликты взаимодействия надо
-мирить. Отклонён при приоритете изоляции.
+**For:** "real" MMO contact. **Against:** it brings back the free-text vector
+of injection/gaslighting and griefing in full; interaction conflicts have to be
+resolved. Rejected given the priority of isolation.
 
-### C: только одиночная игра, без общего мира
+### C: only single-player, no shared world
 
-**За:** просто и безопасно. **Против:** убивает MMO-вижен. Отклонён.
+**For:** simple and safe. **Against:** it kills the MMO vision. Rejected.
 
-## Степень общности (сабрешение, эволюция)
+## Degree of commonality (a sub-decision, an evolution)
 
-**Инстансы-с-рябью** (пати — параллельные инстансы, связаны слоем канона) →
-**региональные шарды** (`Region` уже заведён) → **глобальный мир**. Вижен
-выполняется уже инстансами-с-рябью; глобал — позже.
+**Instances with a ripple** (parties are parallel instances, linked by the canon
+layer) → **regional shards** (`Region` is already declared) → **a global
+world**. The vision is realised first as instances with a ripple; the global
+one comes later.
 
-## Порядок к MVP
+## The order towards the MVP
 
-1. **Async общий мир** — партии из одного, рябь событиями через воркер. Сердце
-   вижена без сессионной синхронизации.
-2. **Long-turn кооп** — проще live: нет латентности и присутствия,
-   Words-With-Friends-каденс, ложится на мобилу и пуши.
-3. **Live кооп** — лобби, присутствие, быстрый цикл.
+1. **Async shared world** — parties of one, a ripple of events through the
+   worker. The heart of the vision without session synchronisation.
+2. **Long-turn coop** — simpler than live: no latency and no presence, a
+   Words-With-Friends cadence, it fits on mobile and pushes.
+3. **Live coop** — a lobby, presence, a fast cycle.
 
-## Последствия
+## Consequences
 
-- **Проще:** барьер снимает межпартийную безопасность и конфликты взаимодействия;
-  оба коопа — пресеты одного механизма; партия/verdict/outbox переиспользуются.
-- **Сложнее:** воркер мира и протокол событий; очередь ходов + владение +
-  каденс/таймаут; пуш на передачу хода; классификатор на тонком канале имён.
-- **Пересмотреть:** политику конфликтов общих фактов; время жизни снепшота
-  (per-case vs рефреш); шардирование по регионам под нагрузкой.
+- **Simpler:** the barrier removes cross-party safety and interaction conflicts;
+  both kinds of coop are presets of one mechanism; party/verdict/outbox are
+  reused.
+- **Harder:** the world worker and the event protocol; a turn queue + ownership +
+  cadence/timeout; a push on turn handover; a classifier on the thin channel of
+  names.
+- **To reconsider:** the conflict policy for shared facts; the lifetime of a
+  snapshot (per-case vs refresh); sharding by region under load.
 
 ## Action items
 
-1. [ ] **Барьер пати** как инвариант: ничто, сочинённое игроком свободным
-       текстом, не читается в контекст другой пати; через границу — только
-       закрытый типизированный набор фактов мира. Тест стережёт, как изоляцию `truth`.
-2. [ ] **Воркер мира** на `outbox`/`world_events`: single-writer, порядок,
-       политика конфликтов общих фактов; раскол verdict/truth.
-3. [ ] **Мультиактор-сессия:** участники + очередь ходов + `actor_id` в журнале;
-       нарратор адресует партию.
-4. [ ] **Каденс-политики:** окно хода, присутствие, таймаут → скип / ИИ-напарник /
-       держим; пресеты «live» и «long-turn».
-5. [ ] **Пуш на передачу хода** (транспорт ADR-0004).
-6. [ ] **Именная атрибуция** через классификатор (модерируемое имя героя) —
-       опционально; дефолт — абстрактная атрибуция.
-7. [ ] **Проекция окружения** из общего канона мира на пати (следом за снепшотом
-       из ADR-0001).
+1. [ ] The **party barrier** as an invariant: nothing invented by a player in
+       free text is read in another party's context; across the boundary —
+       only a closed typed set of world facts. A test guards it as it guards the
+       `truth` isolation.
+2. [ ] The **world worker** on `outbox`/`world_events`: single-writer, ordering,
+       the conflict policy for shared facts; the verdict/truth split.
+3. [ ] **Multi-actor session:** participants + a turn queue + `actor_id` in the
+       journal; the narrator addresses the party.
+4. [ ] **Cadence policies:** turn window, presence, timeout → skip / AI
+       companion / hold; the "live" and "long-turn" presets.
+5. [ ] **Push on turn handover** (the transport of ADR-0004).
+6. [ ] **Named attribution** through the classifier (a moderated hero name) —
+       optional; the default is abstract attribution.
+7. [ ] **Environment projection** from the shared world canon onto the party
+       (following the snapshot from ADR-0001).

@@ -1,50 +1,50 @@
-# Хендофф в разработку: Порог броска от позиции
+# Handoff to development: Difficulty threshold from position
 
-**Статус:** готово к работе · не начато (проверено: `DifficultyFor`/`Opposed`/`Exposed` в коде нет)
-**Дорожка:** серверное ядро (Go) · **Исполнитель:** локальный Claude Code · **Дата:** 2026-08-21
+**Status:** ready to work on · not started (checked: `DifficultyFor`/`Opposed`/`Exposed` are not in the code)
+**Track:** server core (Go) · **Executor:** local Claude Code · **Date:** 2026-08-21
 
-## Одно предложение
+## One sentence
 
-Для несудимого/импровизированного действия сложность ставит **ядро** функцией от
-позиции (`Opposed` → к Трудно, `Exposed` → к Легко), а не рассказчик и не флат-Норма.
-Авторский `gate.threshold` по-прежнему сильнее.
+For an unjudged/improvised action, the difficulty is set by the **core** with a function of
+position (`Opposed` → towards Hard, `Exposed` → towards Easy), not by the narrator and not by a flat Normal.
+The author's `gate.threshold` is still stronger.
 
-## Документы
+## Documents
 
-- Дизайн: `docs/superpowers/specs/2026-08-21-difficulty-from-position-design.md`
-- План (5 фаз): `docs/superpowers/plans/2026-08-21-difficulty-from-position-plan.md`
-- ADR: `docs/adr/0001-layered-world-trusted-core.md` (action item №3)
+- Design: `docs/superpowers/specs/2026-08-21-difficulty-from-position-design.md`
+- Plan (5 phases): `docs/superpowers/plans/2026-08-21-difficulty-from-position-plan.md`
+- ADR: `docs/adr/0001-layered-world-trusted-core.md` (action item #3)
 
-## Почему это, почему сейчас
+## Why this, why now
 
-Из живой катки: импровизированные действия («воткнуть стрелу в узел») получали
-порог на глаз от мастера — прямое нарушение принципа ADR-0001 «рассказчик
-бесправен над костью». Это последняя готовая спека, которую ещё не собрали, и она
-разблокирует импровизацию из ADR-0003. Зависимости на месте: API мутаций,
-капабилити, `SceneView` — уже на `main`.
+From a live session: improvised actions ("stick an arrow into the knot") were getting
+a threshold eyeballed by the game master — a direct violation of the ADR-0001 principle "the narrator
+is powerless over the bone". This is the last ready spec that hasn't been assembled yet, and it
+unblocks the improvisation from ADR-0003. The dependencies are in place: the mutation API,
+capability, `SceneView` — already on `main`.
 
 ## Definition of Done
 
-- `SceneView` несёт `Opposed`/`Exposed`, выставляет их **ядро** из состояния,
-  не текст модели.
-- `DifficultyFor(intent, view)` в `rules/threshold`: авторский гейт сильнее;
-  иначе база Норма, ступень к Трудно/Легко, не больше одной; чистая функция.
-- `Resolve` берёт порог через `DifficultyFor`; поведение судимых гейтом действий
-  не меняется (распределение исходов зелёное).
-- Тест частоты порога (в духе теста факторов) ловит перекос.
-- `go test ./...` зелёный; `e2e/architecture_test.go` не тронут (функция в
-  `rules/threshold`, `core` её не импортирует).
+- `SceneView` carries `Opposed`/`Exposed`, sets them from the state by the **core**,
+  not from model text.
+- `DifficultyFor(intent, view)` in `rules/threshold`: the author's gate is stronger;
+  otherwise the base is Normal, one step towards Hard/Easy, no more than one; a pure function.
+- `Resolve` takes the threshold via `DifficultyFor`; the behaviour of actions judged by a gate
+  doesn't change (the outcome distribution stays green).
+- A threshold frequency test (in the spirit of the factor test) catches skew.
+- `go test ./...` is green; `e2e/architecture_test.go` is untouched (the function lives in
+  `rules/threshold`, `core` doesn't import it).
 
-## Kickoff (вставить в локальный `claude` в корне репо)
+## Kickoff (paste into the local `claude` at the repo root)
 
-> Прочитай `docs/adr/0001-layered-world-trusted-core.md`,
-> `docs/superpowers/specs/2026-08-21-difficulty-from-position-design.md` и
+> Read `docs/adr/0001-layered-world-trusted-core.md`,
+> `docs/superpowers/specs/2026-08-21-difficulty-from-position-design.md` and
 > `docs/superpowers/plans/2026-08-21-difficulty-from-position-plan.md`.
-> Выполни **Фазу 1**, TDD, тест раньше кода. После фазы — `go test ./...`,
-> коммить только на зелёном. К Фазе 2 не переходи без моего слова.
+> Execute **Phase 1**, TDD, the test before the code. After the phase — `go test ./...`,
+> commit only on green. Don't move on to Phase 2 without my word.
 
-## Заметка
+## Note
 
-Судимость сложности от позиции — фундамент под находки катки, которые ждут
-дальше: called-shot/части цели и дистанция оружия опираются на `Opposed`/`Exposed`.
-Импровизация-в-класс (парсер предлагает класс) — сиблинг, Фаза 4 плана.
+Judging difficulty from position is the foundation under the session findings that await
+further work: called-shot/partial targets and weapon range rely on `Opposed`/`Exposed`.
+Improvisation-in-class (the parser proposes a class) is a sibling, Phase 4 of the plan.
