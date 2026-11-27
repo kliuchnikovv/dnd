@@ -1,14 +1,15 @@
-// Package propose — капабилити-гейт над доменом. Тонкий слой между теми, кто
-// предлагает, и ядром, которое располагает (ADR-0001).
+// Package propose — a capability gate above the domain. A thin layer between
+// those who propose and the core, which lays out (ADR-0001).
 //
-// Живёт он отдельным пакетом, а не в ядре, по одной причине: ядро не знает об
-// LLM и знать не должно. Роли, полномочия и реестр капабилити — материал слоя
-// над доменом, и проверка «эта роль вправе такое предлагать» обязана стоять
-// здесь. Ядро проверяет другое — само изменение.
+// It lives in its own package rather than in the core for one reason: the core
+// knows nothing about LLMs and must not. Roles, permissions and the capability
+// registry are material of the layer above the domain, and the check "may this
+// role propose that" must live here. The core checks something else — the
+// change itself.
 //
-// Порядок жёсткий: сначала капабилити, потом инвариант. Пройти обязаны оба, и
-// собраны они в одну функцию именно поэтому — два вызова в вызывающем коде
-// когда-нибудь разошлись бы, и разошлись бы молча.
+// The order is strict: capability first, invariant second. Both must pass, and
+// they are gathered into one function precisely because of that — two calls in
+// the calling code would drift apart eventually, and they would drift silently.
 package propose
 
 import (
@@ -16,26 +17,27 @@ import (
 	"github.com/kliuchnikovv/dnd/llm"
 )
 
-// RefusalNotAllowed — отказ капабилити-гейта. Одна строка на все случаи
-// нарочно: предложителю незачем знать, чем именно он не вышел, а разбору
-// хватает роли и вида из самой записи отказа.
-const RefusalNotAllowed = "роль не вправе предлагать такое изменение"
+// RefusalNotAllowed — the capability gate's refusal. One line for all cases
+// on purpose: the proposer has no need to know what exactly it did not get
+// past, and the analysis is satisfied by the role and the kind taken from the
+// refusal record itself.
+const RefusalNotAllowed = "the role is not allowed to propose such a change"
 
-// needs — какое полномочие требует вид мутации. Виды, которых здесь нет,
-// не предлагает никто: числовые мутации — прерогатива системы правил, и
-// отсутствие записи это и означает.
+// needs — which permission a mutation kind requires. The kinds absent here
+// are proposed by nobody: numeric mutations are the prerogative of the rules
+// system, and the absence of an entry means exactly that.
 var needs = map[core.MutationKind]llm.ProposalKind{
 	core.MutCanonAmbient: llm.ProposeCanonAmbient,
 	core.MutWorldEvent:   llm.ProposeWorldMutation,
 	core.MutPlaceKnown:   llm.ProposePlaceKnown,
 }
 
-// Allowed — вправе ли роль предлагать такой вид изменения. Ответ выводится из
-// реестра капабилити, а не из второго списка ролей: второй список отставал бы
-// от полномочий.
+// Allowed — whether the role may propose such a kind of change. The answer is
+// derived from the capability registry, not from a second list of roles: a
+// second list would lag behind the permissions.
 //
-// Незаявленная роль получает пустые полномочия — молчание реестра означает
-// «ничего не предлагает», а не «можно всё».
+// An undeclared role gets empty permissions — the registry's silence means
+// "proposes nothing", not "may do everything".
 func Allowed(role llm.Role, kind core.MutationKind) bool {
 	need, ok := needs[kind]
 	if !ok {
@@ -49,9 +51,9 @@ func Allowed(role llm.Role, kind core.MutationKind) bool {
 	return false
 }
 
-// Mutation проводит предложение роли через оба гейта и возвращает вердикт
-// ядра. Отказ капабилити-гейта до ядра не доходит: непозволенное предложение
-// не должно даже иметь шанса пройти инвариант.
+// Mutation runs a role's proposal through both gates and returns the core's
+// verdict. A refusal by the capability gate does not reach the core: a
+// forbidden proposal must not even have a chance to pass the invariant.
 func Mutation(g *core.Game, role llm.Role, m core.Mutation) (core.Applied, core.Refusal) {
 	if !Allowed(role, m.Kind) {
 		return core.Applied{}, core.Refusal{Kind: m.Kind, Reason: RefusalNotAllowed}

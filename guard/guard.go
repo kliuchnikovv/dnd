@@ -120,7 +120,7 @@ const guardPrompt = `Ты проверяешь одну реплику или к
 правда несёт, где и правда стоит, что и правда знает.
 
 Верни {"invented": true|false, "contradicts_state": true|false,
-"what": "что придумано или чему противоречит"}.
+"what": "what was invented or what it contradicts"}.
 invented — про утечку дела, contradicts_state — про противоречие состоянию.
 В what назови только нарушающее — коротко, чтобы говорящий мог сказать то же
 без него.`
@@ -158,21 +158,21 @@ func (g *Guard) Check(ctx context.Context, line string, material, state []string
 	req.MaxTokens = 600
 
 	var b strings.Builder
-	b.WriteString("Материал:\n")
+	b.WriteString("Material:\n")
 	for _, m := range material {
 		if strings.TrimSpace(m) != "" {
 			b.WriteString("  - " + m + "\n")
 		}
 	}
 	if hasContent(state) {
-		b.WriteString("\nУстановленное состояние (противоречить ему нельзя):\n")
+		b.WriteString("\nThe established state (it cannot be contradicted):\n")
 		for _, s := range state {
 			if strings.TrimSpace(s) != "" {
 				b.WriteString("  - " + s + "\n")
 			}
 		}
 	}
-	b.WriteString("\nРеплика: " + line + "\n")
+	b.WriteString("\nLine: " + line + "\n")
 	req.Input = b.String()
 
 	resp, err := g.gw.Do(ctx, req)
@@ -185,7 +185,7 @@ func (g *Guard) Check(ctx context.Context, line string, material, state []string
 		What             string `json:"what"`
 	}
 	if err := json.Unmarshal([]byte(resp.Text), &out); err != nil {
-		return Verdict{}, fmt.Errorf("guard: проверка не разобралась: %w", err)
+		return Verdict{}, fmt.Errorf("guard: the check did not parse: %w", err)
 	}
 	return Verdict{
 		OK:               !out.Invented && !out.ContradictsState,

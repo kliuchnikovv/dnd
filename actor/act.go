@@ -154,21 +154,21 @@ func movesFor(act Act, sit Situation) []string {
 func actHint(act Act) string {
 	switch act {
 	case ActProbe:
-		return "открытый вопрос: игрок приглашает рассказать, что происходит"
+		return "an open question: the player invites you to tell what is happening"
 	case ActGreeting:
-		return "приветствие: ответить приветствием, не сводкой"
+		return "a greeting: answer with a greeting, not with a summary"
 	case ActPress:
-		return "давит и требует объяснений"
+		return "pressing and demanding an explanation"
 	case ActAsk:
-		return "спрашивает о чём-то конкретном"
+		return "asking about something specific"
 	case ActThanks:
-		return "благодарит"
+		return "thanking"
 	case ActThreat:
-		return "угрожает"
+		return "threatening"
 	case ActFarewell:
-		return "прощается"
+		return "saying goodbye"
 	default:
-		return "говорит что-то, не требующее прямого ответа"
+		return "saying something that does not call for a direct answer"
 	}
 }
 

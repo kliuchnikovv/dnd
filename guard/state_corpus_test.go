@@ -48,7 +48,7 @@ var stateDigest = []string{
 	"Сейчас находится: Пристань",
 	"Знает по делу: тело на складе",
 	"Часы «подозрение»: 2 из 6",
-	"Итог хода: ПРОВАЛ",
+	"Turn outcome: FAIL",
 }
 
 var stateCorpus = []stateCase{

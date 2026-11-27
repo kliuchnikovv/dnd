@@ -6,15 +6,16 @@ import (
 	"io"
 )
 
-// Gateway — единственная точка, через которую вызываются модели.
+// Gateway — the single point through which models are called.
 type Gateway struct {
 	router *Router
 	ledger *Ledger
 	debug  io.Writer
 }
 
-// WithDebug включает дамп обмена с моделью. Нужен ровно тогда, когда ответ
-// модели расходится с ожиданиями, а угадывать причину дороже, чем посмотреть.
+// WithDebug turns on the dump of the exchange with the model. It is needed
+// exactly when the model's answer diverges from expectations, and guessing the
+// cause costs more than looking.
 func (g *Gateway) WithDebug(w io.Writer) *Gateway {
 	g.debug = w
 	return g
@@ -24,12 +25,13 @@ func NewGateway(r *Router, l *Ledger) *Gateway {
 	return &Gateway{router: r, ledger: l}
 }
 
-// Do исполняет запрос: проверяет потолки, идёт по цепочке фолбэков, учитывает
-// расход. Порядок важен — потолки проверяются ДО первого вызова, поэтому
-// отказ по бюджету бесплатен.
+// Do runs the request: checks the limits, walks the fallback chain, accounts
+// for the spending. The order matters — the limits are checked BEFORE the
+// first call, so a budget refusal costs nothing.
 func (g *Gateway) Do(ctx context.Context, r Request) (Response, error) {
-	// Ход опознаётся из контекста, если вызывающий не назвал его явно: иначе
-	// потолок вызовов на ход молча не применяется ни к чему.
+	// The turn is recognised from the context if the caller did not name it
+	// explicitly: otherwise the per-turn call limit silently applies to
+	// nothing.
 	if r.TurnID == "" {
 		r.TurnID = TurnIDFrom(ctx)
 	}
@@ -40,7 +42,8 @@ func (g *Gateway) Do(ctx context.Context, r Request) (Response, error) {
 	chain := g.router.ChainFor(r.Role, r.Tier)
 	if len(chain) == 0 {
 		if g.router.Declared(r.Role) {
-			// Роль настроена, но все цели отфильтрованы как непригодные.
+			// The role is configured, but all targets were filtered out as
+			// unsuitable.
 			return Response{}, ErrSchemaUnsafe
 		}
 		return Response{}, ErrNoProvider
@@ -68,11 +71,11 @@ func (g *Gateway) Do(ctx context.Context, r Request) (Response, error) {
 	return Response{}, lastErr
 }
 
-// finalize проставляет стоимость, модель и провайдера. Провайдер вправе
-// сообщить фактическую стоимость сам — маршрутизатор знает, на кого ушёл
-// запрос, а статическая таблица про это не знает. Молча тратить по-прежнему
-// нельзя: нет ни цены от провайдера, ни строки в таблице — значит расход
-// неизвестен, и вызов не в счёт (ошибка).
+// finalize fills in the cost, the model and the provider. The provider is
+// allowed to report the actual cost itself — the router knows who the request
+// actually went to, and the static price table does not. Spending silently is
+// still not allowed: there is neither a price from the provider nor a row in
+// the table — so the spending is unknown, and the call is not counted (error).
 func (g *Gateway) finalize(t Target, resp Response) (Response, error) {
 	if resp.CostMicro <= 0 {
 		cost, err := CostMicro(t.Model, resp.Usage)
@@ -88,22 +91,24 @@ func (g *Gateway) finalize(t Target, resp Response) (Response, error) {
 
 func (g *Gateway) Stats() Stats { return g.ledger.Stats() }
 
-// dump печатает обмен целиком, включая схему: расхождение чаще всего в ней.
+// dump prints the exchange in full, including the schema: the divergence is
+// most often in it.
 //
-// Собирается в одну строку и пишется ОДНИМ вызовом Fprint — не ради красоты,
-// а потому что читатель дампа (tui.Ring) считает записи, а не строки: три
-// отдельных Write на один обмен — это три записи кольца вместо одной, и
-// счётчик вытесненного и потолок буфера начинают лгать. Текст не меняется ни
-// на байт — меняется только число вызовов Write.
+// It is assembled into one string and written with a SINGLE Fprint call — not
+// for looks, but because the dump reader (tui.Ring) counts entries, not
+// lines: three separate Write calls for one exchange are three ring entries
+// instead of one, and the evicted counter and the buffer limit start to lie.
+// The text does not change by a single byte — only the number of Write calls
+// changes.
 func (g *Gateway) dump(r Request, t Target, resp Response) {
 	if g.debug == nil {
 		return
 	}
 	text := fmt.Sprintf("\n--- llm %s -> %s/%s ---\n", r.Role, t.Provider.Name(), t.Model)
 	if r.Schema != "" {
-		text += fmt.Sprintf("схема: %s\n", r.Schema)
+		text += fmt.Sprintf("schema: %s\n", r.Schema)
 	}
-	text += fmt.Sprintf("ввод:\n%s\nответ:\n%s\nтокены: %d/%d, стоимость: %d мкд\n",
+	text += fmt.Sprintf("input:\n%s\noutput:\n%s\ntokens: %d/%d, cost: %d microdollars\n",
 		r.Input, resp.Text, resp.Usage.InputTokens, resp.Usage.OutputTokens, resp.CostMicro)
 	fmt.Fprint(g.debug, text)
 }

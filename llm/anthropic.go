@@ -12,27 +12,29 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/packages/ssestream"
 )
 
-// anthropicProvider — единственное место в проекте, где живёт сетевой вызов
-// к модели. Гарантию схемы даёт strict tool use: инструмент со strict:true и
-// additionalProperties:false плюс принудительный выбор этого инструмента.
-// Это не «попросили вернуть JSON», а ограничение сэмплирования.
+// anthropicProvider — the only place in the project where the network call to
+// a model lives. The schema guarantee comes from strict tool use: a tool with
+// strict:true and additionalProperties:false plus the forced choice of that
+// tool. This is not "we asked it to return JSON", it is a restriction on
+// sampling.
 type anthropicProvider struct {
 	client anthropic.Client
-	// toolName — имя инструмента, через который уходит структурированный
-	// ответ. Стабильно: имя входит в кэшируемую грамматику.
+	// toolName — the name of the tool through which the structured answer
+	// leaves. Stable: the name is part of the cacheable grammar.
 	toolName string
 }
 
-// NewAnthropic собирает провайдер. Без опций ключ берётся из окружения по
-// правилам SDK, поэтому вызывающему не нужно знать, откуда он взялся.
+// NewAnthropic builds the provider. Without options the key is taken from the
+// environment by the SDK's rules, so the caller does not need to know where it
+// came from.
 func NewAnthropic(opts ...option.RequestOption) Provider {
 	return &anthropicProvider{client: anthropic.NewClient(opts...), toolName: "emit"}
 }
 
 func (a *anthropicProvider) Name() string { return "anthropic" }
 
-// StrictOutput истинно: SDK ограничивает сэмплирование грамматикой схемы,
-// поэтому провайдер допустим для ролей, мутирующих состояние.
+// StrictOutput is true: the SDK restricts sampling with the schema grammar,
+// so the provider is admissible for roles that mutate state.
 func (a *anthropicProvider) StrictOutput() bool { return true }
 
 func (a *anthropicProvider) Complete(ctx context.Context, model string, r Request) (Response, error) {
@@ -69,8 +71,8 @@ func (a *anthropicProvider) Complete(ctx context.Context, model string, r Reques
 		OutputTokens: int(msg.Usage.OutputTokens),
 	}}
 
-	// При заявленной схеме ответом считается вход инструмента, а не проза:
-	// именно он ограничен грамматикой.
+	// With a schema declared, the answer is the tool input, not the prose:
+	// it is the one restricted by the grammar.
 	if r.Schema != "" {
 		for _, block := range msg.Content {
 			if use, ok := block.AsAny().(anthropic.ToolUseBlock); ok {
@@ -91,10 +93,11 @@ func (a *anthropicProvider) Complete(ctx context.Context, model string, r Reques
 	return resp, nil
 }
 
-// Stream — потоковая генерация Anthropic через SDK. Только текст: схему
-// потоково не отдаём (шлюз зовёт Stream при пустой Schema), структурный вывод
-// приходит целиком через Complete. Дельты — из content_block_delta, usage — из
-// message_start (вход) и message_delta (выход).
+// Stream — streaming generation from Anthropic via the SDK. Text only: the
+// schema is never streamed (the gateway calls Stream with an empty Schema),
+// structured output arrives whole through Complete. The deltas come from
+// content_block_delta, usage from message_start (input) and message_delta
+// (output).
 func (a *anthropicProvider) Stream(ctx context.Context, model string, r Request) (Stream, error) {
 	maxTokens := int64(r.MaxTokens)
 	if maxTokens <= 0 {
@@ -113,8 +116,9 @@ func (a *anthropicProvider) Stream(ctx context.Context, model string, r Request)
 	return &anthropicStream{stream: a.client.Messages.NewStreaming(ctx, params)}, nil
 }
 
-// anthropicStream переводит события SDK в дельты. Recv крутит поток до
-// следующего приращения текста, копя usage по пути; финал отдаёт Response().
+// anthropicStream turns SDK events into deltas. Recv spins the stream until
+// the next text increment, collecting usage along the way; the final state is
+// returned by Response().
 type anthropicStream struct {
 	stream *ssestream.Stream[anthropic.MessageStreamEventUnion]
 	final  Response
@@ -131,7 +135,7 @@ func (s *anthropicStream) Recv() (Delta, error) {
 				return Delta{Text: ev.Delta.Text}, nil
 			}
 		case "message_delta":
-			// Выходные токены приходят кумулятивно в message_delta.
+			// The output tokens arrive cumulatively in message_delta.
 			s.final.Usage.OutputTokens = int(ev.Usage.OutputTokens)
 		}
 	}
@@ -144,8 +148,8 @@ func (s *anthropicStream) Recv() (Delta, error) {
 func (s *anthropicStream) Response() Response { return s.final }
 func (s *anthropicStream) Close() error       { return s.stream.Close() }
 
-// schemaTool превращает JSON-схему в определение инструмента. Схема приходит
-// строкой, потому что её автор — вызывающий слой, а не этот пакет.
+// schemaTool turns a JSON schema into a tool definition. The schema arrives
+// as a string, because its author is the calling layer, not this package.
 func (a *anthropicProvider) schemaTool(schema string) (*anthropic.ToolParam, error) {
 	var s struct {
 		Properties any      `json:"properties"`
@@ -163,7 +167,8 @@ func (a *anthropicProvider) schemaTool(schema string) (*anthropic.ToolParam, err
 		InputSchema: anthropic.ToolInputSchemaParam{
 			Properties: s.Properties,
 			Required:   s.Required,
-			// Без этого strict не даёт гарантии: модель вправе добавить поле.
+			// Without this, strict gives no guarantee: the model is allowed to
+			// add a field.
 			ExtraFields: map[string]any{"additionalProperties": false},
 		},
 	}, nil

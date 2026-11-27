@@ -68,7 +68,7 @@ func TestPromptSeparatesRepliesFromActions(t *testing.T) {
 		{Text: "осмотреть бочки", Reply: false},
 	}, llm.Request{})
 	in := f.Calls()[0].Input
-	if !strings.Contains(in, "РЕПЛИКА") || !strings.Contains(in, "ДЕЙСТВИЕ") {
+	if !strings.Contains(in, "REPLY") || !strings.Contains(in, "ACTION") {
 		t.Errorf("Мастер не различает реплику и действие:\n%s", in)
 	}
 }

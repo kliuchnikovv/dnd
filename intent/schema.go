@@ -130,35 +130,35 @@ func SchemaFor(hint SceneHint) map[string]any {
 			},
 			"verb": map[string]any{
 				"type": "string", "enum": verbNamesFor(hint),
-				"description": "глагол из реестра; обязателен при outcome=intent",
+				"description": "a verb from the registry; required when outcome=intent",
 			},
-			"target": enumOrEmpty(hint.targets(), "id цели: человек из присутствующих либо деталь места. "+
-				"ОБЯЗАТЕЛЕН для действий, направленных на кого-то или что-то: examine, search, "+
-				"question, talk_to, present, stake_out и прочих. Без него действие не исполнится, "+
-				"и игру придётся переспрашивать"),
-			"topic": enumOrEmpty(hint.Topics, "id факта из банка тем парти; "+
-				"пусто, если игрок спрашивает открыто или тема ни при чём"),
+			"target": enumOrEmpty(hint.targets(), "the id of the target: a person from those present or a detail of the place. "+
+				"REQUIRED for actions aimed at someone or something: examine, search, "+
+				"question, talk_to, present, stake_out and the like. Without it the action cannot work, "+
+				"and the game will have to ask again"),
+			"topic": enumOrEmpty(hint.Topics, "the id of a fact from the party topic bank; "+
+				"empty if the player asks openly or the topic is irrelevant"),
 			// «Смежный» и «открытый» — понятия старого гейта (разрешение на
 			// вход), которого больше нет: перемещение проверяет знание, а не
 			// смежность, и список тут — известные места дела, а не проходы.
-			"node": enumOr(hint.Reachable, "id известного места дела"),
+			"node": enumOr(hint.Reachable, "the id of a known place of the case"),
 			"facts": map[string]any{"type": "array",
-				"items":       enumOr(hint.Topics, "id известного факта"),
-				"description": "ровно два id известных фактов для compare"},
-			"item": enumOrEmpty(itemChoices(hint), "id предмета: из «можно применить» либо из «при себе»; "+
-				"пусто, если действие не про предмет"),
+				"items":       enumOr(hint.Topics, "the id of a known fact"),
+				"description": "exactly two ids of known facts for compare"},
+			"item": enumOrEmpty(itemChoices(hint), "the id of the item: from \"can be applied\" or from \"carried\"; "+
+				"empty if the action is not about an item"),
 			"ability": str,
-			"text":    map[string]any{"type": "string", "description": "свободный текст для theorize, say, emote"},
-			"clarify": map[string]any{"type": "string", "description": "вопрос игроку в характере при outcome=clarify"},
-			"reason":  map[string]any{"type": "string", "description": "чего не хватило словарю при outcome=unsupported"},
+			"text":    map[string]any{"type": "string", "description": "free text for theorize, say, emote"},
+			"clarify": map[string]any{"type": "string", "description": "a question to the player in character when outcome=clarify"},
+			"reason":  map[string]any{"type": "string", "description": "what the dictionary was missing when outcome=unsupported"},
 			// probe НЕ обязателен, в отличие от target, topic и item. У тех
 			// доводчика нет — незаполненное поле означает недоисполнимый ход.
 			// Здесь доводчик есть и он честный: пустое probe заменяется
 			// словами самого игрока. Платить обязательным выводом каждый ход
 			// за то, что и так есть в строке ввода, незачем.
 			"probe": map[string]any{"type": "string",
-				"description": "что игрок пробует, коротким описанием от третьего лица; " +
-					"при outcome=free_probe"},
+				"description": "what the player tries, a short third-person description; " +
+					"when outcome=free_probe"},
 			// class — подсказка о ФОРМЕ импровизации, и только. Без неё свободное
 			// действие не доходит до броска: у него нет ни кости, ни таксономии
 			// цены провала. Сложности она не назначает и назначать не может —
@@ -166,8 +166,8 @@ func SchemaFor(hint SceneHint) map[string]any {
 			// сказано, о чём поле НЕ говорит: иначе модель начнёт торговаться за
 			// лёгкость формулировкой.
 			"class": map[string]any{"type": "string", "enum": classNames(),
-				"description": "на что похоже свободное действие при outcome=free_probe: " +
-					"форма действия, НЕ его сложность"},
+				"description": "what the free action looks like when outcome=free_probe: " +
+					"the form of the action, NOT its difficulty"},
 		},
 	}
 }
@@ -183,8 +183,8 @@ func chatSchemaJSONFor(hint SceneHint) string {
 	schema := SchemaFor(hint)
 	props := schema["properties"].(map[string]any)
 	props["reply"] = map[string]any{"type": "string",
-		"description": "одна-две фразы Мастера игроку: что он делает и что видит " +
-			"в этот момент. НЕ утверждай исход — бросок ещё не сделан"}
+		"description": "one or two sentences of the Master to the player: what he does and what he sees " +
+			"at that moment. Do NOT state the outcome — the roll has not been made"}
 	schema["required"] = append(schema["required"].([]string), "reply")
 	b, err := json.Marshal(schema)
 	if err != nil {

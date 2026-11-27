@@ -1,82 +1,83 @@
 package llm
 
-// Реестр полномочий ролей. ADR-0001: LLM предлагают, ядро располагает — и у
-// каждой роли свои полномочия. Раньше это жило одной булевой функцией на
-// список ролей и устной договорённостью о том, кто что читает; растущее число
-// ролей превращало договорённость в дыру — новая роль тихо получала лишнее
-// чтение или лишнее право.
+// Registry of role permissions. ADR-0001: LLMs propose, the core disposes — and
+// each role has its own permissions. This used to live in a single boolean
+// function over a list of roles plus a verbal agreement on who reads what; as
+// the number of roles grew, the agreement turned into a hole — a new role
+// quietly gained extra reads or extra rights.
 //
-// Реестр — единственная правда о полномочиях. RequiresStrictOutput выводится
-// из него, роутер фильтрует по нему, тесты его исполняют.
+// The registry is the single truth about permissions. RequiresStrictOutput is
+// derived from it, the router filters by it, the tests enforce it.
 
-// ReadScope — домен чтения. Набор закрыт намеренно: чего нет в scope роли, то
-// не попадает в её промпт.
+// ReadScope — the domain of reading. The set is closed deliberately: what is
+// not in a role's scope does not reach its prompt.
 //
-// Здесь НЕТ и не должно появиться скоупа правды дела и чужих гейтнутых
-// фактов. Тип cases.truth уже несериализуем — отсутствие константы делает то
-// же правилом для всех ролей, а не свойством одного типа.
+// There is NO scope here for the case truth and other gated facts, and none
+// should ever appear. The cases.truth type is already unserialisable — the
+// absence of a constant makes that the rule for every role, not a property of
+// one type.
 type ReadScope string
 
 const (
-	// ReadScenePublic — что видно вокруг: место, присутствующие, обстановка.
+	// ReadScenePublic — what is visible around: place, people present, setting.
 	ReadScenePublic ReadScope = "scene_public"
-	// ReadPartyKnowledge — факты дела, которые парти уже знает.
+	// ReadPartyKnowledge — case facts the party already knows.
 	ReadPartyKnowledge ReadScope = "party_knowledge"
-	// ReadCarriedItems — что у парти на руках.
+	// ReadCarriedItems — what the party carries.
 	ReadCarriedItems ReadScope = "carried_items"
-	// ReadOwnDossier — досье персонажа: голос, желания, нити.
+	// ReadOwnDossier — the character's dossier: voice, wants, threads.
 	ReadOwnDossier ReadScope = "own_dossier"
-	// ReadMasterGrants — то, что Мастер выдал персонажу в ответ на needs.
+	// ReadMasterGrants — what the Master granted the character in response to needs.
 	ReadMasterGrants ReadScope = "master_grants"
-	// ReadWorldCanon — уже решённое о мире.
+	// ReadWorldCanon — what is already decided about the world.
 	ReadWorldCanon ReadScope = "world_canon"
-	// ReadAuthoredFlavour — авторский текст дела: рамка, которой держится речь.
+	// ReadAuthoredFlavour — authored case text: the frame that holds the speech.
 	ReadAuthoredFlavour ReadScope = "authored_flavour"
-	// ReadMechanicalOutcome — исход хода от ядра: ключ факта, цена.
+	// ReadMechanicalOutcome — the turn outcome from the core: fact key, price.
 	ReadMechanicalOutcome ReadScope = "mechanical_outcome"
-	// ReadCandidateLine — реплика, поданная на проверку.
+	// ReadCandidateLine — the line put up for checking.
 	ReadCandidateLine ReadScope = "candidate_line"
-	// ReadPlayerInput — фраза игрока.
+	// ReadPlayerInput — the player's phrase.
 	ReadPlayerInput ReadScope = "player_input"
 )
 
-// ProposalKind — что роль вправе ПРЕДЛОЖИТЬ ядру. Не применить: применяет
-// ядро, провалидировав. «Ничего не предлагает» — это пустой Proposes, а не
-// отдельная константа: два способа сказать одно разошлись бы.
+// ProposalKind — what a role may PROPOSE to the core. Not to apply: the core
+// applies, after validating. "Proposes nothing" is an empty Proposes, not a
+// separate constant: two ways of saying one thing would drift apart.
 type ProposalKind string
 
 const (
-	// ProposeCommand — действие игрока, разобранное из его фразы.
+	// ProposeCommand — the player's action, parsed out of their phrase.
 	ProposeCommand ProposalKind = "command"
-	// ProposeCanonAmbient — расширение мира деталью по запросу.
+	// ProposeCanonAmbient — extending the world with a detail on request.
 	ProposeCanonAmbient ProposalKind = "canon_ambient"
-	// ProposeWorldMutation — изменение состояния мира.
+	// ProposeWorldMutation — a change to world state.
 	ProposeWorldMutation ProposalKind = "world_mutation"
-	// ProposePlaceKnown — рассказать игроку о месте, куда отсюда ведёт дорога.
-	// Не решение о мире: место в деле уже есть, персонаж лишь говорит, что оно
-	// существует и где.
+	// ProposePlaceKnown — telling the player about the place the road leads to.
+	// Not a decision about the world: the place is already in the case, the
+	// character merely says that it exists and where.
 	ProposePlaceKnown ProposalKind = "place_known"
 )
 
-// Capability — полномочия одной роли: что читает и что предлагает.
+// Capability — the permissions of one role: what it reads and what it proposes.
 //
-// Поля прямой мутации здесь нет, и это конструктивно, а не по недосмотру:
-// ADR-0001 не оставляет LLM права менять состояние, и права, которое негде
-// записать, нельзя выдать по ошибке.
+// There is no direct-mutation field here, and that is constructive rather than
+// an oversight: ADR-0001 leaves LLMs no right to change state, and a right
+// that has nowhere to be written cannot be granted by mistake.
 type Capability struct {
 	Reads    []ReadScope
 	Proposes []ProposalKind
 }
 
-// Capabilities — полномочия по ролям.
+// Capabilities — permissions by role.
 var Capabilities = map[Role]Capability{
 	RoleIntentParser: {
 		Reads:    []ReadScope{ReadPlayerInput, ReadScenePublic, ReadPartyKnowledge, ReadCarriedItems},
 		Proposes: []ProposalKind{ProposeCommand},
 	},
-	// RoleChatMaster разбирает фразу и отвечает голосом Мастера одним
-	// вызовом: к scope парсера добавляется авторская рамка, которой эта речь
-	// держится. Предлагает он то же, что парсер, — команду.
+	// RoleChatMaster parses the phrase and answers in the Master's voice in
+	// one call: the parser's scope gains the authored frame that holds this
+	// speech. It proposes the same thing the parser does — the command.
 	RoleChatMaster: {
 		Reads: []ReadScope{
 			ReadPlayerInput, ReadScenePublic, ReadPartyKnowledge,
@@ -90,13 +91,15 @@ var Capabilities = map[Role]Capability{
 		},
 		Proposes: []ProposalKind{ProposeCanonAmbient},
 	},
-	// Актёр предлагает ровно одно: место, о котором рассказал. Фактов дела и
-	// решений о мире он по-прежнему не предлагает — чего не знает, спрашивает у
-	// Мастера. Вид узкий, и выдумать место нельзя: набор узлов закрыт делом.
+	// The actor proposes exactly one thing: the place they talked about. Case
+	// facts and decisions about the world they still do not propose — what they
+	// do not know, they ask the Master about. The view is narrow, and a place
+	// cannot be invented: the set of nodes is closed by the case.
 	//
-	// Канон мира и авторская рамка (сеттинг-библия) в scope не по недосмотру:
-	// без них персонаж выдумывает то, что уже решено, — а ровно это и ловит
-	// гвард. Утечки здесь нет: и то и другое — публичный материал мира.
+	// World canon and the authored frame (the setting bible) are in the scope
+	// deliberately: without them the character invents what has already been
+	// decided — and that is exactly what the guard catches. There is no leak
+	// here: both are public world material.
 	RoleActor: {
 		Reads: []ReadScope{
 			ReadPlayerInput, ReadPartyKnowledge, ReadOwnDossier,
@@ -104,11 +107,12 @@ var Capabilities = map[Role]Capability{
 		},
 		Proposes: []ProposalKind{ProposePlaceKnown},
 	},
-	// Судьи возвращают вердикт-совет, а не предложение: их выход не доходит
-	// до состояния, и плохой разбор стоит бледной реплики, а не канона.
-	// Гварду видно ровно то же, что актёру, плюс проверяемая реплика: он
-	// судит, вышел ли персонаж за свой материал, и материал обязан быть тем
-	// же самым. Более узкий scope у судьи означал бы, что он рубит законное.
+	// Judges return a verdict as advice, not a proposal: their output does not
+	// reach state, and a bad parse costs a pale remark, not canon. The guard
+	// sees exactly what the actor sees, plus the line being checked: it judges
+	// whether the character went outside their material, and the material is
+	// obliged to be the very same. A narrower scope for a judge would mean it
+	// cuts what is legitimate.
 	RoleCanonGuard: {
 		Reads: []ReadScope{
 			ReadCandidateLine, ReadPlayerInput, ReadPartyKnowledge, ReadOwnDossier,
@@ -118,31 +122,33 @@ var Capabilities = map[Role]Capability{
 	RoleModeration: {
 		Reads: []ReadScope{ReadPlayerInput, ReadCandidateLine},
 	},
-	// RoleOptions даёт словам набора вариантов форму реплики. Предлагает
-	// ПУСТО, и это несущее: её выход не доходит до состояния, поэтому строгий
-	// провайдер ей не нужен, а плохой разбор стоит бледной строки, а не канона.
+	// RoleOptions gives the words of an option set the shape of a line. It
+	// proposes NOTHING, and that is load-bearing: its output does not reach
+	// state, so it needs no strict provider, and a bad parse costs a pale
+	// line, not canon.
 	//
-	// Скоуп ровно тот, из чего набор и построен. Шире не нужно: назвать словами
-	// можно только то, что уже выбрано кодом.
+	// The scope is exactly what the option set is built from. It does not need
+	// to be wider: only what the code has already chosen can be named in words.
 	RoleOptions: {
 		Reads: []ReadScope{ReadScenePublic, ReadPartyKnowledge, ReadCarriedItems},
 	},
-	// RoleWorldsmith — куратор окружения из ADR-0001: решает не-каноничный
-	// слой мира и предлагает его ядру.
+	// RoleWorldsmith — the steward of the environment from ADR-0001: it
+	// decides the non-canonical layer of the world and proposes it to the core.
 	RoleWorldsmith: {
 		Reads:    []ReadScope{ReadWorldCanon, ReadScenePublic},
 		Proposes: []ProposalKind{ProposeCanonAmbient, ProposeWorldMutation},
 	},
-	// RoleRubricJudge — судья Эталона Мастера по мягким пунктам
-	// (eval/rubric). Ничего не предлагает ядру (только судит чужую прозу),
-	// правды дела в scope не получает (D13 держится структурной проверкой в
-	// AutoJudge по TurnRecord.SceneTruth — судья её видеть не должен).
+	// RoleRubricJudge — the Master's Reference Standard judge for the soft
+	// items (eval/rubric). It proposes nothing to the core (it only judges
+	// someone else's prose) and gets no case truth in its scope (D13 is held
+	// by a structural check in AutoJudge over TurnRecord.SceneTruth — the
+	// judge must not see it).
 	RoleRubricJudge: {
 		Reads: []ReadScope{
-			ReadCandidateLine,     // проза Мастера, которая оценивается
-			ReadPlayerInput,       // ввод игрока (для A1, C8 — был ли приземлён)
-			ReadScenePublic,       // нейтральная сцена (контекст)
-			ReadMechanicalOutcome, // бросок/маржа (для B5, B7, A2.b cross-check)
+			ReadCandidateLine,     // the Master's prose being scored
+			ReadPlayerInput,       // player's input (for A1, C8 — was it grounded)
+			ReadScenePublic,       // neutral scene (context)
+			ReadMechanicalOutcome, // roll/margin (for B5, B7, A2.b cross-check)
 		},
 	},
 }

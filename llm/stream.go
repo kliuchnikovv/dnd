@@ -6,34 +6,39 @@ import (
 	"strings"
 )
 
-// Delta — приращение потокового ответа: кусок текста, пришедший токенами.
+// Delta — an increment of a streaming response: a piece of text that arrived
+// token by token.
 type Delta struct {
 	Text string
 }
 
-// Stream — потоковый ответ модели. Recv отдаёт дельты до io.EOF; после EOF
-// Response() несёт финал (usage/cost/model/provider), проставленный шлюзом.
-// Close освобождает ресурсы и безопасен к повторному вызову.
+// Stream — a streaming model response. Recv yields deltas until io.EOF;
+// after EOF, Response() carries the final state (usage/cost/model/provider)
+// filled in by the gateway. Close releases resources and is safe to call
+// again.
 type Stream interface {
 	Recv() (Delta, error)
 	Response() Response
 	Close() error
 }
 
-// StreamProvider — провайдер с потоковой генерацией. Опционален: шлюз проверяет
-// реализацию и откатывается на Complete, если её нет. Схему потоково не отдаём
-// — структурный вывод обязан прийти целиком, стримится только проза.
+// StreamProvider — a provider with streaming generation. It is optional: the
+// gateway checks for the implementation and falls back to Complete if there is
+// none. The schema is never streamed — structured output has to arrive whole,
+// only prose is streamed.
 type StreamProvider interface {
 	Stream(ctx context.Context, model string, r Request) (Stream, error)
 }
 
-// Stream исполняет запрос потоково: те же потолки и та же цепочка фолбэков, что
-// у Do, но ответ приходит дельтами. Расход учитывается ОДИН раз — по завершении
-// потока (usage известен только в конце). Порядок важен: потолки проверяются до
-// первого вызова, поэтому отказ по бюджету бесплатен.
+// Stream runs the request in streaming mode: the same limits and the same
+// fallback chain as Do, but the answer arrives as deltas. Spending is counted
+// ONCE — at the end of the stream (usage is only known at the end). The order
+// matters: limits are checked before the first call, so a budget refusal costs
+// nothing.
 //
-// Провайдер без потоковой генерации (или запрос со схемой) обслуживается
-// фолбэком: Complete, затем один кадр — вызывающий код одинаков для обоих.
+// A provider without streaming generation (or a request with a schema) is
+// served by the fallback: Complete, then a single frame — the calling code is
+// the same for both.
 func (g *Gateway) Stream(ctx context.Context, r Request) (Stream, error) {
 	if r.TurnID == "" {
 		r.TurnID = TurnIDFrom(ctx)
@@ -60,8 +65,9 @@ func (g *Gateway) Stream(ctx context.Context, r Request) (Stream, error) {
 			}
 			return &recordingStream{g: g, r: r, t: t, inner: st}, nil
 		}
-		// Фолбэк: провайдер без стрима или запрос со схемой. Учёт как в Do —
-		// расход снимается сразу, кадр отдаётся один.
+		// Fallback: a provider without streaming, or a request with a schema.
+		// Accounting as in Do — spending is taken off at once, one frame is
+		// delivered.
 		resp, err := t.Provider.Complete(ctx, t.Model, r)
 		if err != nil {
 			lastErr = err
@@ -82,8 +88,9 @@ func (g *Gateway) Stream(ctx context.Context, r Request) (Stream, error) {
 	return nil, lastErr
 }
 
-// recordingStream оборачивает поток провайдера: пропускает дельты, а по EOF
-// достаёт финал, проставляет стоимость и учитывает расход РОВНО ОДИН раз.
+// recordingStream wraps the provider's stream: it passes deltas through and,
+// at EOF, pulls out the final state, fills in the cost and counts the
+// spending EXACTLY ONCE.
 type recordingStream struct {
 	g     *Gateway
 	r     Request
@@ -100,8 +107,9 @@ func (rs *recordingStream) Recv() (Delta, error) {
 		rs.recorded = true
 		resp, ferr := rs.g.finalize(rs.t, rs.inner.Response())
 		if ferr != nil {
-			// Расход неизвестен — вызов не в счёт (как в Do). Текст уже ушёл
-			// дельтами, но учёт честнее провалить, чем списать наугад.
+			// The spending is unknown — the call is not counted (as in Do). The
+			// text has already gone out as deltas, but honest accounting is
+			// better than guessing a charge.
 			rs.final = resp
 			return Delta{}, ferr
 		}
@@ -115,8 +123,8 @@ func (rs *recordingStream) Recv() (Delta, error) {
 func (rs *recordingStream) Response() Response { return rs.final }
 func (rs *recordingStream) Close() error       { return rs.inner.Close() }
 
-// staticStream — поток из одного кадра: весь текст разом, затем EOF. Обёртка
-// для не-стримящих провайдеров, чтобы вызывающий код не ветвился.
+// staticStream — a stream of one frame: all the text at once, then EOF. A
+// wrapper for non-streaming providers so the calling code does not branch.
 type staticStream struct {
 	resp Response
 	done bool
@@ -135,14 +143,15 @@ func (s *staticStream) Recv() (Delta, error) {
 func (s *staticStream) Response() Response { return s.resp }
 func (s *staticStream) Close() error       { return nil }
 
-// NewTextStream отдаёт готовый текст дельтами по словам — без обращения к
-// модели и без учёта расхода. Нужен, когда текст уже получен и проверен
-// (охраняемая проза сгенерирована и проверена гвардом), а клиенту нужна
-// потоковая подача: настоящей утечки в дельтах не будет, стрим косметический.
+// NewTextStream hands out ready-made text as word-sized deltas — without
+// calling the model and without accounting for spending. It is needed when
+// the text has already been obtained and checked (guarded prose generated and
+// checked by the guard) and the client wants a streaming delivery: no real
+// leak happens in the deltas, the stream is cosmetic.
 func NewTextStream(text string) Stream { return newChunkStream(Response{Text: text}) }
 
-// chunkStream нарезает готовый текст на дельты по словам. Не настоящий стрим —
-// стенд-ин для Fake и косметическая подача проверенного текста.
+// chunkStream cuts ready-made text into word-sized deltas. Not a real stream —
+// a stand-in for Fake and a cosmetic delivery of checked text.
 type chunkStream struct {
 	resp   Response
 	pieces []string
@@ -165,8 +174,8 @@ func (s *chunkStream) Recv() (Delta, error) {
 func (s *chunkStream) Response() Response { return s.resp }
 func (s *chunkStream) Close() error       { return nil }
 
-// splitKeepingSpaces режет текст на слова с пробелами, сохраняя их: склейка
-// дельт обязана давать исходную строку байт в байт.
+// splitKeepingSpaces cuts text into words with their spaces, preserving them:
+// gluing the deltas back together must give the original string byte for byte.
 func splitKeepingSpaces(text string) []string {
 	if text == "" {
 		return nil

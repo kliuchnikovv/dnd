@@ -57,19 +57,19 @@ func requires(v core.Verb) requirement {
 func (r requirement) missing(raw reply) string {
 	switch {
 	case r.Target && raw.Target == "":
-		return "к кому или к чему? назови, кто из присутствующих"
+		return "to whom or to what? name someone present"
 	case r.Topic && raw.Topic == "":
-		return "о чём именно спросить?"
+		return "what exactly to ask about?"
 	case r.Node && raw.Node == "":
-		return "куда идти?"
+		return "where to go?"
 	case r.Item && raw.Item == "":
-		return "чем именно?"
+		return "with what exactly?"
 	case r.Ability && raw.Ability == "":
-		return "какую способность применить?"
+		return "which ability to apply?"
 	case r.Text && strings.TrimSpace(raw.Text) == "":
-		return "что именно ты хочешь сказать?"
+		return "what exactly do you want to say?"
 	case r.Facts > 0 && len(raw.Facts) < r.Facts:
-		return "какие два известных факта сопоставить?"
+		return "which two known facts to compare?"
 	}
 	return ""
 }
@@ -100,9 +100,9 @@ func arityBrief() string {
 			need = append(need, "text")
 		}
 		if r.Facts > 0 {
-			need = append(need, "два facts")
+			need = append(need, "two facts")
 		}
-		key := "ничего"
+		key := "nothing"
 		if len(need) > 0 {
 			key = strings.Join(need, " и ")
 		}

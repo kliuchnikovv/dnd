@@ -15,19 +15,21 @@ import (
 
 const openRouterBase = "https://openrouter.ai/api/v1"
 
-// openRouter — провайдер через OpenRouter. Реализован сырым HTTP намеренно:
-// у OpenRouter нет официального Go SDK, а тянуть OpenAI-совместимую
-// библиотеку ради одного эндпоинта дороже, чем сорок строк.
+// openRouter — a provider through OpenRouter. Implemented with raw HTTP on
+// purpose: OpenRouter has no official Go SDK, and pulling in an
+// OpenAI-compatible library for a single endpoint costs more than forty
+// lines.
 //
-// Ценность OpenRouter здесь в том, что он даёт перебор моделей одним
-// интерфейсом — это нужно для eval-сравнений и для смены модели без правки
-// кода. Цена — гарантия схемы слабее, чем у грамматики: см. StrictOutput.
+// The value of OpenRouter here is that it gives a sweep of models behind one
+// interface — that is needed for eval comparisons and for changing the model
+// without editing the code. The price is a weaker schema guarantee than a
+// grammar gives: see StrictOutput.
 type openRouter struct {
 	key     string
 	baseURL string
 	client  *http.Client
 	strict  bool
-	// title и referer — необязательная атрибуция приложения в OpenRouter.
+	// title and referer are the optional app attribution in OpenRouter.
 	title string
 }
 
@@ -38,12 +40,13 @@ func ORWithBaseURL(url string) OROption        { return func(o *openRouter) { o.
 func ORWithHTTPClient(c *http.Client) OROption { return func(o *openRouter) { o.client = c } }
 func ORWithTitle(t string) OROption            { return func(o *openRouter) { o.title = t } }
 
-// ORWithStrictOutput объявляет, доверяем ли мы гарантии схемы у этого
-// маршрута. Влияет на допуск к ролям, мутирующим состояние.
+// ORWithStrictOutput declares whether we trust the schema guarantee of this
+// route. It affects admission to roles that mutate state.
 func ORWithStrictOutput(v bool) OROption { return func(o *openRouter) { o.strict = v } }
 
-// NewOpenRouter собирает провайдер. Ключ по умолчанию берётся из
-// OPENROUTER_API_KEY — в коде и в репозитории его быть не должно.
+// NewOpenRouter builds the provider. By default the key is taken from
+// OPENROUTER_API_KEY — it must not be present in the code or in the
+// repository.
 func NewOpenRouter(opts ...OROption) Provider {
 	o := &openRouter{
 		key:     os.Getenv("OPENROUTER_API_KEY"),
@@ -59,15 +62,16 @@ func NewOpenRouter(opts ...OROption) Provider {
 
 func (o *openRouter) Name() string { return "openrouter" }
 
-// StrictOutput. OpenRouter принимает response_format с json_schema и
-// strict:true, но фактическая строгость зависит от модели, на которую он
-// маршрутизирует, — это слабее грамматики, ограничивающей сэмплирование.
+// StrictOutput. OpenRouter accepts response_format with json_schema and
+// strict:true, but the actual strictness depends on the model it routes to —
+// that is weaker than a grammar restricting the sampling.
 //
-// Здесь по умолчанию true, и вот почему это не безрассудство: слой intent
-// проверяет КАЖДОЕ значение ответа против сцены и реестра глаголов, а
-// невалидный ответ превращает в вопрос игроку, а не в мутацию. То есть
-// гарантия схемы у нас не несущая — несущая проверка значений.
-// Кто хочет прежнюю жёсткость, ставит ORWithStrictOutput(false).
+// Here it defaults to true, and here is why that is not reckless: the intent
+// layer checks EVERY value of the answer against the scene and the registry
+// of verbs, and turns an invalid answer into a question to the player, not
+// into a mutation. That is, the schema guarantee is not load-bearing for us —
+// the checking of the values is.
+// Those who want the previous rigidity set ORWithStrictOutput(false).
 func (o *openRouter) StrictOutput() bool { return o.strict }
 
 type orMessage struct {
@@ -117,14 +121,14 @@ type orResponse struct {
 
 func (o *openRouter) Complete(ctx context.Context, model string, r Request) (Response, error) {
 	if o.key == "" {
-		return Response{}, fmt.Errorf("llm: OPENROUTER_API_KEY не задан")
+		return Response{}, fmt.Errorf("llm: OPENROUTER_API_KEY is not set")
 	}
 
 	body := orRequest{
 		Model:     model,
 		MaxTokens: r.MaxTokens,
-		// Просим вернуть фактическую стоимость: OpenRouter маршрутизирует на
-		// разных поставщиков, поэтому статическая таблица цен здесь врёт.
+		// We ask for the actual cost: OpenRouter routes to different
+		// providers, so the static price table lies here.
 		Usage: &orUsageOpt{Include: true},
 	}
 	if r.System != "" {
@@ -135,7 +139,7 @@ func (o *openRouter) Complete(ctx context.Context, model string, r Request) (Res
 	if r.Schema != "" {
 		var schema map[string]any
 		if err := json.Unmarshal([]byte(r.Schema), &schema); err != nil {
-			return Response{}, fmt.Errorf("llm: схема не разобралась: %w", err)
+			return Response{}, fmt.Errorf("llm: schema could not be parsed: %w", err)
 		}
 		body.ResponseFormat = &orRespFormat{
 			Type:       "json_schema",
@@ -160,7 +164,7 @@ func (o *openRouter) Complete(ctx context.Context, model string, r Request) (Res
 
 	resp, err := o.client.Do(req)
 	if err != nil {
-		return Response{}, fmt.Errorf("llm: запрос к openrouter: %w", err)
+		return Response{}, fmt.Errorf("llm: request to openrouter: %w", err)
 	}
 	defer resp.Body.Close()
 
@@ -169,19 +173,19 @@ func (o *openRouter) Complete(ctx context.Context, model string, r Request) (Res
 		return Response{}, err
 	}
 	if resp.StatusCode != http.StatusOK {
-		return Response{}, fmt.Errorf("llm: openrouter вернул %d: %s",
+		return Response{}, fmt.Errorf("llm: openrouter returned %d: %s",
 			resp.StatusCode, truncate(string(payload), 300))
 	}
 
 	var parsed orResponse
 	if err := json.Unmarshal(payload, &parsed); err != nil {
-		return Response{}, fmt.Errorf("llm: ответ openrouter не разобрался: %w", err)
+		return Response{}, fmt.Errorf("llm: openrouter response could not be parsed: %w", err)
 	}
 	if parsed.Error != nil {
 		return Response{}, fmt.Errorf("llm: openrouter: %s", parsed.Error.Message)
 	}
 	if len(parsed.Choices) == 0 {
-		return Response{}, fmt.Errorf("llm: openrouter не вернул ни одного варианта")
+		return Response{}, fmt.Errorf("llm: openrouter returned no choices")
 	}
 
 	out := Response{
@@ -191,21 +195,22 @@ func (o *openRouter) Complete(ctx context.Context, model string, r Request) (Res
 			OutputTokens: parsed.Usage.CompletionTokens,
 		},
 	}
-	// Стоимость от маршрутизатора авторитетнее нашей таблицы: он знает, на
-	// кого фактически ушёл запрос.
+	// The cost from the router is more authoritative than our table: it knows
+	// who the request actually went to.
 	if parsed.Usage.Cost > 0 {
 		out.CostMicro = int64(parsed.Usage.Cost * 1_000_000)
 	}
 	return out, nil
 }
 
-// Stream — потоковая генерация OpenRouter (OpenAI-совместимый SSE). Схему
-// потоково не отдаём: шлюз зовёт Stream только при пустой Schema. Дельты
-// приходят из choices[].delta.content, финальный usage — из чанка с полем
-// usage (просим его тем же Include, что и в Complete).
+// Stream — streaming generation from OpenRouter (OpenAI-compatible SSE). The
+// schema is never streamed: the gateway calls Stream only with an empty
+// Schema. The deltas come from choices[].delta.content, the final usage —
+// from the chunk with the usage field (we ask for it with the same Include as
+// in Complete).
 func (o *openRouter) Stream(ctx context.Context, model string, r Request) (Stream, error) {
 	if o.key == "" {
-		return nil, fmt.Errorf("llm: OPENROUTER_API_KEY не задан")
+		return nil, fmt.Errorf("llm: OPENROUTER_API_KEY is not set")
 	}
 	body := orRequest{
 		Model:     model,
@@ -236,19 +241,19 @@ func (o *openRouter) Stream(ctx context.Context, model string, r Request) (Strea
 
 	resp, err := o.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("llm: запрос к openrouter: %w", err)
+		return nil, fmt.Errorf("llm: request to openrouter: %w", err)
 	}
 	if resp.StatusCode != http.StatusOK {
 		payload, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
-		return nil, fmt.Errorf("llm: openrouter вернул %d: %s",
+		return nil, fmt.Errorf("llm: openrouter returned %d: %s",
 			resp.StatusCode, truncate(string(payload), 300))
 	}
 	return &orStream{resp: resp, br: bufio.NewReader(resp.Body)}, nil
 }
 
-// orStreamChunk — один SSE-чанк OpenRouter. Либо приращение текста в delta,
-// либо финальный usage (в отдельном чанке, часто с пустым choices).
+// orStreamChunk — one SSE chunk of OpenRouter. Either a text increment in
+// delta, or the final usage (in a separate chunk, often with empty choices).
 type orStreamChunk struct {
 	Choices []struct {
 		Delta struct {
@@ -262,8 +267,9 @@ type orStreamChunk struct {
 	} `json:"usage"`
 }
 
-// orStream разбирает SSE лениво: каждый Recv читает строки до следующей дельты
-// текста, [DONE] или конца тела. Финальный usage копится в final по пути.
+// orStream parses the SSE lazily: every Recv reads lines up to the next text
+// delta, [DONE] or the end of the body. The final usage accumulates in final
+// along the way.
 type orStream struct {
 	resp  *http.Response
 	br    *bufio.Reader
@@ -280,8 +286,8 @@ func (s *orStream) Recv() (Delta, error) {
 			return Delta{}, err
 		}
 		line = strings.TrimSpace(line)
-		// Пустые строки — разделители событий; строки с ':' — комментарии/
-		// keepalive OpenRouter. И то, и другое пропускаем.
+		// Empty lines are event separators; lines with ':' are OpenRouter
+		// comments/keepalives. We skip both.
 		if line == "" || strings.HasPrefix(line, ":") {
 			continue
 		}
@@ -294,7 +300,8 @@ func (s *orStream) Recv() (Delta, error) {
 		}
 		var chunk orStreamChunk
 		if err := json.Unmarshal([]byte(data), &chunk); err != nil {
-			// Битый чанк не рвёт поток: пропускаем и читаем дальше.
+			// A broken chunk does not break the stream: we skip it and keep
+			// reading.
 			continue
 		}
 		if chunk.Usage != nil {
@@ -309,7 +316,7 @@ func (s *orStream) Recv() (Delta, error) {
 		if len(chunk.Choices) > 0 && chunk.Choices[0].Delta.Content != "" {
 			return Delta{Text: chunk.Choices[0].Delta.Content}, nil
 		}
-		// Чанк без текста (роль, usage-only) — читаем следующий.
+		// A chunk without text (role, usage-only) — read the next one.
 	}
 }
 

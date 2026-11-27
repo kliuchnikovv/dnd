@@ -1,9 +1,10 @@
-// Package naming сопоставляет имена из текста игрока с именами в сцене.
+// Package naming matches names from the player's text against the names in
+// the scene.
 //
-// Это поиск подстроки с поправкой на падеж, а не семантическое суждение —
-// та же дисциплина, что у применимости тегов по списку. Пакет не зависит ни
-// от домена, ни от моделей, потому что нужен обоим входам: и разбору команд,
-// и переводу свободного текста.
+// This is a substring search adjusted for inflection, not a semantic judgement —
+// the same discipline as tag applicability by list. The package depends on
+// neither the domain nor the models, because both entry points need it: the
+// command parser and the free-text translation.
 package naming
 
 import (
@@ -11,15 +12,15 @@ import (
 	"unicode"
 )
 
-// Candidate — то, что может быть упомянуто: сущность, узел, что угодно с
-// именем и идентификатором.
+// Candidate — anything that can be mentioned: an entity, a node, anything with
+// a name and an identifier.
 type Candidate struct {
 	ID   string
 	Name string
 }
 
-// Resolve возвращает единственного упомянутого кандидата. Два совпадения
-// означают двусмысленность, и разрешать её догадкой нельзя.
+// Resolve returns the single mentioned candidate. Two matches mean ambiguity,
+// and it cannot be resolved by guesswork.
 func Resolve(text string, list []Candidate) (string, bool) {
 	lower := strings.ToLower(text)
 	var found string
@@ -35,14 +36,14 @@ func Resolve(text string, list []Candidate) (string, bool) {
 	return found, found != ""
 }
 
-// Mentions сообщает, упомянуто ли имя. Сравниваются значимые слова имени:
-// «Берн, стражник» даёт «берн» и «стражник», и любое из них считается
-// упоминанием.
+// Mentions reports whether the name is mentioned. The significant words of the
+// name are compared: «Берн, стражник» yields «берн» and «стражник», and either
+// of them counts as a mention.
 func Mentions(lowerText, name string) bool {
 	words := splitWords(lowerText)
 	for _, nameWord := range splitWords(strings.ToLower(name)) {
 		if len([]rune(nameWord)) < 4 {
-			continue // короткие слова дают ложные совпадения
+			continue // short words give false matches
 		}
 		for _, w := range words {
 			if inflectionMatch(nameWord, w) {
@@ -53,11 +54,11 @@ func Mentions(lowerText, name string) bool {
 	return false
 }
 
-// inflectionMatch — совпадение с точностью до окончания. «кузницу» и
-// «кузница» расходятся в последней букве, «мальчишку» и «мальчишка» тоже.
-// Правило: общий префикс покрывает слово целиком, кроме последней буквы. Для
-// случайных созвучий этого мало — «страна» и «стражник» делят четыре буквы
-// из шести.
+// inflectionMatch — a match accurate up to the ending. «кузницу» and
+// «кузница» differ in the last letter, and so do «мальчишку» and «мальчишка».
+// The rule: a common prefix covers the whole word except the last letter. For
+// random sound-alikes that is not enough — «страна» and «стражник» share four
+// letters out of six.
 func inflectionMatch(a, b string) bool {
 	ra, rb := []rune(a), []rune(b)
 	shorter := min(len(ra), len(rb))

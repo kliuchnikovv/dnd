@@ -161,7 +161,7 @@ func TestSilentOnNonSocialVerbsAndThings(t *testing.T) {
 		{"осмотр предмета", core.Intent{Verb: "examine", Args: core.Args{Target: "e_body"}}},
 		{"обыск", core.Intent{Verb: "search", Args: core.Args{Target: "e_bern"}}},
 		{"без цели", core.Intent{Verb: "look"}},
-		{"перемещение", core.Intent{Verb: "move_zone", Args: core.Args{Node: "n_forge"}}},
+		{"movement", core.Intent{Verb: "move_zone", Args: core.Args{Node: "n_forge"}}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

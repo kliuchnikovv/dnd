@@ -5,22 +5,23 @@ import (
 	"time"
 )
 
-// Caps — потолки расхода. Ноль означает «этот потолок не применяется»,
-// чтобы тесты и офлайновые прогоны не приходилось обвешивать числами.
+// Caps — the spending limits. Zero means "this limit does not apply", so that
+// tests and offline runs do not have to be littered with numbers.
 type Caps struct {
 	PerUserDailyMicro  int64
 	PerPartyDailyMicro int64
 	GlobalDailyMicro   int64
-	// PerTurnCalls — сколько вызовов допустимо на один ход. Это защита от
-	// цикла регенерации: без неё цикл не ограничен ничем.
+	// PerTurnCalls — how many calls are allowed per turn. It guards against a
+	// regeneration loop: without it the loop is limited by nothing.
 	PerTurnCalls int
-	// ForecastDailyMicro — ожидаемый суточный расход. Превышение вдвое
-	// вызывает Alert. Порог относительный намеренно: абсолютный порог
-	// молчит на малом масштабе и вопит на большом.
+	// ForecastDailyMicro — the expected daily spending. Exceeding it twofold
+	// triggers Alert. The threshold is relative on purpose: an absolute
+	// threshold stays quiet at a small scale and screams at a large one.
 	ForecastDailyMicro int64
 }
 
-// Ledger — учёт расхода. Держит суммы по дню; смена дня обнуляет счётчики.
+// Ledger — accounting of the spending. It keeps the sums per day; a day
+// change zeroes the counters.
 type Ledger struct {
 	mu sync.Mutex
 
@@ -44,12 +45,12 @@ type Ledger struct {
 
 type LedgerOption func(*Ledger)
 
-// WithClock подменяет часы — тесты обязаны быть детерминированными.
+// WithClock substitutes the clock — tests must be deterministic.
 func WithClock(now func() time.Time) LedgerOption {
 	return func(l *Ledger) { l.now = now }
 }
 
-// WithAlert задаёт обработчик превышения прогноза вдвое.
+// WithAlert sets the handler for a twofold exceeding of the forecast.
 func WithAlert(f func(spentMicro, forecastMicro int64)) LedgerOption {
 	return func(l *Ledger) { l.alert = f }
 }
@@ -72,8 +73,8 @@ func NewLedger(caps Caps, opts ...LedgerOption) *Ledger {
 
 func (l *Ledger) today() string { return l.now().UTC().Format("2006-01-02") }
 
-// rollover обнуляет счётчики при смене суток. Вызывается под мьютексом.
-// Kill-switch тоже снимается: он суточный, а не вечный.
+// rollover zeroes the counters when the day changes. It is called under the
+// mutex. The kill-switch is lifted too: it is daily, not eternal.
 func (l *Ledger) rollover() {
 	if d := l.today(); d != l.day {
 		l.day = d
@@ -91,7 +92,8 @@ func (l *Ledger) rollover() {
 	}
 }
 
-// Admit проверяет потолки ДО вызова провайдера. Отказ не тратит ничего.
+// Admit checks the limits BEFORE calling the provider. A refusal costs
+// nothing.
 func (l *Ledger) Admit(r Request) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -116,9 +118,9 @@ func (l *Ledger) Admit(r Request) error {
 	return nil
 }
 
-// Record учитывает состоявшийся вызов. Вызывается после успеха провайдера:
-// потраченное надо записать, даже если этим потолок перейдён — иначе
-// перерасход останется невидимым.
+// Record accounts for a call that took place. It is called after the provider
+// succeeded: what was spent has to be written down even if this crosses the
+// limit — otherwise the overspend stays invisible.
 func (l *Ledger) Record(r Request, resp Response) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -138,8 +140,9 @@ func (l *Ledger) Record(r Request, resp Response) {
 	if r.TurnID != "" {
 		l.turnCalls[r.TurnID]++
 	}
-	// Бит — один вызов полного нарратора. Это единица, в которой считается
-	// вся юнит-экономика, поэтому счётчик живёт здесь, а не в аналитике.
+	// A bit is one call of the full narrator. It is the unit in which the
+	// whole unit economics is counted, so the counter lives here rather than
+	// in the analytics.
 	if r.Role == RoleNarrator {
 		l.bits++
 	}
@@ -158,13 +161,13 @@ type Stats struct {
 	SpentMicro int64
 	Bits       int
 	ByRole     map[Role]int64
-	// CallsByRole — сколько раз каждая роль дошла до провайдера. Отдельно от
-	// расхода: два вызова парсера на один ввод означают сработавший раунд
-	// починки, и расход этого не показывает.
+	// CallsByRole — how many times each role reached the provider. It is
+	// separate from the spending: two parser calls on one input mean a repair
+	// round fired, and the spending does not show that.
 	CallsByRole map[Role]int
-	// ByTier и CallsByTier отвечают на вопрос «сколько ушло на ходы, ничего
-	// не менявшие в мире». Роль на него не отвечает: актёр говорит и там, и
-	// там.
+	// ByTier and CallsByTier answer the question "how much went into turns
+	// that changed nothing in the world". The role does not answer it: the
+	// actor speaks there too.
 	ByTier          map[Tier]int64
 	CallsByTier     map[Tier]int
 	Killed          bool
@@ -198,7 +201,7 @@ func (l *Ledger) Stats() Stats {
 	return s
 }
 
-// Kill закрывает шлюз вручную — рубильник для оператора.
+// Kill closes the gateway by hand — a breaker for the operator.
 func (l *Ledger) Kill() {
 	l.mu.Lock()
 	defer l.mu.Unlock()

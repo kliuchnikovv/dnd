@@ -73,7 +73,7 @@ func TestNarrateStreamGuardedLeakFallsBackToFrame(t *testing.T) {
 
 	st, err := m.NarrateStream(context.Background(), KindOutcome, "авторская рамка исхода",
 		World{Setting: "устье", Scene: []string{"Место: Кузница"}},
-		[]string{"узнали: X"}, "", []string{"дайджест"}, llm.Request{})
+		[]string{"learned: X"}, "", []string{"дайджест"}, llm.Request{})
 	if err != nil {
 		t.Fatal(err)
 	}
