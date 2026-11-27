@@ -44,49 +44,49 @@ import (
 )
 
 func main() {
-	casePath := flag.String("case", "cases/harbour/case.json", "путь к файлу дела")
-	seed := flag.Int64("seed", 1, "seed RNG: прогон воспроизводится парой (seed, ввод)")
-	script := flag.String("script", "", "файл команд вместо интерактивного ввода")
+	casePath := flag.String("case", "cases/harbour/case.json", "the path to the case file")
+	seed := flag.Int64("seed", 1, "seed RNG: a run is reproduced by the pair (seed, input)")
+	script := flag.String("script", "", "a file of commands instead of the interactive input")
 	journalPath := flag.String("journal", "",
-		"писать журнал действий сессии в файл: команды до обработки, отметки о "+
-			"применении, аудит недоверенного ввода")
+		"write the journal of the session to a file: commands before processing, marks of "+
+			"in application, the audit of untrusted input")
 	logPath := flag.String("log", "",
-		"файл записи игры: читаемый транскрипт прогона — что игрок писал и что ему отвечали")
+		"the file of the game recording: a readable transcript of the run — what the player wrote and what they were answered")
 	replayPath := flag.String("replay", "",
-		"прогнать записанный журнал вместо ввода игрока; -case и -seed обязаны "+
-			"совпадать с теми, на которых он снят")
-	nl := flag.Bool("nl", false, "переводить свободный текст в действия через модель")
+		"run the recorded journal instead of the player input; -case and -seed must "+
+			"match the ones it was recorded on")
+	nl := flag.Bool("nl", false, "translate free text into actions through a model")
 	chat := flag.Bool("chat", false,
-		"диалоговый ввод: один вызов разбирает фразу и отвечает репликой Мастера, "+
-			"после чего ядро решает, состоится ли ход")
-	provider := flag.String("provider", "openrouter", "поставщик модели: openrouter | anthropic")
-	model := flag.String("model", "", "идентификатор модели; для openrouter обязателен")
+		"dialogue input: one call parses the phrase and answers with a line of the Master, "+
+			"after which the core decides whether the turn happens")
+	provider := flag.String("provider", "openrouter", "the model provider: openrouter | anthropic")
+	model := flag.String("model", "", "the model identifier; required for openrouter")
 	modelCheap := flag.String("model-cheap", "",
-		"модель для ходов, не меняющих мир: приветствие, прощание, ремонт реплики, запрос к Мастеру")
-	priceInCheap := flag.Float64("price-in-cheap", 0, "цена ввода дешёвой модели, $ за миллион токенов")
-	priceOutCheap := flag.Float64("price-out-cheap", 0, "цена вывода дешёвой модели, $ за миллион токенов")
-	capDay := flag.Float64("cap-day", 1.0, "потолок расхода в долларах за сутки")
-	priceIn := flag.Float64("price-in", 0, "цена ввода, $ за миллион токенов; нужна для моделей вне таблицы")
-	priceOut := flag.Float64("price-out", 0, "цена вывода, $ за миллион токенов; нужна для моделей вне таблицы")
+		"the model for turns that do not change the world: a greeting, a farewell, a line repair, a question to the Master")
+	priceInCheap := flag.Float64("price-in-cheap", 0, "the input price of the cheap model, $ per million tokens")
+	priceOutCheap := flag.Float64("price-out-cheap", 0, "the output price of the cheap model, $ per million tokens")
+	capDay := flag.Float64("cap-day", 1.0, "the spending ceiling in dollars per day")
+	priceIn := flag.Float64("price-in", 0, "the input price, $ per million tokens; needed for models outside the table")
+	priceOut := flag.Float64("price-out", 0, "the output price, $ per million tokens; needed for models outside the table")
 	guardLines := flag.Bool("guard-lines", true,
-		"проверять реплики NPC на утечку дела вторым вызовом")
-	debugLLM := flag.Bool("debug-llm", false, "печатать обмен с моделью целиком")
+		"check the lines of NPCs for a case leak with a second call")
+	debugLLM := flag.Bool("debug-llm", false, "print the exchange with the model in full")
 	options := flag.Bool("options", true,
-		"печатать список вариантов каждый ход; выбор номером наравне со словами")
+		"print the option set every turn; a number is as good as words")
 	hunch := flag.Bool("hunch", false,
-		"показывать подсказки чутья застрявшему игроку; пока выключено — "+
-			"признак «застрял» считает холостым любой ход без находки, включая "+
-			"спокойный осмотр мира")
+		"show the hunch hints to a stuck player; while it is off — "+
+			"the \"stuck\" signal counts any turn without a find as idle, including "+
+			"a calm look around the world")
 	plain := flag.Bool("plain", false,
-		"построчный режим на терминале: без полноэкранного окна, как в скрипте")
+		"the line-by-line mode in a terminal: no full-screen window, as in a script")
 	// Ход при полном протоколе: разбор ввода, актёр, Мастер за данными, актёр
 	// договаривает, проверка реплики, ремонт при утечке, повторная проверка,
 	// проза Мастера. Потолок ниже означал бы, что часть надстроек молча
 	// отваливается на ErrTurnCalls — и это выглядело бы как плохая модель, а
 	// не как исчерпанный лимит.
 	capTurn := flag.Int("cap-turn", 8,
-		"потолок вызовов модели на один ход: разбор, актёр×2, Мастер, проверка, ремонт, нарратив")
-	envFile := flag.String("env", ".env", "файл с переменными окружения; уже заданное окружение приоритетнее")
+		"the ceiling of model calls per turn: parsing, actor×2, Master, check, repair, narrative")
+	envFile := flag.String("env", ".env", "a file with the environment variables; the environment already set takes priority")
 	flag.Parse()
 	loadDotenv(*envFile)
 
@@ -219,7 +219,7 @@ func main() {
 				PerTurnCalls:       *capTurn,
 				ForecastDailyMicro: int64(*capDay * 1_000_000 / 4),
 			}, llm.WithAlert(func(spent, forecast int64) {
-				fmt.Fprintf(debugSink(debugRing), "расход %d мкд превысил прогноз %d вдвое\n", spent, forecast)
+				fmt.Fprintf(debugSink(debugRing), "the spend of %d microdollars exceeded the forecast of %d twofold\n", spent, forecast)
 			})))
 		if *debugLLM {
 			if debugRing != nil {
@@ -257,7 +257,7 @@ func main() {
 		session.WithVoicer(&actor.GameVoicer{
 			Actor: act, Game: game, Turn: session.Turn, Master: gm,
 			Notify: func(err error) {
-				fmt.Fprintf(debugSink(debugRing), "(Мастер не ответил: %v)\n", err)
+				fmt.Fprintf(debugSink(debugRing), "(The Master did not answer: %v)\n", err)
 			},
 			// Вердикт ядра по канону — в аудит-поток той же команды: без него
 			// отвергнутая деталь мира не оставляет следа нигде.
@@ -371,7 +371,7 @@ func fullscreen(in, out *os.File, plain bool) bool {
 }
 
 // isTerminal — единственный честный способ ответить на этот вопрос. Проверка
-// через os.ModeCharDevice отвечает "да" и на /dev/null: это тоже символьное
+// через os.ModeCharDevice отвечает "yes" и на /dev/null: это тоже символьное
 // устройство, и `dnd < /dev/null > /dev/null` уходил в полноэкранную ветку и
 // падал на open /dev/tty. golang.org/x/term — официальный модуль Go, который
 // умеет именно это: спросить у файлового дескриптора термиос, а не угадывать
@@ -387,7 +387,7 @@ func isTerminal(f *os.File) bool {
 func statusOf(game *core.Game, session *cli.Session, gw *llm.Gateway) func() string {
 	return func() string {
 		place := game.DB.Locations[game.Node].Name
-		status := fmt.Sprintf("%s · ход %d", place, session.Turn())
+		status := fmt.Sprintf("%s · turn %d", place, session.Turn())
 		if gw != nil {
 			status += fmt.Sprintf(" · $%.4f", float64(gw.Stats().SpentMicro)/1e6)
 		}
@@ -418,10 +418,10 @@ func debugSink(ring *tui.Ring) io.Writer {
 func noDebugReasonFor(nl, debugLLM bool, ring *tui.Ring) string {
 	switch {
 	case !nl && debugLLM:
-		return "-debug-llm без -nl или -chat ничего не даёт: моделей не вызывает ни один режим"
+		return "-debug-llm without -nl or -chat does nothing: no mode calls the models"
 	case nl && !debugLLM && ring != nil:
-		return "дамп обмена выключен: здесь только внештатные сообщения, " +
-			"для полного дампа запустите с -debug-llm"
+		return "the exchange dump is off: only off-schedule messages are here, " +
+			"for the full dump, start with -debug-llm"
 	default:
 		return ""
 	}
@@ -518,7 +518,7 @@ func (n *narrator) Narrate(ctx context.Context, p cli.Prose) (string, error) {
 		// завели сознательно: восьмое позиционное поле в подписи стоило бы
 		// дороже, чем одна строка здесь. Чат-режим пробу не съедает: реплики
 		// про неё он не давал, съедать нечего.
-		what, outcome = master.KindProbe, []string{"Игрок пробует: " + p.Probe}
+		what, outcome = master.KindProbe, []string{"The player tries: " + p.Probe}
 	case n.chat:
 		// Пустой ответ означает откат на авторскую рамку — ровно то, что
 		// нужно: исход печатает ядро. Брифинга это не касается: он не исход, и
@@ -542,7 +542,7 @@ func (n *narrator) Refuse(ctx context.Context, refusal string) (string, error) {
 // же, зачем прозе: «здесь этого нет» произносится по-разному на пристани и в
 // конторе гильдии.
 func sceneFor(g *core.Game) []string {
-	return []string{"Место: " + g.DB.Locations[g.Node].Name}
+	return []string{"Place: " + g.DB.Locations[g.Node].Name}
 }
 
 // VoiceOptions называет варианты словами. Тот же Мастер, что ведёт прозу:
@@ -561,7 +561,7 @@ func (n *narrator) VoiceOptions(ctx context.Context, opts []cli.Option) ([]strin
 // стоимость бита и долю непонятого ввода по классу глагола.
 func reportMetrics(gw *llm.Gateway, p *intent.Parser, sess *cli.Session) {
 	s := gw.Stats()
-	fmt.Fprintf(os.Stderr, "\nрасход: %.4f $  битов: %d\n",
+	fmt.Fprintf(os.Stderr, "\nspend: %.4f $  bits: %d\n",
 		float64(s.SpentMicro)/1e6, s.Bits)
 	// Роли берутся из appRoles, а не из своего списка. Свой список уже разошёлся
 	// с проводкой: RoleChatMaster в нём не было, и прогон под -chat выглядел
@@ -569,36 +569,36 @@ func reportMetrics(gw *llm.Gateway, p *intent.Parser, sess *cli.Session) {
 	// списком негде: он тот же, по которому роли и зароучены.
 	for _, role := range reportedRoles() {
 		if n := s.CallsByRole[role]; n > 0 {
-			fmt.Fprintf(os.Stderr, "вызовов %s: %d (%.4f $)\n",
+			fmt.Fprintf(os.Stderr, "calls of %s: %d (%.4f $)\n",
 				role, n, float64(s.ByRole[role])/1e6)
 		}
 	}
 	if cheap := s.CallsByTier[llm.TierCheap]; cheap > 0 {
-		fmt.Fprintf(os.Stderr, "дешёвым тиром: %d вызовов (%.4f $), основным: %d (%.4f $)\n",
+		fmt.Fprintf(os.Stderr, "cheap tier: %d calls (%.4f $), main tier: %d (%.4f $)\n",
 			cheap, float64(s.ByTier[llm.TierCheap])/1e6,
 			s.CallsByTier[llm.TierMain], float64(s.ByTier[llm.TierMain])/1e6)
 	}
 	m := p.Metrics()
 	if n := m.Observations(); n == 0 {
-		fmt.Fprintln(os.Stderr, "свободный текст ни разу не разбирался")
+		fmt.Fprintln(os.Stderr, "the free text was never parsed")
 	} else {
-		fmt.Fprintf(os.Stderr, "непонятого ввода: %.0f%% из %d\n", m.Overall()*100, n)
+		fmt.Fprintf(os.Stderr, "unparsed input: %.0f%% of %d\n", m.Overall()*100, n)
 	}
 	// Проб отдельной строкой. Их доля — не поломка, а заявка на новые глаголы:
 	// высокая означает, что игрок исследует мимо словаря. Без этой строки
 	// «непонятого 0%» читалось бы как «словарь покрывает всё», хотя половина
 	// ходов могла уйти в приземление.
 	if n := m.Probes(); n > 0 {
-		fmt.Fprintf(os.Stderr, "свободных проб: %d\n", n)
+		fmt.Fprintf(os.Stderr, "free probes: %d\n", n)
 	}
 	if breached := m.Breaches(0.25); len(breached) > 0 {
-		fmt.Fprintf(os.Stderr, "словарь узок в классах: %v\n", breached)
+		fmt.Fprintf(os.Stderr, "the vocabulary is narrow in classes: %v\n", breached)
 	}
 	// Цена чат-режима: сколько раз модель ответила на ход, которого мир не
 	// допускает. Высокая доля означает, что порядок «сначала ответить» неверен,
 	// и это единственный способ узнать это, не споря.
 	if shown, eaten := sess.ChatStats(); shown+eaten > 0 {
-		fmt.Fprintf(os.Stderr, "реплик Мастера: %d показано, %d съел отказ ядра (%.0f%%)\n",
+		fmt.Fprintf(os.Stderr, "lines of the Master: %d shown, %d eaten by a refusal of the core (%.0f%%)\n",
 			shown, eaten, float64(eaten)/float64(shown+eaten)*100)
 	}
 }
@@ -611,9 +611,9 @@ func resolveProvider(name, model string) (llm.Target, error) {
 	case "openrouter":
 		if model == "" {
 			return llm.Target{}, fmt.Errorf(
-				"для -provider openrouter укажите -model, например anthropic/claude-sonnet-4.5\n" +
-					"список слагов: https://openrouter.ai/models\n" +
-					"ключ: переменная окружения OPENROUTER_API_KEY")
+				"for -provider openrouter give -model, for example anthropic/claude-sonnet-4.5\n" +
+					"the list of slugs: https://openrouter.ai/models\n" +
+					"key: the OPENROUTER_API_KEY environment variable")
 		}
 		return llm.Target{Provider: llm.NewOpenRouter(llm.ORWithTitle("dnd")), Model: model}, nil
 	case "anthropic":

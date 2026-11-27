@@ -32,7 +32,7 @@ import (
 func buildNarrator() (*master.Master, *intent.Parser, vignette.Judge, server.SceneGenerator, error) {
 	model := os.Getenv("MODEL")
 	if model == "" {
-		log.Printf("проза: выключена (MODEL не задан) — сервер отдаёт только механику")
+		log.Printf("prose: off (MODEL is not set) — the server returns only the mechanics")
 		return nil, nil, nil, nil, nil
 	}
 	provider := env("PROVIDER", "openrouter")
@@ -90,7 +90,7 @@ func buildNarrator() (*master.Master, *intent.Parser, vignette.Judge, server.Sce
 		return spec, err
 	})
 
-	log.Printf("проза: включена (provider=%s model=%s guard=%v); свободный ввод: включён; судья виньетки: LLM; scenegen: включён",
+	log.Printf("prose: on (provider=%s model=%s guard=%v); free input: on; vignette judge: LLM; scenegen: on",
 		provider, model, envBool("GUARD_LINES", true))
 	return ms, parser, vjudge, sceneGen, nil
 }

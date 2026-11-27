@@ -152,7 +152,7 @@ func TestHistoryMovedToCtrlPN(t *testing.T) {
 // не существует для игрока.
 func TestFooterNamesTheNewBindings(t *testing.T) {
 	view := optionsModel(t).View()
-	for _, want := range []string{"↑↓ варианты", "^P/^N история"} {
+	for _, want := range []string{"↑↓ options", "^P/^N history"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("подвал не называет %q", want)
 		}

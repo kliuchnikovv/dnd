@@ -8,7 +8,7 @@ import (
 	"github.com/kliuchnikovv/dnd/store"
 )
 
-var ErrTruthNotSerializable = errors.New("accusation: truth не подлежит сериализации")
+var ErrTruthNotSerializable = errors.New("accusation: truth is not serialisable")
 
 // Truth хранит правильный ответ. Поля приватны, String редактирован,
 // MarshalJSON отказывает — напечатать truth случайно нельзя.

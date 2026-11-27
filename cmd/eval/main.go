@@ -42,17 +42,17 @@ import (
 
 func main() {
 	var (
-		envPath   = flag.String("env", ".env", "путь к файлу с ключами провайдера")
-		model     = flag.String("model", "", "модель (по умолчанию MODEL из окружения)")
-		provider  = flag.String("provider", "", "провайдер: openrouter | anthropic (по умолчанию PROVIDER или openrouter)")
-		priceIn   = flag.Float64("price-in", 0, "цена входа, $/млн токенов (0 — PRICE_IN или таблица llm/pricing.go)")
-		priceOut  = flag.Float64("price-out", 0, "цена выхода, $/млн токенов (0 — PRICE_OUT или таблица llm/pricing.go)")
-		dry       = flag.Bool("dry", false, "без модели: напечатать сценарий и прогнать только структурные пункты")
-		stub      = flag.Bool("stub", false, "прогон по проводке на llm.Fake: проверяет, что конвейер живой; оценки бессмысленны")
-		guardMode = flag.String("guard", "off", "режим стража: off | check | enforce")
-		out       = flag.String("out", "", "файл JSONL с результатами (пусто — не писать)")
-		turnsN    = flag.Int("turns", 0, "ограничить число ходов (0 — вся катка)")
-		quiet     = flag.Bool("quiet", false, "не печатать прозы в отчёт (только сводку и провалы)")
+		envPath   = flag.String("env", ".env", "the path to the file with the provider keys")
+		model     = flag.String("model", "", "the model (by default MODEL from the environment)")
+		provider  = flag.String("provider", "", "the provider: openrouter | anthropic (by default PROVIDER or openrouter)")
+		priceIn   = flag.Float64("price-in", 0, "the input price, $/M tokens (0 — PRICE_IN or the table llm/pricing.go)")
+		priceOut  = flag.Float64("price-out", 0, "the output price, $/M tokens (0 — PRICE_OUT or the table llm/pricing.go)")
+		dry       = flag.Bool("dry", false, "without a model: print the scenario and run only the structural items")
+		stub      = flag.Bool("stub", false, "a run over the wiring on llm.Fake: it checks that the pipeline is alive; the scores are meaningless")
+		guardMode = flag.String("guard", "off", "the guard mode: off | check | enforce")
+		out       = flag.String("out", "", "a JSONL file with the results (empty — do not write)")
+		turnsN    = flag.Int("turns", 0, "limit the number of turns (0 — the whole run)")
+		quiet     = flag.Bool("quiet", false, "do not print the prose into the report (only the summary and the failures)")
 	)
 	flag.Parse()
 
@@ -149,7 +149,7 @@ func run(envPath, model, provider string, priceIn, priceOut float64, dry, stub b
 	rep := &Report{
 		Model:     model,
 		Provider:  provider,
-		Scenario:  "«Тихий Дол» (золотой прогон Эталона)",
+		Scenario:  "\"Quiet Dell\" (the golden run of the etalon)",
 		StartedAt: time.Now(),
 	}
 
@@ -182,16 +182,16 @@ func run(envPath, model, provider string, priceIn, priceOut float64, dry, stub b
 			v, gerr := checker.Check(ctx, prose, material, turn.Revealed, llm.Request{TurnID: turnID})
 			switch {
 			case gerr != nil:
-				guardNote = "ошибка стража: " + gerr.Error()
+				guardNote = "guard error: " + gerr.Error()
 			case v.OK:
 				guardNote = "ok"
 			default:
-				guardNote = "нарушение: " + v.What
+				guardNote = "violation: " + v.What
 				if v.Leak {
-					guardNote = "утечка: " + v.What
+					guardNote = "leak: " + v.What
 				}
 				if v.ContradictsState {
-					guardNote += " (противоречит состоянию)"
+					guardNote += " (contradicts the state)"
 				}
 				if guardMode == "enforce" {
 					// Прод-путь: починенная проза — единственная, что видит игрок.
@@ -200,9 +200,9 @@ func run(envPath, model, provider string, priceIn, priceOut float64, dry, stub b
 						canon, "", turn.Revealed, llm.Request{TurnID: turnID})
 					if ferr == nil && strings.TrimSpace(fixed) != "" {
 						prose = fixed
-						guardNote += " → проза отремонтирована"
+						guardNote += " → the prose was repaired"
 					} else {
-						guardNote += " → ремонт не удался, проза осталась прежней"
+						guardNote += " → the repair failed, the prose stayed as it was"
 					}
 				}
 			}
@@ -223,7 +223,7 @@ func run(envPath, model, provider string, priceIn, priceOut float64, dry, stub b
 			Verdicts: verdicts,
 		})
 
-		fmt.Fprintf(os.Stderr, "ход %d/%d: %s\n", i+1, len(turns), shortState(verdicts))
+		fmt.Fprintf(os.Stderr, "turn %d/%d: %s\n", i+1, len(turns), shortState(verdicts))
 	}
 
 	// ── Вывод ───────────────────────────────────────────────────────────
@@ -246,7 +246,7 @@ func runStub(turns []rubric.GoldenTurn, rub *rubric.Rubric, out string, quiet bo
 	fake := llm.NewFake("stub", true).ReplyWith(func(r llm.Request) string {
 		// Роли-судьи ждут JSON; остальным достаточно текста.
 		if r.Role == llm.RoleRubricJudge {
-			return `{"outcome":"na","reason":"stub: оценки нет"}`
+			return `{"outcome":"na","reason":"stub: no scores"}`
 		}
 		return "(stub) " + firstLine(r.Input, 120)
 	})
@@ -264,9 +264,9 @@ func runStub(turns []rubric.GoldenTurn, rub *rubric.Rubric, out string, quiet bo
 
 	ctx := context.Background()
 	rep := &Report{
-		Model:     stubModel + " (stub: оценки бессмысленны)",
+		Model:     stubModel + " (stub: the scores are meaningless)",
 		Provider:  "fake",
-		Scenario:  "«Тихий Дол» (золотой прогон Эталона)",
+		Scenario:  "\"Quiet Dell\" (the golden run of the etalon)",
 		StartedAt: time.Now(),
 	}
 	for i, turn := range turns {
@@ -285,7 +285,7 @@ func runStub(turns []rubric.GoldenTurn, rub *rubric.Rubric, out string, quiet bo
 			Index: i + 1, Input: turn.Input, Note: turn.Note, Prose: prose,
 			Etalon: turn.EtalonTags, Verdicts: verdicts,
 		})
-		fmt.Fprintf(os.Stderr, "ход %d/%d: %s\n", i+1, len(turns), shortState(verdicts))
+		fmt.Fprintf(os.Stderr, "turn %d/%d: %s\n", i+1, len(turns), shortState(verdicts))
 	}
 	return emit(rep, out, quiet)
 }
@@ -318,19 +318,19 @@ func explainProviderError(err error) error {
 	}
 	msg := err.Error()
 	switch {
-	case strings.Contains(msg, "вернул 401"), strings.Contains(msg, "401"):
+	case strings.Contains(msg, "returned 401"), strings.Contains(msg, "401"):
 		return fmt.Errorf("%w\n"+
-			"  ключ провайдера отвергнут. Проверь .env: OPENROUTER_API_KEY должен быть "+
-			"живым ключом OpenRouter (sk-or-v1-...). Ошибка «User not found» при верном "+
-			"формате ключа = аккаунт за ключом удалён или отозван. "+
+			"  the provider key was rejected. Check .env: OPENROUTER_API_KEY must be "+
+			"with a live OpenRouter key (sk-or-v1-...). The error \"User not found\" with a correct "+
+			"of the key format = the account behind the key was removed or revoked. "+
 			"До замены ключа прогонать конвейер можно через -stub", err)
-	case strings.Contains(msg, "не задан"):
+	case strings.Contains(msg, "not set"):
 		return fmt.Errorf("%w\n"+
-			"  ключ не найден. Положи OPENROUTER_API_KEY (или ANTHROPIC_API_KEY) в .env "+
-			"или в окружение; путь к файлу меняется флагом -env", err)
-	case strings.Contains(msg, "цена модели"):
+			"  no key found. Put OPENROUTER_API_KEY (or ANTHROPIC_API_KEY) into .env "+
+			"or in the environment; the path to the file is changed by the -env flag", err)
+	case strings.Contains(msg, "the price of the model"):
 		return fmt.Errorf("%w\n"+
-			"  цена модели неизвестна — задай -price-in/-price-out ($/млн токенов)", err)
+			"  the price of the model is unknown — give -price-in/-price-out ($/M tokens)", err)
 	}
 	return err
 }
@@ -351,31 +351,31 @@ func firstLine(s string, n int) string {
 // auto-пункты по пустой прозе. Полезно, чтобы заранее увидеть сценарий и
 // убедиться, что инструмент встал.
 func runDry(turns []rubric.GoldenTurn, rub *rubric.Rubric) error {
-	fmt.Printf("# Сценарий золотого прогона «Тихий Дол» (dry-run, модели нет)\n\n")
+	fmt.Printf("# The scenario of the golden run \"Quiet Dell\" (dry-run, no model)\n\n")
 	for i, turn := range turns {
-		fmt.Printf("## Ход %d\n\n", i+1)
+		fmt.Printf("## Turn %d\n\n", i+1)
 		if turn.Input != "" {
-			fmt.Printf("**Заявка:** %s\n\n", turn.Input)
+			fmt.Printf("**Claim:** %s\n\n", turn.Input)
 		}
-		fmt.Printf("**Рамка для Мастера:**\n%s\n\n", turn.Frame)
+		fmt.Printf("**The frame for the Master:**\n%s\n\n", turn.Frame)
 		if len(turn.Outcome) > 0 {
-			fmt.Printf("**Что открывается:**\n")
+			fmt.Printf("**What opens:**\n")
 			for _, o := range turn.Outcome {
 				fmt.Printf("- %s\n", o)
 			}
 			fmt.Println()
 		}
 		if turn.Roll != "" {
-			fmt.Printf("**Бросок:** %s\n\n", turn.Roll)
+			fmt.Printf("**Roll:** %s\n\n", turn.Roll)
 		}
 		if turn.NpcRoll != nil {
-			fmt.Printf("**Бросок мира:** %s\n\n", turn.NpcRoll.Line)
+			fmt.Printf("**The world roll:** %s\n\n", turn.NpcRoll.Line)
 		}
 		// Применимость пунктов: структурная часть (по ходу) + мягкая (по
 		// смыслу прозы, решает судья). Показываем честно: «не применим» и
 		// «нужен судья» — разные вещи.
 		rec := turn.ToRecord("")
-		fmt.Printf("**Применимость пунктов:**\n\n")
+		fmt.Printf("**Applicability of the items:**\n\n")
 		var structural, semantic []string
 		for _, item := range rubric.Items() {
 			switch rubric.ApplicabilityOf(item, rec) {
@@ -388,13 +388,13 @@ func runDry(turns []rubric.GoldenTurn, rub *rubric.Rubric) error {
 			}
 		}
 		if len(structural) > 0 {
-			fmt.Printf("- по структуре хода: %s\n", strings.Join(structural, ", "))
+			fmt.Printf("- by the structure of the turn: %s\n", strings.Join(structural, ", "))
 		}
 		if len(semantic) > 0 {
-			fmt.Printf("- по смыслу прозы (решает LLM-судья): %s\n", strings.Join(semantic, ", "))
+			fmt.Printf("- by the sense of the prose (the LLM judge decides): %s\n", strings.Join(semantic, ", "))
 		}
 		if len(structural) == 0 && len(semantic) == 0 {
-			fmt.Printf("- (ничего)\n")
+			fmt.Printf("- (nothing)\n")
 		}
 		fmt.Println()
 	}

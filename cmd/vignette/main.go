@@ -59,7 +59,7 @@ func main() {
 		}
 		gw = g
 	case os.Getenv("MODEL") != "":
-		fmt.Fprintln(os.Stderr, "[vignette] MODEL задан, но ключ провайдера не найден — играю офлайн")
+		fmt.Fprintln(os.Stderr, "[vignette] MODEL is set but no provider key was found — playing offline")
 	}
 
 	// Сцена: живой режим + THEME → генерация (с фолбэком на фикстуру); иначе
@@ -73,7 +73,7 @@ func main() {
 		guard     vignette.Guard = vignette.KeywordGuard{}
 		narr      vignette.Narrator
 		judgeName = "KeywordJudge"
-		narrName  = "нет (офлайн)"
+		narrName  = "none (offline)"
 	)
 	if online {
 		judge = vignette.NewLLMJudge(gw) // сам откатывается на keyword при сбое
@@ -87,15 +87,15 @@ func main() {
 	defer closeRec()
 
 	// Три стартовые строки в stderr — чтобы fake-прогон не спутать с живым.
-	fmt.Fprintf(os.Stderr, "[vignette] сцена: %q · mode=%s · source=%s\n", sc.Title, sc.Mode, srcNote)
-	fmt.Fprintf(os.Stderr, "[vignette] роли: судья=%s · нарратор=%s · страж=keyword\n", judgeName, narrName)
-	fmt.Fprintf(os.Stderr, "[vignette] запись: %s\n", recPath)
+	fmt.Fprintf(os.Stderr, "[vignette] scene: %q · mode=%s · source=%s\n", sc.Title, sc.Mode, srcNote)
+	fmt.Fprintf(os.Stderr, "[vignette] roles: judge=%s · narrator=%s · guard=keyword\n", judgeName, narrName)
+	fmt.Fprintf(os.Stderr, "[vignette] recording: %s\n", recPath)
 
 	// Интро.
 	fmt.Println()
 	fmt.Println(sc.Intro)
 	fmt.Println(vignette.Position(sc, st))
-	fmt.Println("— пиши, что делаешь. :q или «выход» — закончить —")
+	fmt.Println("— write what you do. :q or \"quit\" to finish —")
 
 	in := bufio.NewScanner(os.Stdin)
 	in.Buffer(make([]byte, 0, 64*1024), 1<<20)
@@ -108,7 +108,7 @@ func main() {
 		if text == "" {
 			continue
 		}
-		if text == ":q" || strings.EqualFold(text, "выход") {
+		if text == ":q" || strings.EqualFold(text, "quit") {
 			break
 		}
 
@@ -122,7 +122,7 @@ func main() {
 		}
 		prose, nerr := vignette.Narrate(ctx, sc, st, res, narr, guard)
 		if nerr != nil {
-			fmt.Fprintf(os.Stderr, "[vignette] проза хода не удалась: %v\n", nerr)
+			fmt.Fprintf(os.Stderr, "[vignette] the prose of the turn failed: %v\n", nerr)
 		}
 		if prose != "" {
 			fmt.Println(prose)
@@ -131,12 +131,12 @@ func main() {
 		// показать отдельной строкой. Офлайн склейка уже содержит StateNote —
 		// не дублируем.
 		if online && res.StateNote != "" {
-			fmt.Println("  [положение] " + res.StateNote)
+			fmt.Println("  [position] " + res.StateNote)
 		}
 		rec.Turn(text, ruling, res, prose)
 
 		if res.Ended {
-			fmt.Println("\n— занавес —")
+			fmt.Println("\n— curtain —")
 			break
 		}
 	}
@@ -164,11 +164,11 @@ func chooseScene(ctx context.Context, gw *llm.Gateway, online bool) (*vignette.S
 		spec, tr, gerr := scenegen.Generate(ctx, gw, theme, mode)
 		switch {
 		case gerr != nil:
-			fmt.Fprintf(os.Stderr, "[vignette] генерация сорвалась (%v) — фолбэк на фикстуру\n", gerr)
+			fmt.Fprintf(os.Stderr, "[vignette] generation failed (%v) — falling back to the fixture\n", gerr)
 		default:
 			scenegen.Repair(spec)
 			if errs := scenegen.Validate(spec); len(errs) > 0 {
-				fmt.Fprintf(os.Stderr, "[vignette] сгенерированная сцена невалидна (%s) — фолбэк\n", strings.Join(errs, "; "))
+				fmt.Fprintf(os.Stderr, "[vignette] the generated scene is invalid (%s) — falling back\n", strings.Join(errs, "; "))
 			} else {
 				return vignette.FromSpec(spec), tr, fmt.Sprintf("generated THEME=%q MODE=%s", theme, mode)
 			}
@@ -206,15 +206,15 @@ func loadFixtureOrDie() (*vignette.Scene, string) {
 // Recorder.Turn это переносит.
 func openRecorder(sc *vignette.Scene, trace *scenegen.GenTrace) (*vignette.Recorder, string, func()) {
 	if err := os.MkdirAll("runs", 0o755); err != nil {
-		fmt.Fprintf(os.Stderr, "[vignette] запись отключена (%v)\n", err)
-		return nil, "(нет)", func() {}
+		fmt.Fprintf(os.Stderr, "[vignette] recording is off (%v)\n", err)
+		return nil, "(none)", func() {}
 	}
 	path := filepath.Join("runs", fmt.Sprintf("%s-%s.jsonl",
 		time.Now().UTC().Format("20060102T150405"), slug(sc.Title)))
 	f, err := os.Create(path)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "[vignette] запись отключена (%v)\n", err)
-		return nil, "(нет)", func() {}
+		fmt.Fprintf(os.Stderr, "[vignette] recording is off (%v)\n", err)
+		return nil, "(none)", func() {}
 	}
 	if trace != nil {
 		enc := json.NewEncoder(f)

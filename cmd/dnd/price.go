@@ -26,7 +26,7 @@ func ensurePrice(model string, in, out float64) error {
 		return nil
 	}
 	return fmt.Errorf(
-		"цена модели %q неизвестна: задайте -price-in и -price-out в долларах за "+
-			"миллион токенов\nцены поставщика: https://openrouter.ai/models\n"+
-			"например: -price-in 3 -price-out 15", model)
+		"the price of model %q is unknown: give -price-in and -price-out in dollars per "+
+			"million tokens\nprovider prices: https://openrouter.ai/models\n"+
+			"for example: -price-in 3 -price-out 15", model)
 }

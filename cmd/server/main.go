@@ -48,7 +48,7 @@ func main() {
 	// недогруженный каталог.
 	catalog, err := server.LoadCatalog(casesDir)
 	if err != nil {
-		log.Fatalf("каталог дел: %v", err)
+		log.Fatalf("case catalogue: %v", err)
 	}
 
 	// Character-store — пока in-memory и пустой: персонажи появляются через
@@ -71,21 +71,21 @@ func main() {
 	defer stop()
 
 	go func() {
-		log.Printf("server слушает %s (дела: %s)", addr, casesDir)
+		log.Printf("server listens on %s (cases: %s)", addr, casesDir)
 		if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("ListenAndServe: %v", err)
 		}
 	}()
 
 	<-ctx.Done()
-	log.Printf("получен сигнал останова, завершаемся")
+	log.Printf("received the stop signal, shutting down")
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	if err := httpSrv.Shutdown(shutdownCtx); err != nil {
 		log.Fatalf("graceful shutdown: %v", err)
 	}
-	log.Printf("остановлен чисто")
+	log.Printf("stopped cleanly")
 }
 
 func env(key, def string) string {
@@ -102,24 +102,24 @@ func env(key, def string) string {
 func buildManager(casesDir string) (*server.Manager, func()) {
 	narrator, parser, vjudge, sceneGen, err := buildNarrator()
 	if err != nil {
-		log.Fatalf("проза: %v", err)
+		log.Fatalf("prose: %v", err)
 	}
 
 	dsn := os.Getenv("DATABASE_URL")
 	if dsn == "" {
-		log.Printf("журнал: в памяти (DATABASE_URL не задан)")
+		log.Printf("journal: in memory (DATABASE_URL is not set)")
 		return server.NewManager(casesDir).WithNarrator(narrator).WithInterpreter(parser).WithVignetteJudge(vjudge).WithSceneGenerator(sceneGen), func() {}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	st, err := server.NewPgStore(ctx, dsn)
 	if err != nil {
-		log.Fatalf("журнал Postgres: %v", err)
+		log.Fatalf("journal: Postgres: %v", err)
 	}
 	mgr := server.NewManagerWithStore(casesDir, st).WithNarrator(narrator).WithInterpreter(parser).WithVignetteJudge(vjudge).WithSceneGenerator(sceneGen)
 	if err := mgr.WarmCache(ctx); err != nil {
-		log.Fatalf("прогрев кэша сессий: %v", err)
+		log.Fatalf("warming the session cache: %v", err)
 	}
-	log.Printf("журнал: Postgres")
+	log.Printf("journal: Postgres")
 	return mgr, func() { _ = st.Close(context.Background()) }
 }

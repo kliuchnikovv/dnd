@@ -26,7 +26,7 @@ func TestStatusOfShowsLocationAndTurn(t *testing.T) {
 	if !strings.Contains(status, "Пристань") {
 		t.Errorf("статус не показал место: %q", status)
 	}
-	if !strings.Contains(status, "ход 1") {
+	if !strings.Contains(status, "turn 1") {
 		t.Errorf("статус не показал ход: %q", status)
 	}
 }

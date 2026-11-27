@@ -111,7 +111,7 @@ func TestDispositionReachesPrompt(t *testing.T) {
 	a, f := actorWith(t, `{"move":"refuse","line":"Отойдите."}`)
 	sp, _ := SpeakerFor(g, "e_bern")
 	a.Line(context.Background(), sp, Situation{Verb: "talk_to"}, llm.Request{})
-	if !strings.Contains(f.Calls()[0].Input, "враждебное") {
+	if !strings.Contains(f.Calls()[0].Input, "hostile") {
 		t.Errorf("расположение не доехало: %q", f.Calls()[0].Input)
 	}
 }
@@ -340,7 +340,7 @@ func TestSceneOfCarriesPlaceWeatherAndCompany(t *testing.T) {
 	g := harbour(t)
 	scene := SceneOf(g, "e_bern")
 	joined := strings.Join(scene, " | ")
-	for _, want := range []string{"Место:", "Вокруг:", "Рядом:"} {
+	for _, want := range []string{"Place:", "Around:", "Nearby:"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("в обстановке нет %q: %q", want, joined)
 		}
@@ -367,10 +367,10 @@ func TestPromptSeparatesFactsFromScene(t *testing.T) {
 	}, llm.Request{})
 
 	prompt := f.Calls()[0].Input
-	if !strings.Contains(prompt, "Обстановка — об этом можно говорить свободно") {
+	if !strings.Contains(prompt, "The surroundings — about them you may speak freely") {
 		t.Errorf("обстановка не помечена как свободная: %q", prompt)
 	}
-	if !strings.Contains(prompt, "Про дело ты можешь утверждать ТОЛЬКО это") {
+	if !strings.Contains(prompt, "About the case you may assert ONLY this") {
 		t.Errorf("факты не помечены как ограниченные: %q", prompt)
 	}
 }
@@ -428,7 +428,7 @@ func TestPromptDemandsAnsweringThePlayer(t *testing.T) {
 	if !strings.Contains(sys, "Отвечай на сказанное") {
 		t.Error("в промпте нет требования отвечать на сказанное")
 	}
-	if !strings.Contains(f.Calls()[0].Input, "своими словами") {
+	if !strings.Contains(f.Calls()[0].Input, "in your own words") {
 		t.Error("в промпте нет запрета зачитывать заметку")
 	}
 	if strings.Contains(sys, "Предпочитай") {
@@ -1012,7 +1012,7 @@ func TestSecondRoundNeedsAreIgnored(t *testing.T) {
 	if m.calls != 1 || len(f.Calls()) != 2 {
 		t.Errorf("круг не один: Мастер %d, актёр %d", m.calls, len(f.Calls()))
 	}
-	if in := f.Calls()[1].Input; !strings.Contains(in, "больше не спрашивай") {
+	if in := f.Calls()[1].Input; !strings.Contains(in, "ask no more") {
 		t.Errorf("актёру не сказано, что круг закончен:\n%s", in)
 	}
 }
@@ -1222,7 +1222,7 @@ func TestStateContradictionRepairFraming(t *testing.T) {
 	if _, err := a.Line(context.Background(), sp, Situation{Verb: "talk_to"}, llm.Request{}); err != nil {
 		t.Fatal(err)
 	}
-	if in := f.Calls()[1].Input; !strings.Contains(in, "на самом деле не так") {
+	if in := f.Calls()[1].Input; !strings.Contains(in, "not actually true") {
 		t.Errorf("ремонт не назвал противоречие состоянию как таковое:\n%s", in)
 	}
 }
@@ -1329,7 +1329,7 @@ func TestPromptsForbidStageDirections(t *testing.T) {
 		t.Fatal(err)
 	}
 	line := probe["properties"].(map[string]any)["line"].(map[string]any)
-	if desc, _ := line["description"].(string); !strings.Contains(desc, "вслух") {
+	if desc, _ := line["description"].(string); !strings.Contains(desc, "words aloud") {
 		t.Errorf("в схеме не сказано, что line — только произносимое: %q", desc)
 	}
 }
@@ -1409,24 +1409,24 @@ func TestFloorSaysWhyItFellThrough(t *testing.T) {
 		{
 			name:    "модель промолчала",
 			reply:   `{"line":""}`,
-			expects: "пуст",
+			expects: "empty",
 		},
 		{
 			name:    "реплика длиннее предела",
 			reply:   `{"line":"` + strings.Repeat("а", maxLine+1) + `"}`,
-			expects: "длин",
+			expects: "longer than the limit",
 		},
 		{
 			name:    "проверка сломалась",
 			reply:   `{"line":"Ивару бы про деньги вопрос задать."}`,
 			guard:   &stubGuard{err: errors.New("шлюз закрыт")},
-			expects: "проверка",
+			expects: "leak check did not work",
 		},
 		{
 			name:    "утечка не починилась",
 			reply:   `{"line":"Ивару бы про деньги вопрос задать."}`,
 			guard:   &stubGuard{ok: false, what: "выдуманный человек"},
-			expects: "утечк",
+			expects: "leak",
 		},
 	}
 
@@ -1615,7 +1615,7 @@ func TestHolderSpeaksTheFactHeJustGaveUp(t *testing.T) {
 	if !strings.Contains(in0, "Тело сборщика податей Халдена найдено на складе у пристани") {
 		t.Errorf("факт не пришёл персонажу как то, что он сейчас говорит:\n%s", in0)
 	}
-	if !strings.Contains(in0, "СЕЙЧАС ТЫ ЭТО ГОВОРИШЬ") {
+	if !strings.Contains(in0, "YOU ARE SAYING THIS RIGHT NOW") {
 		t.Errorf("персонажу не сказано, что факт надо произнести:\n%s", in0)
 	}
 }
@@ -1706,7 +1706,7 @@ func TestFloorIsVoicedByTheCheapModel(t *testing.T) {
 	if !strings.Contains(voice.Input, "нет ли тут таверны?") {
 		t.Errorf("вопрос игрока не дошёл до озвучки:\n%s", voice.Input)
 	}
-	if !strings.Contains(voice.Input, "Кто ж его знает") {
+	if !strings.Contains(voice.Input, "Who would know") {
 		t.Errorf("смысл заглушки не дошёл до озвучки:\n%s", voice.Input)
 	}
 }
@@ -1733,7 +1733,7 @@ func TestFloorVoicingGetsNoCaseMaterial(t *testing.T) {
 // Шаблон остаётся дном под дном: озвучка — надстройка над путём сбоя, и её
 // собственный сбой не имеет права стоить игроку реплики.
 func TestFloorFallsBackToTemplate(t *testing.T) {
-	tmpl := "Кто ж его знает. Сыро только, вот и всё, что скажу."
+	tmpl := "Who would know. Just damp, that's all I'll say."
 	long := strings.Repeat("слово ", 80)
 	for _, tc := range []struct {
 		name  string
@@ -1781,7 +1781,7 @@ func TestFloorSurvivesGatewayFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != "Кто ж его знает. Сыро только, вот и всё, что скажу." {
+	if got != "Who would know. Just damp, that's all I'll say." {
 		t.Errorf("сбой озвучки не откатился к шаблону: %q", got)
 	}
 }
@@ -1801,7 +1801,7 @@ func TestFloorVoicingRejectsInventedNames(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got != "Кто ж его знает. Сыро только, вот и всё, что скажу." {
+		if got != "Who would know. Just damp, that's all I'll say." {
 			t.Errorf("выдумка прошла в озвучке дна: %q", got)
 		}
 	}
@@ -1840,7 +1840,7 @@ func TestLongLineIsTrimmedNotDiscarded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got == "Кто ж его знает. Сыро только, вот и всё, что скажу." {
+	if got == "Who would know. Just damp, that's all I'll say." {
 		t.Fatal("длинная реплика ушла в дно вместо обрезки")
 	}
 	if len([]rune(got)) > maxLine {
@@ -1863,7 +1863,7 @@ func TestUntrimmableLineFallsToFloor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != "Кто ж его знает. Сыро только, вот и всё, что скажу." {
+	if got != "Who would know. Just damp, that's all I'll say." {
 		t.Errorf("бесфразный поток не ушёл в дно: %q", got)
 	}
 }
