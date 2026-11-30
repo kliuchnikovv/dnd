@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"github.com/kliuchnikovv/dnd/core"
+	"github.com/kliuchnikovv/dnd/llm"
+	"github.com/kliuchnikovv/dnd/scope"
 	"github.com/kliuchnikovv/dnd/store"
 )
 
@@ -162,45 +164,52 @@ func contains(list []Named, id string) bool {
 
 // Render — подсказка в виде, который уходит в промпт. Компактно и стабильно:
 // нестабильный порядок обнулял бы кэш префикса.
+//
+// Каждая секция помечена своим скоупом и отдаётся только если
+// llm.Capabilities[llm.RoleIntentParser].Reads его разрешает. Раньше это
+// было дисциплиной: секции перечислялись по памяти, и секция, добавленная
+// без спроса, попадала в промпт роли, которой она не полагалась.
+//
+// Правды дела здесь нет и быть не может: для неё нет скоупа.
 func (h SceneHint) Render() string {
 	var b strings.Builder
-	b.WriteString("Node: " + h.Node + " (" + h.NodeName + ")\n")
-	b.WriteString("Present:\n")
-	for _, e := range h.Entities {
-		b.WriteString("  " + e.ID + " — " + e.Name + "\n")
+	role := llm.RoleIntentParser
+
+	section := func(s llm.ReadScope, header string, lines []string) {
+		if !scope.Has(role, s) {
+			return
+		}
+		b.WriteString(header)
+		for _, l := range lines {
+			b.WriteString(l)
+		}
 	}
+
+	section(llm.ReadScenePublic, "Node: "+h.Node+" ("+h.NodeName+")\n", nil)
+	section(llm.ReadScenePublic, "Present:\n", namedLines(h.Entities))
 	if len(h.Topics) == 0 {
-		b.WriteString("Known topics: none\n")
+		section(llm.ReadPartyKnowledge, "Known topics: none\n", nil)
 	} else {
-		b.WriteString("Known topics:\n")
-		for _, t := range h.Topics {
-			b.WriteString("  " + t.ID + " — " + t.Name + "\n")
-		}
+		section(llm.ReadPartyKnowledge, "Known topics:\n", namedLines(h.Topics))
 	}
-	if len(h.Props) > 0 {
-		b.WriteString("Details of the place — they can be examined and searched:\n")
-		for _, p := range h.Props {
-			b.WriteString("  " + p.ID + " — " + p.Name + "\n")
-		}
-	}
+	section(llm.ReadScenePublic, "Details of the place — they can be examined and searched:\n", namedLines(h.Props))
 	// Заголовок был «Проходы» — со смежностью, отменённой этой веткой: список
 	// теперь про знание места, а не про то, куда ведёт граф.
-	b.WriteString("Known places:\n")
-	for _, n := range h.Reachable {
-		b.WriteString("  " + n.ID + " — " + n.Name + "\n")
-	}
-	if len(h.Tools) > 0 {
-		b.WriteString("Can be applied:\n")
-		for _, tool := range h.Tools {
-			b.WriteString("  " + tool.ID + " — " + tool.Name + "\n")
-		}
-	}
-	if len(h.Carried) > 0 {
-		b.WriteString("Carried (this can be presented):\n")
-		for _, item := range h.Carried {
-			b.WriteString("  " + item.ID + " — " + item.Name + "\n")
-		}
-	}
+	section(llm.ReadScenePublic, "Known places:\n", namedLines(h.Reachable))
+	section(llm.ReadCarriedItems, "Can be applied:\n", namedLines(h.Tools))
+	section(llm.ReadCarriedItems, "Carried (this can be presented):\n", namedLines(h.Carried))
 	b.WriteString(h.Talk.render())
 	return b.String()
+}
+
+// namedLines — строки списка «id — имя», по одной на элемент.
+func namedLines(items []Named) []string {
+	if len(items) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(items))
+	for _, it := range items {
+		out = append(out, "  "+it.ID+" — "+it.Name+"\n")
+	}
+	return out
 }

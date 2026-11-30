@@ -22,6 +22,7 @@ import (
 	"github.com/kliuchnikovv/dnd/llm"
 	"github.com/kliuchnikovv/dnd/master"
 	"github.com/kliuchnikovv/dnd/propose"
+	"github.com/kliuchnikovv/dnd/scope"
 	"github.com/kliuchnikovv/dnd/store"
 )
 
@@ -769,24 +770,47 @@ func template(m Move, sit Situation) string {
 	}
 }
 
+// AllowedMaterialFor — the material of the actor role, exposed for the tests
+// that check the read scope.
+//
+// The scope check lives in the e2e suite because it is a property of the
+// boundary, not of this package: it narrows the registry and watches the
+// material shrink. Exporting the assembly here is the price of that — the
+// alternative is a test that only proves the current scope is in force, which
+// proves nothing.
+func AllowedMaterialFor(s Speaker, sit Situation) []string {
+	return allowedMaterial(s, sit, "")
+}
+
 // allowedMaterial — everything the line is permitted to draw on.
+//
+// The material is assembled TAGGED by scope, and the filter is the registry:
+// what the actor gets is what llm.Capabilities[llm.RoleActor].Reads allows.
+// The scope of the case truth and of facts unknown to the party is absent
+// here by construction — there is no ReadScope for them, so they cannot be
+// assembled at all.
+//
+// This used to be a discipline rather than a mechanism: the material was
+// assembled by hand and the scope was checked by a test elsewhere. A new
+// field could widen the actor's knowledge and only a playthrough would say
+// so. Now a field without a scope cannot be added to this list — the type
+// demands one, and the filter drops what the registry does not allow.
 func allowedMaterial(s Speaker, sit Situation, factID string) []string {
-	out := []string{s.Name, s.Voice}
+	var m scope.Material
+	// The character's own name and voice: not a scope, but the character's
+	// identity — it is in every scope's material and cannot be read otherwise.
+	m.Add(llm.ReadOwnDossier, s.Name)
+	m.Add(llm.ReadOwnDossier, s.Voice)
 	// Setting is always allowed: it's visible and cannot be invented.
-	out = append(out, sit.Scene...)
-	// The world seed is authored text, not the character's invention.
-	if sit.Setting != "" {
-		out = append(out, sit.Setting)
-	}
-	if sit.Life != "" {
-		out = append(out, sit.Life)
-	}
+	m.AddAll(llm.ReadScenePublic, sit.Scene...)
+	m.Add(llm.ReadAuthoredFlavour, sit.Setting)
+	m.Add(llm.ReadOwnDossier, sit.Life)
 	// Canon and what the Master decided are truths about the world, not invention.
 	for _, c := range sit.Canon {
-		out = append(out, c.Topic+": "+c.Text)
+		m.Add(llm.ReadWorldCanon, c.Topic+": "+c.Text)
 	}
 	for _, gr := range sit.Grants {
-		out = append(out, gr.Topic+": "+gr.Answer)
+		m.Add(llm.ReadMasterGrants, gr.Topic+": "+gr.Answer)
 	}
 	// What the character said in THIS conversation is already their words, not
 	// fabrication: the design explicitly says they remember the conversation, and
@@ -799,30 +823,28 @@ func allowedMaterial(s Speaker, sit Situation, factID string) []string {
 	// invented person becomes valid material.
 	for _, e := range sit.History {
 		if e.Reply != "" {
-			out = append(out, e.Reply)
+			m.Add(llm.ReadOwnDossier, e.Reply)
 		}
 	}
 	for _, t := range sit.Talks {
-		out = append(out, t.Note)
+		m.Add(llm.ReadOwnDossier, t.Note)
 	}
 	// Roads to adjacent places are always allowed: the village layout is public,
 	// it's geography, not case facts. Without this the guard rejected
 	// "straight down the gangway to the second bollard, where the coils are" as
 	// fabrication — exactly the line told_place exists for.
 	for _, r := range sit.Roads {
-		out = append(out, r.Text)
+		m.Add(llm.ReadScenePublic, r.Text)
 	}
-	out = append(out, sit.Threads...)
-	out = append(out, sit.Wants...)
-	if sit.PlayerText != "" {
-		out = append(out, sit.PlayerText)
-	}
+	m.AddAll(llm.ReadOwnDossier, sit.Threads...)
+	m.AddAll(llm.ReadOwnDossier, sit.Wants...)
+	m.Add(llm.ReadPlayerInput, sit.PlayerText)
 	for _, k := range sit.Known {
 		if factID == "" || k.ID == factID {
-			out = append(out, k.Text)
+			m.Add(llm.ReadPartyKnowledge, k.Text)
 		}
 	}
-	return out
+	return scope.Select(llm.RoleActor, m)
 }
 
 func schemaJSON(talks []Topic, roads []Known) string {

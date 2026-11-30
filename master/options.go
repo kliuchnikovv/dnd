@@ -66,7 +66,11 @@ func (m *Master) Options(ctx context.Context, w World, opts []Option,
 		}
 		b.WriteString("  " + kind + ": " + o.Text + "\n")
 	}
-	w.render(&b)
+	// Набор вариантов собран ровно из того, что роль озвучки вправе читать
+	// (llm.Capabilities[llm.RoleOptions].Reads): сцена, знание парти, носимое.
+	// Называть то, чего роль не читает, — значит лить в промпт материал,
+	// которого там быть не должно.
+	w.render(&b, llm.RoleOptions)
 	b.WriteString(fmt.Sprintf("\nReturn EXACTLY %d lines, one per option, in the same order.\n",
 		len(opts)))
 	req.Input = b.String()

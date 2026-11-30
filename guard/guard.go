@@ -164,6 +164,13 @@ func (g *Guard) Check(ctx context.Context, line string, material, state []string
 			b.WriteString("  - " + m + "\n")
 		}
 	}
+	// Материал пришёл уже отфильтрованным по скоупу актёра (scope.Select), и
+	// скоуп стражей шире: он видит ровно то же, что видел актёр, плюс саму
+	// проверяемую реплику. Ничего дособирать не нужно — и нельзя: всё, что
+	// не в материале, стражем не проверяется.
+	//
+	// Строка реплики — отдельный скоуп (ReadCandidateLine): её проверка и
+	// есть работа стражей.
 	if hasContent(state) {
 		b.WriteString("\nThe established state (it cannot be contradicted):\n")
 		for _, s := range state {
