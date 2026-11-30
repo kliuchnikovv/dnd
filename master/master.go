@@ -32,6 +32,7 @@ import (
 
 	"github.com/kliuchnikovv/dnd/guard"
 	"github.com/kliuchnikovv/dnd/llm"
+	"github.com/kliuchnikovv/dnd/scope"
 	"github.com/kliuchnikovv/dnd/store"
 )
 
@@ -66,11 +67,16 @@ type World struct {
 	Speaker *Speaker
 }
 
-func (w World) render(b *strings.Builder) {
-	if strings.TrimSpace(w.Setting) != "" {
+// render — сцена и сеттинг, если роль их читает.
+//
+// Скоупы берутся из реестра: роль, которой не полагается сеттинг, не
+// получает его. Раньше это было дисциплиной — «сеттинг читают Мастер и
+// актёр», записанной в комментарии, а не в коде.
+func (w World) render(b *strings.Builder, role llm.Role) {
+	if scope.Has(role, llm.ReadAuthoredFlavour) && strings.TrimSpace(w.Setting) != "" {
 		b.WriteString("\nThe world in which this happens:\n" + w.Setting + "\n")
 	}
-	if len(w.Scene) > 0 {
+	if scope.Has(role, llm.ReadScenePublic) && len(w.Scene) > 0 {
 		b.WriteString("\nScene:\n")
 		for _, s := range w.Scene {
 			b.WriteString("  " + s + "\n")
@@ -393,7 +399,7 @@ func (m *Master) Refuse(ctx context.Context, refusal string, w World,
 	var b strings.Builder
 	b.WriteString("The world did not accept this, and here is why — say the same in your own words:\n  " +
 		refusal + "\n")
-	w.render(&b)
+	w.render(&b, llm.RoleNarrator)
 	req.Input = b.String()
 
 	resp, err := m.gw.Do(ctx, req)
@@ -461,7 +467,7 @@ func (m *Master) Grant(ctx context.Context, needs []string, canon []CanonFact,
 			b.WriteString("  - " + c.Topic + ": " + c.Text + "\n")
 		}
 	}
-	w.render(&b)
+	w.render(&b, llm.RoleNarrator)
 	req.Input = b.String()
 
 	resp, err := m.gw.Do(ctx, req)
@@ -591,7 +597,7 @@ func (m *Master) narrateRequest(kind Kind, frame string, w World,
 			"did by the player themselves.\n\n")
 	}
 	b.WriteString("The author's frame — it is the main thing, do not contradict it:\n" + frame + "\n")
-	w.render(&b)
+	w.render(&b, llm.RoleNarrator)
 	if len(outcome) > 0 {
 		b.WriteString("\nWhat just happened:\n")
 		for _, o := range outcome {
@@ -662,16 +668,26 @@ func (m *Master) checked(ctx context.Context, kind Kind, frame string, w World,
 }
 
 // proseMaterial — на что прозе разрешено опираться: авторская рамка, сцена,
-// сеттинг и механический исход. Правды дела и неизвестных парти фактов тут нет —
-// read-scope Мастера тот же, что в промпте.
+// сеттинг и механический исход.
+//
+// Материал собирается С ТЕГОМ СКОУПА и фильтруется реестром: что попадёт в
+// промпт, решает llm.Capabilities[llm.RoleNarrator].Reads, а не порядок
+// строк здесь. Правды дела в этом списке нет — для неё нет и скоупа, так
+// что её нельзя собрать даже случайно.
+// ProseMaterialFor — the material of the narrator role, exposed for the tests
+// that check the read scope. See actor.AllowedMaterialFor for why this is
+// exported.
+func ProseMaterialFor(frame string, w World, outcome []string) []string {
+	return proseMaterial(frame, w, outcome)
+}
+
 func proseMaterial(frame string, w World, outcome []string) []string {
-	out := []string{frame}
-	out = append(out, w.Scene...)
-	if strings.TrimSpace(w.Setting) != "" {
-		out = append(out, w.Setting)
-	}
-	out = append(out, outcome...)
-	return out
+	var m scope.Material
+	m.Add(llm.ReadAuthoredFlavour, frame)
+	m.AddAll(llm.ReadScenePublic, w.Scene...)
+	m.Add(llm.ReadAuthoredFlavour, w.Setting)
+	m.AddAll(llm.ReadMechanicalOutcome, outcome...)
+	return scope.Select(llm.RoleNarrator, m)
 }
 
 func grantSchema() string {
