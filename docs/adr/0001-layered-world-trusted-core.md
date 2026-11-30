@@ -200,6 +200,15 @@ through the capability gate, and the core records it. Whether the world takes
 it is the worker's judgement, and the worker may refuse it for reasons the
 core knows nothing about.
 
+**The read scope is now enforced, not asserted.** The capability registry
+declared what each role may read, and the guarantee lived in the test suite
+and in the discipline of whoever wrote the prompt. The material is now
+assembled TAGGED by scope and filtered through the registry before it reaches
+the prompt, so a role cannot be handed a fact its scope does not allow. This
+matters for the world layer in particular: the worker reads the shared world,
+and its authority over that world rests on the same boundary as everything
+else — enforced rather than observed.
+
 Two guards hold the shape: the border test includes the world package (and
 caught the first draft of the projection writing the canon table directly —
 the write goes through the store, where the first-answer rule lives), and a

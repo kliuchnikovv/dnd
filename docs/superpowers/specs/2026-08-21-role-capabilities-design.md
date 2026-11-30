@@ -92,6 +92,33 @@ environment. Here the scope is a **contract and verifiable negative
 invariants**, and the callers (actor/narrator/parser) are brought to read
 strictly from the accessors of their scope.
 
+### 5.1 The runtime enforcement (done later)
+
+The separate work above was done: the `scope` package holds material TAGGED
+by scope, and `scope.Select(role, material)` is what a role gets. The actor's
+material, the narrator's prose material and the intent hint's sections are all
+built through it.
+
+Three things follow, and they are the reason it was worth doing:
+
+- a piece of material without a scope cannot be added, because the type
+  demands one — so a new field cannot widen a role's knowledge merely by
+  joining a list;
+- a role that is not declared reads nothing, the same rule the proposal side
+  always had;
+- the scope of the case truth stays absent by construction: there is no
+  ReadScope constant for it, so material of that kind cannot be assembled at
+  all.
+
+The test that matters is the counterfactual: narrow a role's scope in the
+registry and watch the material shrink. A test that only confirms the current
+scope is in force proves nothing.
+
+The scope package may not become a second truth: it holds no registry of its
+own, does not depend on the domain, and writes nothing. The architecture tests
+hold all three by parsing the source, so a call in a comment cannot pass for
+one.
+
 ## 6. Invariants
 
 1. The registry is the single truth about powers; `MutatesState`/`RequiresStrictOutput`
@@ -110,6 +137,7 @@ Present: the capability registry (read scope + proposal kind), the derivation
 of `RequiresStrictOutput`, the router's filter by the registry, the completeness
 and boundary tests, bringing the existing callers to reading by scope.
 
-Intentionally absent (comes with the core's mutation API): runtime-enforcement of
-the read scope via accessors; the working paths of canon proposal by the
-narrator/curator; the world worker; the closed set of mutation types itself.
+Intentionally absent (comes with the core's mutation API): the working paths of
+canon proposal by the narrator/curator; the closed set of mutation types
+itself. The runtime enforcement of the read scope is no longer absent — see
+§5.1. The world worker arrived too, with the world layer (ADR-0001).

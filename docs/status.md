@@ -1,12 +1,13 @@
 # Project Status
 
-Date: 2026-11-27
+Date: 2026-11-30
 Branch: `docs/readme-license`. The code is translated into English — the comments,
 the prompts, the player-facing strings and the documents — while the game content
 (case data, the golden transcripts, the vignette scenes) stays Russian, because
 that is the material the game is made of. The world layer (ADR-0001) is
 implemented: the worker, the world store, the curator and the projection into the
-next turn.
+next turn. The read scope is enforced at runtime too: the prompt is assembled
+from the capability registry, not checked against it after the fact.
 Tests: 1211 test functions, `go test ./...` is green across the board, `go vet`
 and `gofmt` are clean, `go test -race ./tui ./core ./cli` is clean.
 The client's own suite: 94 tests in 21 suites, green.
@@ -198,6 +199,20 @@ reach it, or the layer between turns would be reachable from inside a turn.
   wiring or into the list of unused roles with a reason. Earlier the list was
   kept by hand, and that was not enough: the chat-mode role was invoked without a
   route, breaking not a single test.
+- **The read scope is enforced by the way the prompt is built.** The capability
+  registry declares what each role may read, and the material is assembled
+  TAGGED by scope and filtered through the registry before it reaches the
+  prompt. A piece of material without a scope cannot be added, because the type
+  demands one — so a new field cannot widen a role's knowledge merely by
+  joining a list. A role that is not declared reads nothing: the registry's
+  silence means "reads nothing", the same rule the proposal side always had.
+  The test that matters is the counterfactual: it narrows a role's scope and
+  watches the material shrink. A test that only confirms the current scope is
+  in force proves nothing.
+- **The scope package may not become a second truth.** It holds no registry of
+  its own, does not depend on the domain, and writes nothing — the
+  architecture tests hold all three by parsing the source, so a call in a
+  comment cannot pass for one.
 - **The core is the only authority on "allowed".** `Game.Check` answers whether
   the world permits an action, and changes NOTHING; `Apply` goes through it too,
   so no second source of truth appears. The tests require both: identical
@@ -484,9 +499,6 @@ A live measurement of the guard thresholds (needs a key):
   needs, including its own line in the transcript and a live refusal, and that
   will become an honest check of blind solvability by a live player, and not by
   me following the collected path.
-- **Runtime read-scope on top of the boundary.** The capability registry
-  declares what a role reads; for now it is checked by tests and by eye, not by
-  assembling the prompt. The basis for the check is the same boundary.
 - **Canon in the replay.** Right now reproduction without models gives a world
   without ambient canon: the verdicts are in the audit, the effects are not in
   the command journal. The decision — to record what was applied as an event, or
