@@ -113,4 +113,6 @@ func DCOfIntent(in core.Intent, view core.SceneView) int {
 
 func init() {
 	core.RegisterRuleset(core.RulesetDND5e, func() core.RuleSystem { return New() })
+	// The archetype catalogue is registered alongside the factory — see
+	// archetypes.go.
 }

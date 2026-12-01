@@ -1,0 +1,122 @@
+package server
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+
+	"github.com/google/uuid"
+
+	"github.com/kliuchnikovv/dnd/core"
+	"github.com/kliuchnikovv/dnd/store"
+)
+
+// Characters are created on the server, not on the device.
+//
+// The sheet is the rule's own language — fivee's ability scores, the
+// threshold's four attributes — and a client that built one would be
+// computing a rule the server then has to parse. The client picks an
+// archetype by id and shows what the server says about it; the server
+// resolves the id against the catalogue the ruleset publishes and keeps the
+// sheet.
+//
+// The device used to keep the character in its own storage and send only the
+// id, which the server had never heard of: the session could not start. Now
+// the character lives where the session is created.
+
+// createCharacterRequest — the body of POST /characters.
+//
+// The archetype is an id, not a sheet. A sheet in the request would be a
+// client deciding what a character is, and the server would have to trust it.
+type createCharacterRequest struct {
+	Name      string `json:"name"`
+	Ruleset   string `json:"ruleset"`
+	Archetype string `json:"archetype"`
+}
+
+// characterResponse — what the client gets back: the id it will send with
+// the session, and what it needs to show the character.
+type characterResponse struct {
+	ID        string          `json:"id"`
+	Name      string          `json:"name"`
+	Ruleset   string          `json:"ruleset"`
+	Archetype string          `json:"archetype"`
+	Stats     []core.Stat     `json:"stats"`
+	Tags      []string        `json:"tags"`
+	Sheet     json.RawMessage `json:"sheet,omitempty"`
+}
+
+// handleCreateCharacter — POST /characters: создать персонажа.
+//
+// Требования: правило, у которого есть каталог архетипов, и архетип из
+// него. Имя — для показа, а не для выбора: лист определяется архетипом.
+func (s *Server) handleCreateCharacter(w http.ResponseWriter, r *http.Request) {
+	if s.characters == nil {
+		writeError(w, http.StatusBadRequest, "the character store is not wired")
+		return
+	}
+	var req createCharacterRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "the request body did not parse")
+		return
+	}
+	ruleset := core.RulesetKind(req.Ruleset)
+	if ruleset == "" {
+		writeError(w, http.StatusBadRequest, "ruleset is required")
+		return
+	}
+	if req.Archetype == "" {
+		writeError(w, http.StatusBadRequest, "archetype is required")
+		return
+	}
+	arch, ok := core.ArchetypeByID(ruleset, req.Archetype)
+	if !ok {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf(
+			"unknown archetype %q for the ruleset %q", req.Archetype, req.Ruleset))
+		return
+	}
+	name := req.Name
+	if name == "" {
+		name = arch.Name
+	}
+	ch := &store.Character{
+		ID:      store.CharacterID(uuid.NewString()),
+		Sheet:   arch.Sheet,
+		Ruleset: req.Ruleset,
+		// Grit — запас прочности. Пять: у человека он есть, у следователя
+		// тоже, и разница между ними — в листе, а не в запасе.
+		Grit: defaultGrit,
+	}
+	s.characters.Save(ch)
+	writeJSON(w, http.StatusOK, characterResponse{
+		ID:        string(ch.ID),
+		Name:      name,
+		Ruleset:   ch.Ruleset,
+		Archetype: arch.ID,
+		Stats:     arch.Stats,
+		Tags:      arch.Tags,
+		Sheet:     arch.Sheet,
+	})
+}
+
+// defaultGrit — запас прочности нового персонажа.
+//
+// Пять — как у человека из дела: ядро ставит три по умолчанию, но
+// персонаж, созданный игроком, начинает с пяти.
+const defaultGrit = 5
+
+// handleListArchetypes — GET /rulesets/{kind}/archetypes: каталог
+// архетипов правила.
+//
+// Экран создания персонажа берёт его отсюда, а не из своей фикстуры: список
+// архетипов и лист, который из него получится, — одно и то же знание, и
+// разойтись они не должны.
+func (s *Server) handleListArchetypes(w http.ResponseWriter, r *http.Request) {
+	kind := core.RulesetKind(r.PathValue("kind"))
+	c, ok := core.Catalogue(kind)
+	if !ok {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("the ruleset %q has no archetypes", kind))
+		return
+	}
+	writeJSON(w, http.StatusOK, c)
+}
