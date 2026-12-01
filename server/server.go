@@ -8,6 +8,11 @@ import (
 
 	"github.com/kliuchnikovv/dnd/auth"
 	"github.com/kliuchnikovv/dnd/core"
+	// Правила регистрируют себя через init(): без этих импортов в процессе
+	// нет ни систем правил, ни каталогов архетипов, и POST /characters сказал
+	// бы «unknown archetype» на законном выборе.
+	_ "github.com/kliuchnikovv/dnd/rules/dnd5e"
+	_ "github.com/kliuchnikovv/dnd/rules/threshold"
 )
 
 // Server — HTTP-грань транспорта: health для Railway и старт сессии. Всё
@@ -63,6 +68,8 @@ func New(mgr *Manager, opts ...Option) *Server {
 	if s.auth != nil {
 		s.mux.HandleFunc("POST /sessions", s.requireAuth(s.handleCreateSession))
 		s.mux.HandleFunc("GET /sessions", s.requireAuth(s.handleListSessions))
+		s.mux.HandleFunc("POST /characters", s.requireAuth(s.handleCreateCharacter))
+		s.mux.HandleFunc("GET /rulesets/{kind}/archetypes", s.handleListArchetypes)
 		s.mux.HandleFunc("POST /vignette/from-theme", s.requireAuth(s.handleCreateVignetteFromTheme))
 		s.mux.HandleFunc("POST /auth/google", s.handleGoogleLogin)
 		s.mux.HandleFunc("POST /auth/refresh", s.handleRefresh)
@@ -71,6 +78,8 @@ func New(mgr *Manager, opts ...Option) *Server {
 	} else {
 		s.mux.HandleFunc("POST /sessions", s.handleCreateSession)
 		s.mux.HandleFunc("POST /vignette/from-theme", s.handleCreateVignetteFromTheme)
+		s.mux.HandleFunc("POST /characters", s.handleCreateCharacter)
+		s.mux.HandleFunc("GET /rulesets/{kind}/archetypes", s.handleListArchetypes)
 	}
 	if s.catalog != nil {
 		s.mux.HandleFunc("GET /cases", s.catalog.HandleList)
