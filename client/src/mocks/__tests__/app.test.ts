@@ -1,39 +1,26 @@
-import { rulesets, thresholdCreation, dnd5eCreation, vignetteCreation } from '../app';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 
-describe('rulesets', () => {
-  it('содержит все три ruleset и в ожидаемом порядке', () => {
-    expect(rulesets).toEqual([thresholdCreation, dnd5eCreation, vignetteCreation]);
+// The archetype catalogue lives with the ruleset on the server
+// (GET /rulesets/{kind}/archetypes). It used to be kept here as a mock
+// fixture, and a copy of a catalogue is a catalogue that drifts: the list of
+// archetypes and the sheet that comes out of them are one and the same
+// knowledge, and the two must not disagree.
+//
+// The guard below is the point of the move: the client must not grow a
+// second copy back.
+
+describe('the mock fixtures', () => {
+  it('не содержат каталога архетипов — он живёт с правилом на сервере', () => {
+    const src = readFileSync(join(__dirname, '..', 'app.ts'), 'utf8');
+    expect(src).not.toMatch(/export const (thresholdCreation|dnd5eCreation|vignetteCreation)/);
+    expect(src).not.toMatch(/export const rulesets\b/);
   });
 
-  it('каждый ruleset и каждый архетип имеют валидную форму', () => {
-    for (const ruleset of rulesets) {
-      expect(typeof ruleset.ruleName).toBe('string');
-      expect(ruleset.ruleName.length).toBeGreaterThan(0);
-      expect(ruleset.archetypes.length).toBeGreaterThan(0);
-
-      for (const archetype of ruleset.archetypes) {
-        expect(archetype.name.length).toBeGreaterThan(0);
-        expect(archetype.id.length).toBeGreaterThan(0);
-        expect(archetype.blurb.length).toBeGreaterThan(0);
-        // Виньетка — единственный ruleset без статов (лист не читается,
-        // мерка идёт по действию, ADR-0009). Для остальных проверяем.
-        if (ruleset !== vignetteCreation) {
-          expect(archetype.stats.length).toBeGreaterThan(0);
-        }
-        expect(archetype.tags.length).toBeGreaterThan(0);
-        expect(archetype.token.length).toBeGreaterThan(0);
-      }
-    }
-  });
-
-  it('dnd5eCreation: 4 архетипа с полным набором из шести D&D-статов', () => {
-    expect(dnd5eCreation.archetypes).toHaveLength(4);
-    const ids = dnd5eCreation.archetypes.map((a) => a.id).sort();
-    expect(ids).toEqual(['cleric', 'fighter', 'ranger', 'rogue']);
-
-    for (const archetype of dnd5eCreation.archetypes) {
-      const labels = archetype.stats.map((s) => s.label).sort();
-      expect(labels).toEqual(['Cha', 'Con', 'Dex', 'Int', 'Str', 'Wis']);
-    }
+  it('не содержат листа персонажа — его собирает правило', () => {
+    const src = readFileSync(join(__dirname, '..', 'app.ts'), 'utf8');
+    // Лист — язык правила (характеристики fivee, четыре атрибута «Порога»).
+    // Клиент его не читает и не пишет.
+    expect(src).not.toMatch(/max_hp|"attrs"|"str":\s*\d/);
   });
 });

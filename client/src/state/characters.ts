@@ -1,31 +1,37 @@
 import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as Crypto from 'expo-crypto';
+
+import { Character, Stat } from '../net/charactersClient';
 
 // Ruleset — код правила, которым создан персонаж. Определяет, какой набор
-// архетипов/статов показывать (см. client/src/mocks/app.ts: rulesets).
+// архетипов показывать (каталог приходит с сервера — см. net/charactersClient).
 // "vignette" — виньеточный трек (ADR-0009): лист персонажа не читается,
 // ruleset тут — просто гейт совместимости персонаж↔дело на POST /sessions
 // (см. server/server.go: handleCreateSession).
 export type Ruleset = 'threshold' | 'dnd5e' | 'vignette';
 
-// CharacterRecord — минимальная запись персонажа на клиенте: только то, что
-// нужно для выбора при старте сессии (POST /sessions {case_id, character_id}).
-// Полную модель листа персонажа сервер отдаёт по character_id отдельно.
+// CharacterRecord — персонаж на клиенте.
+//
+// Идёт от сервера: персонажа создаёт POST /characters, и его id — тот самый,
+// который сервер примет в POST /sessions. Клиент сохраняет запись, чтобы
+// список персонажей пережил перезапуск, но не придумывает id сам: тот, кто
+// придумал бы, и придумал бы тот, о котором сервер не слышал.
 export type CharacterRecord = {
   id: string;
   name: string;
   ruleset: Ruleset;
   archetypeId: string;
+  stats: Stat[];
+  tags: string[];
 };
 
 const STORAGE_KEY = 'dnd.characters.v1';
 
 interface CharactersState {
   characters: CharacterRecord[];
-  // add — создаёт персонажа, сохраняет в AsyncStorage и добавляет в стор.
-  add: (name: string, ruleset: Ruleset, archetypeId: string) => Promise<CharacterRecord>;
-  // getById — синхронный поиск по уже загрученному списку (без обращения к хранилищу).
+  // add — записывает персонажа, созданного сервером, в стор и в хранилище.
+  add: (c: Character) => Promise<CharacterRecord>;
+  // getById — синхронный поиск по уже загруженному списку (без обращения к хранилищу).
   getById: (id: string) => CharacterRecord | undefined;
   // hydrate — загружает сохранённых персонажей из AsyncStorage при старте приложения.
   hydrate: () => Promise<void>;
@@ -38,12 +44,14 @@ async function persist(characters: CharacterRecord[]): Promise<void> {
 export const useCharacters = create<CharactersState>((set, get) => ({
   characters: [],
 
-  async add(name, ruleset, archetypeId) {
+  async add(c) {
     const character: CharacterRecord = {
-      id: Crypto.randomUUID(),
-      name,
-      ruleset,
-      archetypeId,
+      id: c.id,
+      name: c.name,
+      ruleset: c.ruleset as Ruleset,
+      archetypeId: c.archetype,
+      stats: c.stats ?? [],
+      tags: c.tags ?? [],
     };
     const next = [...get().characters, character];
     set({ characters: next });

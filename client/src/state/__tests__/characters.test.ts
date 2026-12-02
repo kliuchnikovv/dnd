@@ -2,11 +2,6 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
 
-let mockUuidCounter = 0;
-jest.mock('expo-crypto', () => ({
-  randomUUID: jest.fn(() => `uuid-${++mockUuidCounter}`),
-}));
-
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCharacters } from '../characters';
 
@@ -14,13 +9,14 @@ describe('useCharacters', () => {
   beforeEach(async () => {
     await AsyncStorage.clear();
     useCharacters.setState({ characters: [] });
-    mockUuidCounter = 0;
   });
 
-  it('add: создаёт персонажа, добавляет в стор и сохраняет в AsyncStorage', async () => {
-    const character = await useCharacters.getState().add('Аня', 'threshold', 'a.inspector');
-    expect(character).toMatchObject({ name: 'Аня', ruleset: 'threshold', archetypeId: 'a.inspector' });
-    expect(character.id).toBeTruthy();
+  it('add: записывает персонажа, созданного сервером, в стор и в AsyncStorage', async () => {
+    const character = await useCharacters.getState().add({
+      id: 'chr_1', name: 'Аня', ruleset: 'threshold', archetype: 'a.inspector',
+      stats: [{ label: 'внимание', value: 3 }], tags: ['архив'],
+    });
+    expect(character).toMatchObject({ id: 'chr_1', name: 'Аня', ruleset: 'threshold', archetypeId: 'a.inspector' });
     expect(useCharacters.getState().characters).toHaveLength(1);
 
     const raw = await AsyncStorage.getItem('dnd.characters.v1');
@@ -28,13 +24,19 @@ describe('useCharacters', () => {
   });
 
   it('getById: находит по id, undefined для неизвестного', async () => {
-    const character = await useCharacters.getState().add('Борис', 'dnd5e', 'fighter');
+    const character = await useCharacters.getState().add({
+      id: 'chr_2', name: 'Борис', ruleset: 'dnd5e', archetype: 'fighter',
+      stats: [], tags: [],
+    });
     expect(useCharacters.getState().getById(character.id)).toEqual(character);
     expect(useCharacters.getState().getById('missing')).toBeUndefined();
   });
 
   it('hydrate: восстанавливает список из AsyncStorage после рестарта', async () => {
-    await useCharacters.getState().add('Виктор', 'threshold', 'a.tracker');
+    await useCharacters.getState().add({
+      id: 'chr_3', name: 'Виктор', ruleset: 'threshold', archetype: 'a.tracker',
+      stats: [], tags: [],
+    });
 
     // Эмулируем перезапуск приложения: сбрасываем in-memory стор, но не хранилище.
     useCharacters.setState({ characters: [] });

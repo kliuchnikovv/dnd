@@ -58,8 +58,8 @@ describe('SessionSelectScreen', () => {
         ]);
         useCharacters.setState({
             characters: [
-                { id: 'chr_threshold', name: 'Аня', ruleset: 'threshold', archetypeId: 'a.inspector' },
-                { id: 'chr_dnd5e', name: 'Борис', ruleset: 'dnd5e', archetypeId: 'rogue' },
+                { id: 'chr_threshold', name: 'Аня', ruleset: 'threshold', archetypeId: 'a.inspector', stats: [], tags: [] },
+                { id: 'chr_dnd5e', name: 'Борис', ruleset: 'dnd5e', archetypeId: 'rogue', stats: [], tags: [] },
             ],
         });
     });
@@ -102,7 +102,7 @@ describe('SessionSelectScreen', () => {
         ]);
         useCharacters.setState({
             characters: [
-                { id: 'chr_vig', name: 'Тень', ruleset: 'vignette', archetypeId: 'a.witness' },
+                { id: 'chr_vig', name: 'Тень', ruleset: 'vignette', archetypeId: 'a.witness', stats: [], tags: [] },
             ],
         });
         const onPick = jest.fn();

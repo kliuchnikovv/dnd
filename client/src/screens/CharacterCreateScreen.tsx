@@ -1,27 +1,47 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Card, Text } from '@genie/ds';
 import { useTheme } from '../theme/ThemeContext';
-import { Archetype, RulesetCreation, dnd5eCreation, rulesets, vignetteCreation } from '../mocks/app';
+import { Archetype, ArchetypeCatalogue, createCharacter, listArchetypes } from '../net/charactersClient';
 import { Ruleset, useCharacters } from '../state/characters';
+import { secureTokenStore } from '../auth/tokenStore';
 
-// Character creation (14a, wizard) — a warm onboarding, not a "D&D sheet". Now three
-// steps: first the ruleset (thresholdCreation / dnd5eCreation from rulesets —
-// mocks/app.ts), then an archetype from the chosen ruleset's catalogue, then the name.
-// Saving goes through useCharacters().add — the character lands in the local store
-// (zustand + async-storage), not just on this screen.
+// Character creation (14a, wizard) — a warm onboarding, not a "D&D sheet".
+// Three steps: first the ruleset, then an archetype from that rule's
+// catalogue, then the name.
+//
+// The catalogue comes from the SERVER, not from a fixture here: the list of
+// archetypes and the sheet that comes out of them are one and the same
+// knowledge, and the two must not drift apart. The character is made on the
+// server too — the sheet is the rule's own language, and the client does not
+// speak it.
+//
+// Without a server the screen cannot offer a character: there is no
+// catalogue to read and no id the server would accept. That is honest —
+// the offline path is the mock fixtures, which play a finished game, not one
+// being created.
+
+const RULESETS: { code: Ruleset; label: string }[] = [
+    { code: 'threshold', label: 'Threshold' },
+    { code: 'dnd5e', label: 'D&D 5e' },
+];
+
 export const CharacterCreateScreen: React.FC = () => {
     const { descriptor: theme } = useTheme();
     const c = theme.colors;
     const insets = useSafeAreaInsets();
     const add = useCharacters((s) => s.add);
 
-    const [pickedRuleset, setPickedRuleset] = useState<RulesetCreation | null>(null);
+    const [pickedRuleset, setPickedRuleset] = useState<Ruleset | null>(null);
+    const [catalogue, setCatalogue] = useState<ArchetypeCatalogue | null>(null);
+    const [catalogueError, setCatalogueError] = useState<string | null>(null);
+    const [loadingCatalogue, setLoadingCatalogue] = useState(false);
     const [pickedArchetype, setPickedArchetype] = useState<string | null>(null);
     const [name, setName] = useState('');
     const [saving, setSaving] = useState(false);
+    const [error, setError] = useState<string | null>(null);
 
     // The step is derived from the selection, not stored on its own — the map cannot
     // fall out of sync with a "step on its own, choice on its own" split.
@@ -29,27 +49,53 @@ export const CharacterCreateScreen: React.FC = () => {
 
     const back = () => {
         if (step === 2) setPickedArchetype(null);
-        else if (step === 1) setPickedRuleset(null);
+        else if (step === 1) {
+            setPickedRuleset(null);
+            setCatalogue(null);
+            setCatalogueError(null);
+        }
     };
 
+    // The catalogue of the chosen rule. Read from the server, because the
+    // archetype is an id the server resolves against its own catalogue.
+    useEffect(() => {
+        if (!pickedRuleset) return;
+        let alive = true;
+        setLoadingCatalogue(true);
+        setCatalogueError(null);
+        setCatalogue(null);
+        listArchetypes(pickedRuleset)
+            .then((cat) => {
+                if (alive) setCatalogue(cat);
+            })
+            .catch((e) => {
+                if (alive) setCatalogueError((e as Error).message);
+            })
+            .finally(() => {
+                if (alive) setLoadingCatalogue(false);
+            });
+        return () => { alive = false; };
+    }, [pickedRuleset]);
+
     const onSave = async () => {
-        if (!pickedRuleset || !pickedArchetype || name.trim().length === 0) return;
+        if (!pickedRuleset || !pickedArchetype) return;
         setSaving(true);
+        setError(null);
         try {
-            // RulesetCreation carries no machine-readable ruleset code (only the display
-            // ruleName) — derive the code from the catalogue object reference, without
-            // parsing text.
-            const rulesetCode: Ruleset =
-                pickedRuleset === dnd5eCreation
-                    ? 'dnd5e'
-                    : pickedRuleset === vignetteCreation
-                        ? 'vignette'
-                        : 'threshold';
-            await add(name.trim(), rulesetCode, pickedArchetype);
+            const token = await secureTokenStore.load();
+            if (!token) throw new Error('no token — sign in again');
+            // The character is made on the server: the sheet is the rule's own
+            // language, and the id it returns is the one POST /sessions takes.
+            const created = await createCharacter(token.accessToken, name.trim(), pickedRuleset, pickedArchetype);
+            await add(created);
+        } catch (e) {
+            setError((e as Error).message);
         } finally {
             setSaving(false);
         }
     };
+
+    const archetypes: Archetype[] = catalogue?.archetypes ?? [];
 
     return (
         <View style={[styles.root, { backgroundColor: c.background }]}>
@@ -74,8 +120,8 @@ export const CharacterCreateScreen: React.FC = () => {
                         <Text theme={theme} variant="title" style={{ color: c.text }}>
                             Which rules do we play?
                         </Text>
-                        {rulesets.map((r) => (
-                            <RulesetCard key={r.ruleName} ruleset={r} onPick={() => setPickedRuleset(r)} />
+                        {RULESETS.map((r) => (
+                            <RulesetCard key={r.code} label={r.label} onPick={() => setPickedRuleset(r.code)} />
                         ))}
                     </>
                 ) : null}
@@ -85,7 +131,17 @@ export const CharacterCreateScreen: React.FC = () => {
                         <Text theme={theme} variant="title" style={{ color: c.text }}>
                             Who are you in this port?
                         </Text>
-                        {pickedRuleset.archetypes.map((a) => (
+                        {loadingCatalogue ? (
+                            <Text theme={theme} variant="body" style={{ color: c.inkSecondary }}>
+                                loading the archetypes…
+                            </Text>
+                        ) : null}
+                        {catalogueError ? (
+                            <Text theme={theme} variant="body" tone="error" style={{ color: c.inkSecondary }}>
+                                {catalogueError}
+                            </Text>
+                        ) : null}
+                        {archetypes.map((a) => (
                             <ArchetypeCard
                                 key={a.id}
                                 archetype={a}
@@ -93,6 +149,11 @@ export const CharacterCreateScreen: React.FC = () => {
                                 onPick={() => setPickedArchetype(a.id)}
                             />
                         ))}
+                        {catalogue && !loadingCatalogue ? (
+                            <Text theme={theme} variant="mono" style={{ color: c.inkFaint }}>
+                                {catalogue.archetypes.length} archetypes · stat budget {catalogue.stat_budget}, max {catalogue.stat_max}
+                            </Text>
+                        ) : null}
                     </>
                 ) : null}
 
@@ -104,7 +165,7 @@ export const CharacterCreateScreen: React.FC = () => {
                         <TextInput
                             value={name}
                             onChangeText={setName}
-                            placeholder="имя дознавателя"
+                            placeholder="the detective's name"
                             placeholderTextColor={c.inkFaint}
                             style={[styles.nameInput, { borderColor: c.stroke ?? c.border, color: c.text, backgroundColor: c.surface, fontFamily: 'PTSerif_400Regular' }]}
                         />
@@ -118,7 +179,7 @@ export const CharacterCreateScreen: React.FC = () => {
                     {step === 2 ? (
                         <Button
                             theme={theme}
-                            label="создать"
+                            label="create"
                             variant="primary"
                             style={styles.saveBtn}
                             loading={saving}
@@ -128,21 +189,26 @@ export const CharacterCreateScreen: React.FC = () => {
                     ) : null}
                 </View>
             ) : null}
+
+            {error ? (
+                <View style={[styles.errorBar, { backgroundColor: c.background, borderTopColor: c.hairline }]}>
+                    <Text theme={theme} variant="caption" tone="error" style={{ color: c.inkSecondary }}>
+                        {error}
+                    </Text>
+                </View>
+            ) : null}
         </View>
     );
 };
 
-const RulesetCard: React.FC<{ ruleset: RulesetCreation; onPick: () => void }> = ({ ruleset, onPick }) => {
+const RulesetCard: React.FC<{ label: string; onPick: () => void }> = ({ label, onPick }) => {
     const { descriptor: theme } = useTheme();
     const c = theme.colors;
     return (
         <Pressable onPress={onPick}>
             <Card theme={theme} surface="surface" radius="lg" bordered style={[styles.arch, { borderColor: c.hairline }]}>
                 <Text theme={theme} variant="title" style={{ color: c.text }}>
-                    {ruleset.ruleName}
-                </Text>
-                <Text theme={theme} variant="body" style={[styles.archBlurb, { color: c.inkSecondary }]}>
-                    {ruleset.archetypes.length} archetypes · stat budget {ruleset.statBudget}, max {ruleset.statMax}
+                    {label}
                 </Text>
             </Card>
         </Pressable>
@@ -174,22 +240,9 @@ const ArchetypeCard: React.FC<{ archetype: Archetype; selected: boolean; onPick:
                 <Text theme={theme} variant="body" style={[styles.archBlurb, { color: c.inkSecondary }]}>
                     {archetype.blurb}
                 </Text>
-                <View style={styles.archMeta}>
-                    {archetype.stats.map((s) => (
-                        <Text key={s.label} theme={theme} variant="mono" style={[styles.stat, { color: c.inkMuted }]}>
-                            {s.label.toUpperCase()} +{s.value}
-                        </Text>
-                    ))}
-                </View>
-                <View style={styles.tags}>
-                    {archetype.tags.map((t) => (
-                        <View key={t} style={[styles.tag, { backgroundColor: c.amberFill }]}>
-                            <Text theme={theme} variant="mono" style={[styles.tagText, { color: c.amberText }]}>
-                                {t}
-                            </Text>
-                        </View>
-                    ))}
-                </View>
+                <Text theme={theme} variant="mono" style={{ color: c.inkFaint }}>
+                    {archetype.stats.map((s) => `${s.label} ${s.value}`).join(' · ')}
+                </Text>
             </Card>
         </Pressable>
     );
@@ -197,20 +250,16 @@ const ArchetypeCard: React.FC<{ archetype: Archetype; selected: boolean; onPick:
 
 const styles = StyleSheet.create({
     root: { flex: 1 },
-    content: { paddingHorizontal: 18, gap: 12 },
-    progress: { flexDirection: 'row', gap: 6 },
-    segment: { flex: 1, height: 4, borderRadius: 999 },
-    stepLabel: { fontSize: 9.5, letterSpacing: 1.2 },
-    arch: { gap: 8 },
-    archHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    archBlurb: { fontStyle: 'italic' },
-    archMeta: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-    stat: { fontSize: 10, letterSpacing: 0.6 },
-    tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-    tag: { borderRadius: 999, paddingVertical: 3, paddingHorizontal: 9 },
-    tagText: { fontSize: 9, letterSpacing: 0.4 },
-    nameInput: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16 },
-    footer: { flexDirection: 'row', gap: 10, paddingHorizontal: 18, paddingTop: 10, borderTopWidth: 1 },
+    content: { paddingHorizontal: 20, gap: 14 },
+    progress: { flexDirection: 'row', gap: 6, marginBottom: 4 },
+    segment: { flex: 1, height: 3, borderRadius: 2 },
+    stepLabel: { letterSpacing: 1.2, fontSize: 11 },
+    nameInput: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16 },
+    arch: { padding: 14, gap: 6 },
+    archHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    archBlurb: { fontSize: 13, lineHeight: 18 },
+    footer: { flexDirection: 'row', gap: 10, paddingHorizontal: 20, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
     backBtn: { flex: 1 },
     saveBtn: { flex: 2 },
+    errorBar: { paddingHorizontal: 20, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth },
 });
