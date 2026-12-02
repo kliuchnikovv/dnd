@@ -27,7 +27,7 @@ type Server struct {
 	// characters — сервер-уровневое хранилище персонажей (MVP: in-memory, см.
 	// CharacterStore). nil — POST /sessions работает по легаси-пути без
 	// character_id (только case).
-	characters *CharacterStore
+	characters CharacterStore
 }
 
 // Option настраивает Server при создании (New). Опционально — сервер без
@@ -50,7 +50,7 @@ func WithCatalog(c *CaseCatalog) Option {
 // character_id и сверяет ruleset персонажа с ruleset дела (см.
 // handleCreateSession). character_id обязателен — character в case.json
 // не живёт, взять лист персонажа неоткуда, кроме как из этого хранилища.
-func WithCharacters(c *CharacterStore) Option {
+func WithCharacters(c CharacterStore) Option {
 	return func(s *Server) { s.characters = c }
 }
 

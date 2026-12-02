@@ -14,6 +14,17 @@ import (
 	"github.com/kliuchnikovv/dnd/store"
 )
 
+// countChars — число персонажей в in-memory хранилище (только для тестов).
+func countChars(cs CharacterStore) int {
+	mem, ok := cs.(*memCharacterStore)
+	if !ok {
+		return -1
+	}
+	mem.mu.Lock()
+	defer mem.mu.Unlock()
+	return len(mem.byID)
+}
+
 // postJSON — POST с телом.
 func postJSON(t *testing.T, srv *Server, path string, body any) *httptest.ResponseRecorder {
 	t.Helper()
@@ -135,8 +146,8 @@ func TestCreateCharacterRefusesAnUnknownArchetype(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Errorf("code = %d, an unknown archetype was accepted: %s", rec.Code, rec.Body.String())
 	}
-	if len(cs.byID) != 0 {
-		t.Errorf("the character was kept anyway: %d", len(cs.byID))
+	if n := countChars(cs); n != 0 {
+		t.Errorf("the character was kept anyway: %d", n)
 	}
 }
 

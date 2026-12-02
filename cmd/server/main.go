@@ -35,12 +35,13 @@ func main() {
 
 	// Журнал: Postgres, если задан DATABASE_URL (прод/Railway), иначе память
 	// (локальный прогон без БД). Реплей и восстановление сессии одинаковы для
-	// обоих — разнится только долговечность.
-	mgr, closeStore := buildManager(casesDir)
-	defer closeStore()
+	// обоих — разнится только долговечность. buildManager также возвращает
+	// стор персонажей (pg или in-memory) привязанный к тому же пулу.
+	built := buildManager(casesDir)
+	defer built.close()
 
 	authCtx, cancelAuth := context.WithTimeout(context.Background(), 30*time.Second)
-	svc, devAuth := buildAuth(authCtx, mgr)
+	svc, devAuth := buildAuth(authCtx, built.mgr)
 	cancelAuth()
 
 	// Каталог дел — витрина для GET /cases. Ошибка здесь про дело, которое не
@@ -51,13 +52,7 @@ func main() {
 		log.Fatalf("case catalogue: %v", err)
 	}
 
-	// Character-store — пока in-memory и пустой: персонажи появляются через
-	// Save (нет ещё HTTP-заливки/login-flow, см. server/characters.go). Без
-	// сохранённых персонажей POST /sessions работает легаси-путём (без
-	// character_id), пока Task 6 не уберёт авторского character из case.json.
-	characters := server.NewCharacterStore()
-
-	srv := server.New(mgr, server.WithAuth(svc, devAuth), server.WithCatalog(catalog), server.WithCharacters(characters))
+	srv := server.New(built.mgr, server.WithAuth(svc, devAuth), server.WithCatalog(catalog), server.WithCharacters(built.characters))
 	httpSrv := &http.Server{
 		Addr:              addr,
 		Handler:           srv.Handler(),
@@ -95,11 +90,19 @@ func env(key, def string) string {
 	return def
 }
 
+// buildResult — то что buildManager возвращает: менеджер, стор персонажей
+// и функция закрытия ресурсов.
+type buildResult struct {
+	mgr        *server.Manager
+	characters server.CharacterStore
+	close      func()
+}
+
 // buildManager выбирает журнал по окружению. С DATABASE_URL — Postgres: копит
 // миграции, прогревает кэш живыми сессиями (клиент после рестарта не ждёт
-// ленивого восстановления). Без него — журнал в памяти. Возвращает менеджер и
-// функцию закрытия ресурсов для graceful shutdown.
-func buildManager(casesDir string) (*server.Manager, func()) {
+// ленивого восстановления). Без него — журнал в памяти. Возвращает менеджер,
+// стор персонажей и функцию закрытия ресурсов для graceful shutdown.
+func buildManager(casesDir string) buildResult {
 	narrator, parser, vjudge, sceneGen, err := buildNarrator()
 	if err != nil {
 		log.Fatalf("prose: %v", err)
@@ -111,7 +114,7 @@ func buildManager(casesDir string) (*server.Manager, func()) {
 		mgr := server.NewManager(casesDir).WithNarrator(narrator).WithInterpreter(parser).
 			WithVignetteJudge(vjudge).WithSceneGenerator(sceneGen).
 			WithWorldLayer()
-		return mgr, func() {}
+		return buildResult{mgr: mgr, characters: server.NewCharacterStore(), close: func() {}}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -125,6 +128,10 @@ func buildManager(casesDir string) (*server.Manager, func()) {
 	if err := mgr.WarmCache(ctx); err != nil {
 		log.Fatalf("warming the session cache: %v", err)
 	}
+	characters, err := server.NewPgCharacterStoreFromStore(ctx, dsn)
+	if err != nil {
+		log.Fatalf("character store: %v", err)
+	}
 	log.Printf("journal: Postgres")
-	return mgr, func() { _ = st.Close(context.Background()) }
+	return buildResult{mgr: mgr, characters: characters, close: func() { _ = st.Close(context.Background()) }}
 }

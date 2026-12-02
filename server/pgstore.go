@@ -21,6 +21,9 @@ var migration0002 string
 //go:embed migrations/0003_transcript.sql
 var migration0003 string
 
+//go:embed migrations/0004_characters.sql
+var migration0004 string
+
 // pgStore — долговечный журнал в Postgres. Форма запросов повторяет memStore:
 // та же семантика append-only и идемпотентности, только за сетью. Пул pgx
 // разделяется всеми сессиями; ходы одной сессии сериализованы rt.mu, поэтому
@@ -61,6 +64,9 @@ func (s *pgStore) migrate(ctx context.Context) error {
 	}
 	if _, err := s.pool.Exec(ctx, migration0003); err != nil {
 		return fmt.Errorf("migration 0003: %w", err)
+	}
+	if _, err := s.pool.Exec(ctx, migration0004); err != nil {
+		return fmt.Errorf("migration 0004: %w", err)
 	}
 	return nil
 }
@@ -376,3 +382,65 @@ func (s *pgStore) ClaimRefresh(ctx context.Context, hash string) (string, bool, 
 
 // Гарантия на этапе компиляции: pgStore реализует Store.
 var _ Store = (*pgStore)(nil)
+
+// pgCharacterStore — Postgres-реализация CharacterStore. Привязана к пулу
+// pgStore: персонажи переживают рестарт Railway-контейнера.
+type pgCharacterStore struct {
+	pool *pgxpool.Pool
+}
+
+// NewPgCharacterStore возвращает CharacterStore, которое пишет в Postgres.
+func NewPgCharacterStore(pool *pgxpool.Pool) CharacterStore {
+	return &pgCharacterStore{pool: pool}
+}
+
+// NewPgCharacterStoreFromStore открывает отдельный пул к тому же DSN и
+// возвращает CharacterStore, которое пишет в Postgres. Миграции уже
+// накатаны NewPgStore, поэтому здесь только соединение.
+func NewPgCharacterStoreFromStore(ctx context.Context, dsn string) (CharacterStore, error) {
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		return nil, fmt.Errorf("character store pool: %w", err)
+	}
+	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("character store ping: %w", err)
+	}
+	return &pgCharacterStore{pool: pool}, nil
+}
+
+func (c *pgCharacterStore) Save(ch *store.Character) {
+	_, err := c.pool.Exec(context.Background(), `
+		INSERT INTO characters (id, ruleset, sheet, harm, grit)
+		VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (id) DO UPDATE SET
+			ruleset = EXCLUDED.ruleset,
+			sheet   = EXCLUDED.sheet,
+			harm    = EXCLUDED.harm,
+			grit    = EXCLUDED.grit`,
+		string(ch.ID), ch.Ruleset, []byte(ch.Sheet), ch.Harm, ch.Grit)
+	if err != nil {
+		// Save не возвращает ошибку по контракту интерфейса; логируем.
+		fmt.Printf("pgCharacterStore.Save: %v\n", err)
+	}
+}
+
+func (c *pgCharacterStore) ByID(id string) (*store.Character, bool) {
+	var ch store.Character
+	var sid, ruleset string
+	var sheet []byte
+	err := c.pool.QueryRow(context.Background(), `
+		SELECT id, ruleset, sheet, harm, grit FROM characters WHERE id=$1`, id).
+		Scan(&sid, &ruleset, &sheet, &ch.Harm, &ch.Grit)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, false
+	}
+	if err != nil {
+		fmt.Printf("pgCharacterStore.ByID: %v\n", err)
+		return nil, false
+	}
+	ch.ID = store.CharacterID(sid)
+	ch.Ruleset = ruleset
+	ch.Sheet = sheet
+	return &ch, true
+}
