@@ -52,8 +52,17 @@ func (rt *sessionRuntime) startProseLocked(in core.Intent, res core.TurnResult, 
 			segs = append(segs, proseSegment{role: RoleGM, fixed: leadIn})
 		}
 		segs = append(segs, proseSegment{pr: rp, role: RoleNPC, speaker: rp.Speaking})
+	} else if in.Verb == "move_zone" && !res.Refused {
+		// movement: use the place description of the new location instead of
+		// OutcomeProse — the case's authored frame for move_zone is "look.<node>",
+		// not "move_zone.<node>", so OutcomeProse would have an empty Frame.
+		if pp := cli.PlaceProse(rt.game); strings.TrimSpace(pp.Frame) != "" {
+			segs = append(segs, proseSegment{pr: pp, role: RoleGM})
+		}
 	} else if fr, ok := cli.OutcomeProse(rt.game, in, res); ok {
-		segs = append(segs, proseSegment{pr: fr, role: RoleGM})
+		if strings.TrimSpace(fr.Frame) != "" {
+			segs = append(segs, proseSegment{pr: fr, role: RoleGM})
+		}
 	}
 	rt.launchSegmentsLocked(segs)
 }

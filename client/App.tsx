@@ -9,6 +9,7 @@ import { ThemeProvider } from './src/theme/ThemeContext';
 import { useAppFonts } from './src/theme/fonts';
 import { nightDetectiveTheme } from './src/theme/nightDetective';
 import { authStore } from './src/state/useAuth';
+import { useCharacters } from './src/state/characters';
 import { screenFor } from './src/state/gate';
 import { SignInScreen } from './src/screens/auth/SignInScreen';
 import { SessionSelectScreen, SessionPick } from './src/screens/session/SessionSelectScreen';
@@ -24,6 +25,7 @@ export default function App() {
 
     useEffect(() => {
         authStore.getState().restore();
+        void useCharacters.getState().hydrate();
     }, []);
 
     useEffect(() => {
