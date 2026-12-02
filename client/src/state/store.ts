@@ -23,6 +23,9 @@ interface AppState {
     setTab: (tab: TabKey) => void;
     source: TurnViewSource;
     setSource: (source: TurnViewSource) => void;
+    /** chatId активной сессии — для мастер-чата. null вне сессии. */
+    chatId: string | null;
+    setChatId: (id: string | null) => void;
 }
 
 // source по умолчанию — createHavenSource() (дев/офлайн-фикстура). Прод-путь
@@ -33,4 +36,6 @@ export const useAppStore = create<AppState>((set) => ({
     setTab: (tab) => set({ tab }),
     source: createHavenSource(),
     setSource: (source) => set({ source }),
+    chatId: null,
+    setChatId: (chatId) => set({ chatId }),
 }));

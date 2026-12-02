@@ -1,6 +1,10 @@
 package server
 
-import "context"
+import (
+	"context"
+
+	"github.com/kliuchnikovv/dnd/master"
+)
 
 // liveSession — общий контракт живой сессии для WS-слоя: и M1a (sessionRuntime),
 // и виньетка (vignetteRuntime) его удовлетворяют, поэтому handleWS/readLoop
@@ -15,6 +19,9 @@ type liveSession interface {
 	ChatID() string
 	UserID() string
 	nextOutID() int // берёт свой мьютекс сам
+	// masterContext — мир для прямой беседы с Мастером и сам Мастер. Второй
+	// результат false — сессия без Мастера (виньетка, сервер без LLM).
+	masterContext() (master.World, *master.Master, bool)
 }
 
 // ── адаптеры sessionRuntime (M1a) под liveSession. Живут ЗДЕСЬ, а не в
@@ -29,6 +36,16 @@ func (rt *sessionRuntime) nextOutID() int {
 	return rt.nextOutIDLocked()
 }
 
+func (rt *sessionRuntime) masterContext() (master.World, *master.Master, bool) {
+	if rt.narrator == nil {
+		return master.World{}, nil, false
+	}
+	rt.mu.Lock()
+	setting := rt.game.Setting
+	rt.mu.Unlock()
+	return master.World{Setting: setting}, rt.narrator, true
+}
+
 // ── адаптеры vignetteRuntime под liveSession. ──
 
 func (rt *vignetteRuntime) ChatID() string { return rt.chatID }
@@ -37,6 +54,11 @@ func (rt *vignetteRuntime) nextOutID() int {
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
 	return rt.nextOutIDLocked()
+}
+
+// vignetteRuntime не имеет Мастера в MVP: мастер-канал вернёт 404.
+func (rt *vignetteRuntime) masterContext() (master.World, *master.Master, bool) {
+	return master.World{}, nil, false
 }
 
 // GetLive возвращает живую сессию любого трека по chat_id: сперва M1a-сессии,

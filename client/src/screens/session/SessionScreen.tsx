@@ -43,6 +43,7 @@ export const SessionScreen: React.FC<{ chatId: string }> = ({ chatId }) => {
     const c = theme.colors;
     const insets = useSafeAreaInsets();
     const setSource = useAppStore((s) => s.setSource);
+    const setChatId = useAppStore((s) => s.setChatId);
     const [connectError, setConnectError] = useState<string | null>(null);
 
     // Стабильно на весь жизненный цикл экрана: пересоздаётся только при смене
@@ -54,10 +55,11 @@ export const SessionScreen: React.FC<{ chatId: string }> = ({ chatId }) => {
 
     useEffect(() => {
         setSource(net);
+        setChatId(chatId);
         setConnectError(null);
         net.connect().catch((e) => setConnectError((e as Error).message));
-        return () => net.close();
-    }, [net, setSource]);
+        return () => { net.close(); setChatId(null); };
+    }, [net, setSource, setChatId, chatId]);
 
     const { view } = useTurnView(net);
 

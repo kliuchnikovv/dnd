@@ -9,7 +9,7 @@ export interface Frame {
   error?: any;
 }
 
-export const Channel = { chat: 'chat', user: 'user' } as const;
+export const Channel = { chat: 'chat', user: 'user', master: 'master' } as const;
 export const Kind = { data: 'data', meta: 'meta', signal: 'signal', error: 'error' } as const;
 export const Op = {
   message: 'message',

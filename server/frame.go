@@ -20,8 +20,9 @@ type Frame struct {
 
 // Каналы.
 const (
-	ChannelChat = "chat" // сессия игрока
-	ChannelUser = "user" // глобальный пуш событий мира (заложен, пуст в MVP)
+	ChannelChat   = "chat"   // сессия игрока
+	ChannelUser   = "user"   // глобальный пуш событий мира (заложен, пуст в MVP)
+	ChannelMaster = "master" // прямая беседа с Мастером вне хода
 )
 
 // Виды.

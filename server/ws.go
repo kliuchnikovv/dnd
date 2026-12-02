@@ -49,6 +49,10 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	}
 
 	chatID := q.Get("chat_id")
+	if channel == ChannelMaster {
+		s.serveMasterChat(w, r, uid, chatID)
+		return
+	}
 	rt, ok := s.mgr.GetLive(chatID)
 	if !ok {
 		http.Error(w, "no such session", http.StatusNotFound)

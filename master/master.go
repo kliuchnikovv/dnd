@@ -725,6 +725,59 @@ func grantSchema() string {
 	return string(raw)
 }
 
+// ChatExchange — одна пара реплик свободной беседы с Мастером вне хода.
+type ChatExchange struct {
+	Player string
+	Master string
+}
+
+const masterChatSystem = `You are the Master of a tabletop game — the keeper of this world's lore and storyteller.
+The player is talking to you directly, outside the game action.
+
+Answer questions about the world: its places, inhabitants, history, customs, rumours.
+Speak warmly and with authority, as an old storyteller would.
+
+You may NOT:
+- Reveal case facts (who is guilty, where the evidence is, what happened on the night of the crime)
+- Make promises about game outcomes or future events
+- Break the fiction by speaking as an AI or referring to game mechanics
+
+Answer in the language the player uses. Keep answers to 2-4 sentences.`
+
+// ChatStream — свободная беседа с Мастером вне игрового хода. Игрок
+// разговаривает напрямую; Мастер отвечает как хранитель мира.
+func (m *Master) ChatStream(ctx context.Context, message string, w World,
+	history []ChatExchange, req llm.Request) (llm.Stream, error) {
+	if strings.TrimSpace(message) == "" {
+		return llm.NewTextStream(""), nil
+	}
+
+	req.Role = llm.RoleNarrator
+	req.Schema = ""
+	req.System = masterChatSystem
+	if req.MaxTokens == 0 {
+		req.MaxTokens = 600
+	}
+
+	var b strings.Builder
+	w.render(&b, llm.RoleNarrator)
+	if len(history) > 0 {
+		b.WriteString("\nPrevious turns of this conversation:\n")
+		for _, e := range history {
+			if e.Player != "" {
+				b.WriteString("  player: " + e.Player + "\n")
+			}
+			if e.Master != "" {
+				b.WriteString("  master: " + e.Master + "\n")
+			}
+		}
+	}
+	b.WriteString("\nThe player now says:\n" + message + "\n")
+	req.Input = b.String()
+
+	return m.gw.Stream(ctx, req)
+}
+
 func nonEmpty(in []string) []string {
 	var out []string
 	for _, s := range in {
