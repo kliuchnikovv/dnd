@@ -75,7 +75,7 @@ func (s *Server) serveMasterChat(w http.ResponseWriter, r *http.Request, uid, ch
 			_ = json.Unmarshal(f.Payload, &in)
 		}
 		text := strings.TrimSpace(in.Text)
-		if text == "" {
+		if text == "" || len(text) > 2000 {
 			continue
 		}
 
@@ -84,7 +84,7 @@ func (s *Server) serveMasterChat(w http.ResponseWriter, r *http.Request, uid, ch
 		copy(hist, mc.history)
 		mc.mu.Unlock()
 
-		st, err := narrator.ChatStream(ctx, text, world, hist, llm.Request{})
+		st, err := narrator.ChatStream(ctx, text, world, hist, llm.Request{UserID: uid})
 		if err != nil {
 			errF := Frame{
 				ID: nextID(), ChatID: chatID, Channel: ChannelMaster,
@@ -129,6 +129,9 @@ func (s *Server) serveMasterChat(w http.ResponseWriter, r *http.Request, uid, ch
 
 		mc.mu.Lock()
 		mc.history = append(mc.history, master.ChatExchange{Player: text, Master: reply.String()})
+		if len(mc.history) > 20 {
+			mc.history = mc.history[len(mc.history)-20:]
+		}
 		mc.mu.Unlock()
 
 		doneF := newFrame(nextID(), chatID, ChannelMaster, KindMeta, OpDone, nil)
