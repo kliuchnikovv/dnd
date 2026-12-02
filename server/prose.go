@@ -48,9 +48,9 @@ func (rt *sessionRuntime) startProseLocked(in core.Intent, res core.TurnResult, 
 	}
 	var segs []proseSegment
 	if rp, ok := cli.ReplyProse(rt.game, in, res); ok {
-		if strings.TrimSpace(leadIn) != "" {
-			segs = append(segs, proseSegment{role: RoleGM, fixed: leadIn})
-		}
+		// leadIn опущен: в чат-UI реплика NPC самодостаточна; GM-блок перед ней
+		// выглядел как второй несвязанный ответ. Параметр сохранён ради CLI-пути.
+		_ = leadIn
 		segs = append(segs, proseSegment{pr: rp, role: RoleNPC, speaker: rp.Speaking})
 	} else if in.Verb == "move_zone" && !res.Refused {
 		// movement: use the place description of the new location instead of
