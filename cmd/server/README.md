@@ -8,7 +8,21 @@
 ## Протокол
 
 - `GET /healthz` → `200 {"status":"ok"}` — healthcheck.
-- `POST /sessions` `{"case":"harbour","seed":1}` → `{"chat_id":"..."}` — старт сессии.
+- `GET /cases` → витрина дел: `[{id, name, kind, rules, scenario, blurb}]`.
+  `kind` — вид сессии (`adventure` | `vignette`), по нему клиент решает, какой
+  экран поднимать.
+- `GET /rulesets/{kind}/archetypes` → каталог архетипов правила:
+  `{rule_name, stat_budget, stat_max, archetypes:[{id, name, blurb, stats, tags}]}`.
+  Каталог публикует правило (`core.ArchetypeCatalogue`), а не сервер: лист
+  персонажа — язык правила, и он должен родиться там, где его читают.
+- `POST /characters` `{name, ruleset, archetype}` → персонаж:
+  `{id, name, ruleset, archetype, stats, tags, sheet}`. `id` — тот самый,
+  который `POST /sessions` принимает. Лист в запросе игнорируется: архетип
+  решает, кто персонаж, и клиент, который мог бы прислать свой лист, решал бы
+  это тоже.
+- `POST /sessions` `{case_id, character_id, seed?}` → `{"chat_id":"..."}` —
+  старт сессии. `character_id` обязателен: персонажа создаёт `POST /characters`,
+  и серверу нужен его лист и его правило.
 - `GET /chat/ws?token=<t>&chat_id=<id>` — WebSocket, кадр `Frame`, совместимый с
   клиентом nomi. Ход: `op:"message"` `{token}` или `{text:"N"}` →
   `session_state` (полный TurnView) → дельты прозы (`op:"message"`,
@@ -33,6 +47,9 @@
 | `PRICE_IN` / `PRICE_OUT` | цена модели, $/млн токенов, если её нет в таблице | — |
 | `PRICE_IN_CHEAP` / `PRICE_OUT_CHEAP` | то же для дешёвой модели | — |
 | `GUARD_LINES` | проверять прозу гвардом на утечку/противоречие | `true` |
+| `JWT_SECRET` | секрет подписи access-токенов; без него сервер не стартует | — |
+| `DEV_AUTH` | `1` — включить `POST /auth/dev` (вход без Google, только локально) | — |
+| `GOOGLE_CLIENT_ID` | client ID Google-входа; без него вход только через `DEV_AUTH` | — |
 | `OPENROUTER_API_KEY` / `ANTHROPIC_API_KEY` | ключ провайдера | — |
 
 ## Локально
@@ -51,8 +68,26 @@ go run ./cmd/server
 
 ```bash
 curl localhost:8080/healthz
-curl -X POST localhost:8080/sessions -d '{"case":"harbour","seed":1}'
+curl localhost:8080/cases
+curl localhost:8080/rulesets/dnd5e/archetypes
+
+TOKEN=$(curl -s -X POST localhost:8080/auth/dev \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"dev@localhost"}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["access_token"])')
+
+CHR=$(curl -s -X POST localhost:8080/characters \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"name":"Иван","ruleset":"dnd5e","archetype":"rogue"}' \
+  | python3 -c 'import sys,json;print(json.load(sys.stdin)["id"])')
+
+curl -X POST localhost:8080/sessions \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d "{\"case_id\":\"lighthouse\",\"character_id\":\"$CHR\"}"
 ```
+
+`POST /auth/dev` — вход без Google, только при `DEV_AUTH=1`. Он нужен локально:
+`JWT_SECRET` без него сервер не поднимает, а Google-ключ на машине разработчика
+может быть не заведён.
 
 ## Docker
 
