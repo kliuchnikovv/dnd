@@ -69,6 +69,7 @@ func New(mgr *Manager, opts ...Option) *Server {
 		s.mux.HandleFunc("POST /sessions", s.requireAuth(s.handleCreateSession))
 		s.mux.HandleFunc("GET /sessions", s.requireAuth(s.handleListSessions))
 		s.mux.HandleFunc("POST /characters", s.requireAuth(s.handleCreateCharacter))
+		s.mux.HandleFunc("GET /characters", s.requireAuth(s.handleListCharacters))
 		s.mux.HandleFunc("GET /rulesets/{kind}/archetypes", s.handleListArchetypes)
 		s.mux.HandleFunc("POST /vignette/from-theme", s.requireAuth(s.handleCreateVignetteFromTheme))
 		s.mux.HandleFunc("POST /auth/google", s.handleGoogleLogin)
@@ -79,6 +80,7 @@ func New(mgr *Manager, opts ...Option) *Server {
 		s.mux.HandleFunc("POST /sessions", s.handleCreateSession)
 		s.mux.HandleFunc("POST /vignette/from-theme", s.handleCreateVignetteFromTheme)
 		s.mux.HandleFunc("POST /characters", s.handleCreateCharacter)
+		s.mux.HandleFunc("GET /characters", s.handleListCharacters)
 		s.mux.HandleFunc("GET /rulesets/{kind}/archetypes", s.handleListArchetypes)
 	}
 	if s.catalog != nil {

@@ -64,6 +64,17 @@ export async function listArchetypes(ruleset: string): Promise<ArchetypeCatalogu
   return (await resp.json()) as ArchetypeCatalogue;
 }
 
+// listCharacters — GET /characters: the caller's own characters from the server.
+export async function listCharacters(token: string): Promise<Character[]> {
+  const raw = await req<Array<{
+    id: string; name: string; ruleset: string; archetype: string;
+  }>>('/characters', { method: 'GET' }, token);
+  return (raw ?? []).map((r) => ({
+    id: r.id, name: r.name, ruleset: r.ruleset,
+    archetype: r.archetype, stats: [], tags: [],
+  }));
+}
+
 // createCharacter — POST /characters: make the character on the server.
 //
 // The archetype is an id, not a sheet. A sheet sent from here would be the

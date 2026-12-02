@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { Character, Stat } from '../net/charactersClient';
+import { Character, Stat, listCharacters } from '../net/charactersClient';
 
 // Ruleset — код правила, которым создан персонаж. Определяет, какой набор
 // архетипов показывать (каталог приходит с сервера — см. net/charactersClient).
@@ -35,6 +35,9 @@ interface CharactersState {
   getById: (id: string) => CharacterRecord | undefined;
   // hydrate — загружает сохранённых персонажей из AsyncStorage при старте приложения.
   hydrate: () => Promise<void>;
+  // fetchFromServer — получает персонажей с сервера (GET /characters) и
+  // синхронизирует локальный кэш. Вызывается при логине и при открытии экрана выбора.
+  fetchFromServer: (token: string) => Promise<void>;
 }
 
 async function persist(characters: CharacterRecord[]): Promise<void> {
@@ -72,6 +75,31 @@ export const useCharacters = create<CharactersState>((set, get) => ({
     } catch {
       // Повреждённые/недоступные данные хранилища не должны ронять приложение —
       // остаёмся с пустым списком.
+    }
+  },
+
+  async fetchFromServer(token: string) {
+    try {
+      const serverChars = await listCharacters(token);
+      if (serverChars.length === 0) return;
+      const serverRecords: CharacterRecord[] = serverChars.map((c) => ({
+        id: c.id,
+        name: c.name,
+        ruleset: c.ruleset as Ruleset,
+        archetypeId: c.archetype,
+        stats: c.stats ?? [],
+        tags: c.tags ?? [],
+      }));
+      // Мержим: сервер — источник истины, но локальные персонажи без id на
+      // сервере (если такие есть) не выбрасываем.
+      const existing = get().characters;
+      const serverIds = new Set(serverRecords.map((r) => r.id));
+      const localOnly = existing.filter((r) => !serverIds.has(r.id));
+      const merged = [...serverRecords, ...localOnly];
+      set({ characters: merged });
+      await persist(merged);
+    } catch {
+      // Сервер недоступен — оставляем локальный кэш как есть.
     }
   },
 }));

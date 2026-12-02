@@ -87,7 +87,8 @@ func (s *Server) handleCreateCharacter(w http.ResponseWriter, r *http.Request) {
 		// тоже, и разница между ними — в листе, а не в запасе.
 		Grit: defaultGrit,
 	}
-	s.characters.Save(ch)
+	userID := userIDFrom(r.Context())
+	s.characters.SaveFull(userID, name, arch.ID, ch)
 	writeJSON(w, http.StatusOK, characterResponse{
 		ID:        string(ch.ID),
 		Name:      name,
@@ -104,6 +105,27 @@ func (s *Server) handleCreateCharacter(w http.ResponseWriter, r *http.Request) {
 // Пять — как у человека из дела: ядро ставит три по умолчанию, но
 // персонаж, созданный игроком, начинает с пяти.
 const defaultGrit = 5
+
+// handleListCharacters — GET /characters: список персонажей текущего
+// пользователя. Возвращает только тех, кого пользователь создал сам (по user_id).
+func (s *Server) handleListCharacters(w http.ResponseWriter, r *http.Request) {
+	if s.characters == nil {
+		writeJSON(w, http.StatusOK, []characterResponse{})
+		return
+	}
+	userID := userIDFrom(r.Context())
+	stored := s.characters.ByUser(userID)
+	resp := make([]characterResponse, 0, len(stored))
+	for _, sc := range stored {
+		resp = append(resp, characterResponse{
+			ID:        string(sc.Character.ID),
+			Name:      sc.Name,
+			Ruleset:   sc.Character.Ruleset,
+			Archetype: sc.Archetype,
+		})
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
 
 // handleListArchetypes — GET /rulesets/{kind}/archetypes: каталог
 // архетипов правила.

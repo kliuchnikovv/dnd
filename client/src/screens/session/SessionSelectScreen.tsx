@@ -58,7 +58,11 @@ export const SessionSelectScreen: React.FC<{ onPick: (p: SessionPick) => void; o
                 setCases([]);
                 return;
             }
-            const [sessions, caseList] = await Promise.all([listSessions(token), listCases(token)]);
+            const [sessions, caseList] = await Promise.all([
+                listSessions(token),
+                listCases(token),
+                useCharacters.getState().fetchFromServer(token),
+            ]);
             setRows(toSessionRows(sessions, Math.floor(Date.now() / 1000)));
             setCases(caseList);
         } catch (e) {

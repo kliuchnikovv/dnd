@@ -24,6 +24,9 @@ var migration0003 string
 //go:embed migrations/0004_characters.sql
 var migration0004 string
 
+//go:embed migrations/0005_character_meta.sql
+var migration0005 string
+
 // pgStore — долговечный журнал в Postgres. Форма запросов повторяет memStore:
 // та же семантика append-only и идемпотентности, только за сетью. Пул pgx
 // разделяется всеми сессиями; ходы одной сессии сериализованы rt.mu, поэтому
@@ -67,6 +70,9 @@ func (s *pgStore) migrate(ctx context.Context) error {
 	}
 	if _, err := s.pool.Exec(ctx, migration0004); err != nil {
 		return fmt.Errorf("migration 0004: %w", err)
+	}
+	if _, err := s.pool.Exec(ctx, migration0005); err != nil {
+		return fmt.Errorf("migration 0005: %w", err)
 	}
 	return nil
 }
@@ -420,9 +426,57 @@ func (c *pgCharacterStore) Save(ch *store.Character) {
 			grit    = EXCLUDED.grit`,
 		string(ch.ID), ch.Ruleset, []byte(ch.Sheet), ch.Harm, ch.Grit)
 	if err != nil {
-		// Save не возвращает ошибку по контракту интерфейса; логируем.
 		fmt.Printf("pgCharacterStore.Save: %v\n", err)
 	}
+}
+
+func (c *pgCharacterStore) SaveFull(userID, name, archetype string, ch *store.Character) {
+	_, err := c.pool.Exec(context.Background(), `
+		INSERT INTO characters (id, user_id, name, archetype, ruleset, sheet, harm, grit)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		ON CONFLICT (id) DO UPDATE SET
+			user_id   = EXCLUDED.user_id,
+			name      = EXCLUDED.name,
+			archetype = EXCLUDED.archetype,
+			ruleset   = EXCLUDED.ruleset,
+			sheet     = EXCLUDED.sheet,
+			harm      = EXCLUDED.harm,
+			grit      = EXCLUDED.grit`,
+		string(ch.ID), userID, name, archetype, ch.Ruleset, []byte(ch.Sheet), ch.Harm, ch.Grit)
+	if err != nil {
+		fmt.Printf("pgCharacterStore.SaveFull: %v\n", err)
+	}
+}
+
+func (c *pgCharacterStore) ByUser(userID string) []StoredCharacter {
+	rows, err := c.pool.Query(context.Background(), `
+		SELECT id, name, archetype, ruleset, sheet, harm, grit
+		FROM characters WHERE user_id=$1 ORDER BY created_at`, userID)
+	if err != nil {
+		fmt.Printf("pgCharacterStore.ByUser: %v\n", err)
+		return nil
+	}
+	defer rows.Close()
+	var out []StoredCharacter
+	for rows.Next() {
+		var ch store.Character
+		var sid, name, archetype, ruleset string
+		var sheet []byte
+		if err := rows.Scan(&sid, &name, &archetype, &ruleset, &sheet, &ch.Harm, &ch.Grit); err != nil {
+			fmt.Printf("pgCharacterStore.ByUser scan: %v\n", err)
+			continue
+		}
+		ch.ID = store.CharacterID(sid)
+		ch.Ruleset = ruleset
+		ch.Sheet = sheet
+		out = append(out, StoredCharacter{
+			Character: &ch,
+			UserID:    userID,
+			Name:      name,
+			Archetype: archetype,
+		})
+	}
+	return out
 }
 
 func (c *pgCharacterStore) ByID(id string) (*store.Character, bool) {
