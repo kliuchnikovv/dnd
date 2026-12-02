@@ -28,7 +28,7 @@ export type SessionPick = { chatId: string; kind: SessionKind };
 // secureTokenStore, тем же хранилищем, которым пользуются restore()/refresh()
 // внутри useAuth.ts. Экран читает его оттуда напрямую вместо расширения
 // публичного интерфейса стора.
-export const SessionSelectScreen: React.FC<{ onPick: (p: SessionPick) => void }> = ({ onPick }) => {
+export const SessionSelectScreen: React.FC<{ onPick: (p: SessionPick) => void; onCreateCharacter?: () => void }> = ({ onPick, onCreateCharacter }) => {
     const { descriptor: theme } = useTheme();
     const c = theme.colors;
     const insets = useSafeAreaInsets();
@@ -134,9 +134,14 @@ export const SessionSelectScreen: React.FC<{ onPick: (p: SessionPick) => void }>
                         КТО ИДЁТ?
                     </Text>
                     {characters.length === 0 ? (
-                        <Text theme={theme} variant="body" style={[styles.hint, { color: c.inkMuted }]}>
-                            Персонажей ещё нет — создайте на вкладке «Герой».
-                        </Text>
+                        <>
+                            <Text theme={theme} variant="body" style={[styles.hint, { color: c.inkMuted }]}>
+                                Персонажей ещё нет.
+                            </Text>
+                            {onCreateCharacter ? (
+                                <Button theme={theme} label="Создать персонажа" variant="secondary" size="md" fullWidth onPress={onCreateCharacter} />
+                            ) : null}
+                        </>
                     ) : (
                         characters.map((ch) => (
                             <ListItem

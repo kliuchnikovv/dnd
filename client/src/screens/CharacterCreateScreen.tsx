@@ -28,7 +28,7 @@ const RULESETS: { code: Ruleset; label: string }[] = [
     { code: 'dnd5e', label: 'D&D 5e' },
 ];
 
-export const CharacterCreateScreen: React.FC = () => {
+export const CharacterCreateScreen: React.FC<{ onDone?: () => void }> = ({ onDone }) => {
     const { descriptor: theme } = useTheme();
     const c = theme.colors;
     const insets = useSafeAreaInsets();
@@ -88,6 +88,7 @@ export const CharacterCreateScreen: React.FC = () => {
             // language, and the id it returns is the one POST /sessions takes.
             const created = await createCharacter(token.accessToken, name.trim(), pickedRuleset, pickedArchetype);
             await add(created);
+            onDone?.();
         } catch (e) {
             setError((e as Error).message);
         } finally {

@@ -18,7 +18,7 @@ import {
 // The three voices of «Ночной детектив». Family keys here must equal the fontFamily
 // strings used in theme/nightDetective.ts.
 export function useAppFonts(): boolean {
-    const [loaded] = useFonts({
+    const [loaded, error] = useFonts({
         PTSerif_400Regular,
         PTSerif_400Regular_Italic,
         PTSerif_700Bold,
@@ -29,5 +29,6 @@ export function useAppFonts(): boolean {
         PTSans_400Regular,
         PTSans_700Bold,
     });
+    if (error) console.error('[fonts] load error:', error);
     return loaded;
 }

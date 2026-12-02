@@ -14,23 +14,28 @@ import { SignInScreen } from './src/screens/auth/SignInScreen';
 import { SessionSelectScreen, SessionPick } from './src/screens/session/SessionSelectScreen';
 import { SessionScreen } from './src/screens/session/SessionScreen';
 import { VignetteScreen } from './src/components/vignette/VignetteScreen';
+import { CharacterCreateScreen } from './src/screens/CharacterCreateScreen';
 
 export default function App() {
     const fontsLoaded = useAppFonts();
     const status = useStore(authStore, (s) => s.status);
-    // pick — какая сессия открыта и по какому виду её вести (turn|vignette,
-    // см. screens/session/sessionKind.ts). Держим локально: гейт signedIn →
-    // выбор сессии → сама игра не завязан на постоянное состояние, при выходе
-    // (signedOut) сбрасывается автоматически ниже.
     const [pick, setPick] = useState<SessionPick | null>(null);
+    const [creatingCharacter, setCreatingCharacter] = useState(false);
 
     useEffect(() => {
         authStore.getState().restore();
     }, []);
 
     useEffect(() => {
-        if (status !== 'signedIn') setPick(null);
+        if (status !== 'signedIn') {
+            setPick(null);
+            setCreatingCharacter(false);
+        }
     }, [status]);
+
+    useEffect(() => {
+        console.log('[App] fontsLoaded:', fontsLoaded, 'status:', status, 'screen:', screenFor(status));
+    }, [fontsLoaded, status]);
 
     const screen = screenFor(status);
 
@@ -39,21 +44,27 @@ export default function App() {
             <SafeAreaProvider>
                 <ThemeProvider>
                     <View style={[styles.root, { backgroundColor: nightDetectiveTheme.colors.background }]}>
-                        {fontsLoaded && screen === 'app' ? (
+                        {!fontsLoaded ? (
+                            <View style={styles.center}>
+                                <ActivityIndicator color="#ffffff" size="large" />
+                            </View>
+                        ) : screen === 'app' ? (
                             pick ? (
                                 pick.kind === 'vignette' ? (
                                     <VignetteScreen chatId={pick.chatId} />
                                 ) : (
                                     <SessionScreen chatId={pick.chatId} />
                                 )
+                            ) : creatingCharacter ? (
+                                <CharacterCreateScreen onDone={() => setCreatingCharacter(false)} />
                             ) : (
-                                <SessionSelectScreen onPick={setPick} />
+                                <SessionSelectScreen onPick={setPick} onCreateCharacter={() => setCreatingCharacter(true)} />
                             )
-                        ) : fontsLoaded && screen === 'signin' ? (
+                        ) : screen === 'signin' ? (
                             <SignInScreen />
                         ) : (
                             <View style={styles.center}>
-                                <ActivityIndicator color={nightDetectiveTheme.colors.accent} />
+                                <ActivityIndicator color="#ffffff" size="large" />
                             </View>
                         )}
                         <StatusBar style="light" />
