@@ -113,10 +113,12 @@ func LoadCatalog(dir string) (*CaseCatalog, error) {
 		// Виньетка-дело (ADR-0009) не идёт через M1a-loader: у него другая модель
 		// сцены (scene.json), а cases.Load ждёт локации/сущности M1a. Списываем
 		// его в каталог по полю-анонсу, не парся как M1a-дело.
+		dirName := filepath.Base(filepath.Dir(path))
+
 		if rules == VignetteRulesKind {
 			entries = append(entries, CaseSummary{
-				ID:       rr.ID,
-				Name:     filepath.Base(filepath.Dir(path)),
+				ID:       dirName,
+				Name:     dirName,
 				Kind:     CaseKindVignette,
 				Rules:    rules,
 				Scenario: VignetteRulesKind,
@@ -130,8 +132,8 @@ func LoadCatalog(dir string) (*CaseCatalog, error) {
 			return fmt.Errorf("catalog: %s: %w", path, err)
 		}
 		entries = append(entries, CaseSummary{
-			ID:       string(cfg.CaseID),
-			Name:     filepath.Base(filepath.Dir(path)),
+			ID:       dirName,
+			Name:     dirName,
 			Kind:     CaseKindAdventure,
 			Rules:    rules,
 			Scenario: string(cfg.Scenario.Kind()),

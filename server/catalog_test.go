@@ -37,10 +37,10 @@ func TestLoadCatalogReadsRealCases(t *testing.T) {
 		t.Fatalf("LoadCatalog: %v", err)
 	}
 	want := map[string]struct{ rules, kind string }{
-		"harbour":      {"threshold", CaseKindAdventure},
-		"forte_merlo":  {"threshold", CaseKindAdventure},
-		"c_lighthouse": {"dnd5e", CaseKindAdventure},
-		"nightguest":   {VignetteRulesKind, CaseKindVignette},
+		"harbour":     {"threshold", CaseKindAdventure},
+		"forte_merlo": {"threshold", CaseKindAdventure},
+		"lighthouse":  {"dnd5e", CaseKindAdventure},
+		"nightguest":  {VignetteRulesKind, CaseKindVignette},
 	}
 	got := map[string]CaseSummary{}
 	for _, e := range cat.entries {

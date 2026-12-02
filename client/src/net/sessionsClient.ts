@@ -12,7 +12,10 @@ async function req<T>(path: string, init: RequestInit, token: string): Promise<T
     ...init,
     headers: { ...(init.headers ?? {}), Authorization: 'Bearer ' + token },
   });
-  if (!resp.ok) throw new SessionsError(resp.status, 'sessions: ' + path + ' -> ' + resp.status);
+  if (!resp.ok) {
+    const body = await resp.text().catch(() => '');
+    throw new SessionsError(resp.status, 'sessions: ' + path + ' -> ' + resp.status + ': ' + body);
+  }
   return (await resp.json()) as T;
 }
 
