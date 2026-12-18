@@ -87,7 +87,10 @@ type Prose struct {
 	// speak for them nor describe their behaviour: the line comes on the next
 	// row, and prose was able to contradict it — first "he answers more readily
 	// than expected", then a dry "What do you need?".
-	Speaking string
+	Speaking  string
+	SpeakerID store.EntityID
+	// PlayerText — what the player just did or said, in their own words.
+	PlayerText string
 	// Speaker — the responding NPC's card for KindReply: voice, background,
 	// disposition, open business, desires, conversation memory. Not to be
 	// confused with Speaking (that is only the name, it goes even in non-reply
@@ -159,11 +162,46 @@ func (Render) Known(g *core.Game) string {
 func sceneOf(g *core.Game) []string {
 	loc := g.DB.Locations[g.Node]
 	out := []string{"Place: " + loc.Name}
+	if text := g.Flavour("look." + string(g.Node)); text != "" && !strings.HasPrefix(text, "[") {
+		out = append(out, "Around: "+text)
+	}
 	if len(loc.Tags) > 0 {
 		out = append(out, "Surroundings: "+strings.Join(loc.Tags, ", "))
 	}
+	var npcs []string
+	for _, e := range g.DB.EntitiesAt(g.Node) {
+		if e.Kind == store.EntityNPC && !g.IsActor(e.ID) {
+			npcs = append(npcs, e.Name)
+		}
+	}
+	if len(npcs) > 0 {
+		sort.Strings(npcs)
+		out = append(out, "Present: "+strings.Join(npcs, ", "))
+	}
+	var props []string
+	for _, p := range g.DB.Props[g.Node] {
+		props = append(props, p.Name)
+	}
+	if len(props) > 0 {
+		sort.Strings(props)
+		out = append(out, "Details: "+strings.Join(props, ", "))
+	}
+	var paths []string
+	for _, n := range g.ReachableNodes() {
+		if name := g.DB.Locations[n].Name; name != "" {
+			paths = append(paths, name)
+		}
+	}
+	if len(paths) > 0 {
+		out = append(out, "Known paths: "+strings.Join(paths, ", "))
+	}
 	return out
 }
+
+// SceneOf — что видно вокруг, в виде, пригодном для master.World.Scene.
+// Экспортированная обёртка над sceneOf: сервер отдаёт Мастеру сцену в прямой
+// беседе (канал master), и там её надо взять из игры, а не сочинить заново.
+func SceneOf(g *core.Game) []string { return sceneOf(g) }
 
 func (r Render) Scene(g *core.Game) string {
 	var b strings.Builder
@@ -257,6 +295,12 @@ func speakerID(g *core.Game, in core.Intent, t core.TurnResult) store.EntityID {
 	// Master remains the only voice — no speaker for the reply then.
 	if len(t.Learned) > 0 {
 		return t.SpokenBy
+	}
+	if g.IsActor(in.Args.Target) {
+		return ""
+	}
+	if def, ok := core.Verbs[in.Verb]; !ok || (def.Class != core.ClassSocial && in.Verb != "question") {
+		return ""
 	}
 	e, ok := g.DB.Entities[in.Args.Target]
 	if !ok || e.Kind != store.EntityNPC {

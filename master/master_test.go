@@ -573,3 +573,29 @@ func TestNarrateRepairNamesTheContradiction(t *testing.T) {
 		t.Errorf("ремонт не назвал противоречие состоянию:\n%s", in)
 	}
 }
+
+func TestNarrateRequestIncludesPlayerActionAndHistory(t *testing.T) {
+	m, _ := masterWith(t, "проза")
+	req, ok := m.narrateRequest(KindReply, "Ты разговариваешь.", World{
+		Setting:      "Мокрый берег.",
+		Scene:        []string{"Place: Рыбацкий причал"},
+		PlayerAction: "где здесь ключ от маяка?",
+		History: []string{
+			"GM: На причале шумит прибой.",
+			"player: осматриваюсь",
+		},
+	}, nil, "Уле, рыбак", "", llm.Request{})
+	if !ok {
+		t.Fatal("narrateRequest returned ok=false")
+	}
+	for _, want := range []string{
+		"The course of the game so far",
+		"GM: На причале шумит прибой.",
+		"What the player just did or said",
+		"где здесь ключ от маяка?",
+	} {
+		if !strings.Contains(req.Input, want) {
+			t.Errorf("Input missing %q:\n%s", want, req.Input)
+		}
+	}
+}

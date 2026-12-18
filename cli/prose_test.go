@@ -5,6 +5,7 @@ import (
 
 	"github.com/kliuchnikovv/dnd/cases"
 	"github.com/kliuchnikovv/dnd/core"
+	"github.com/kliuchnikovv/dnd/store"
 )
 
 func proseGame(t *testing.T) *core.Game {
@@ -61,7 +62,7 @@ func TestOutcomeProseSkipsRefused(t *testing.T) {
 // does not (nothing to say / no one to say it).
 func TestReplyProse(t *testing.T) {
 	g := proseGame(t)
-	talk := core.Intent{Args: core.Args{Target: "e_bern"}}
+	talk := core.Intent{Verb: "talk_to", Args: core.Args{Target: "e_bern"}}
 
 	p, ok := ReplyProse(g, talk, core.TurnResult{FlavourKey: "talk.e_bern"})
 	if !ok {
@@ -73,7 +74,17 @@ func TestReplyProse(t *testing.T) {
 	if p.Speaking != "Берн, стражник" {
 		t.Fatalf("speaker %q", p.Speaking)
 	}
+	if p.SpeakerID != "e_bern" {
+		t.Fatalf("speakerID %q, want e_bern", p.SpeakerID)
+	}
 
+	if _, ok := ReplyProse(g, core.Intent{Verb: "examine", Args: core.Args{Target: "e_bern"}}, core.TurnResult{FlavourKey: "examine.e_bern"}); ok {
+		t.Fatal("non-social examine on NPC without Learned must not trigger ReplyProse")
+	}
+	g.DB.Entities[store.EntityID(g.Actor)] = store.Entity{ID: store.EntityID(g.Actor), Name: "Hero", Kind: store.EntityNPC, Node: g.Node}
+	if _, ok := ReplyProse(g, core.Intent{Verb: "talk_to", Args: core.Args{Target: store.EntityID(g.Actor)}}, core.TurnResult{FlavourKey: "talk_to"}); ok {
+		t.Fatal("actor entity must not trigger ReplyProse")
+	}
 	if _, ok := ReplyProse(g, core.Intent{}, core.TurnResult{FlavourKey: "talk.e_bern"}); ok {
 		t.Fatal("without a target NPC there is no one to speak — no reply")
 	}
@@ -97,7 +108,7 @@ func TestReplyProseCarriesSpeakerCard(t *testing.T) {
 	g.D.Remember("e_bern", "Добрый день!",
 		"Погода? Да что тут о ней говорить.", 1)
 
-	p, ok := ReplyProse(g, core.Intent{Args: core.Args{Target: "e_bern"}},
+	p, ok := ReplyProse(g, core.Intent{Verb: "talk_to", Args: core.Args{Target: "e_bern"}},
 		core.TurnResult{FlavourKey: "talk.e_bern"})
 	if !ok || p.Speaker == nil {
 		t.Fatal("reply has no speaker card")

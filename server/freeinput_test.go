@@ -3,9 +3,14 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/kliuchnikovv/dnd/core"
+	_ "github.com/kliuchnikovv/dnd/core/scenarios/adventure"
+	"github.com/kliuchnikovv/dnd/llm"
+	"github.com/kliuchnikovv/dnd/master"
+	_ "github.com/kliuchnikovv/dnd/rules/dnd5e"
 	"github.com/kliuchnikovv/dnd/store"
 )
 
@@ -79,10 +84,13 @@ func TestFreeInputIntentApplies(t *testing.T) {
 	}
 }
 
-// Свободный разговорный ход: подводка Мастера (chat-reply) идёт gm-сегментом
-// перед прямой речью NPC — вместо выдумывающего обрамления. В ленте [player,
-// gm(подводка), npc].
-func TestFreeInputTalkLeadInThenReply(t *testing.T) {
+// Свободный разговорный ход: в чат-UI реплика NPC самодостаточна — подводки
+// Мастера (chat-reply) в ленте нет (см. 4368dbd «drop leadIn segment before
+// NPC reply in chat UI»). В ленте [player, npc].
+//
+// Подводка остаётся параметром для CLI-пути, поэтому интерпретатор её всё
+// ещё возвращает — в ленту она не попадает.
+func TestFreeInputTalkReplyWithoutLeadIn(t *testing.T) {
 	rt, id := freeSession(t, nil)
 	rt.mu.Lock()
 	talk := rt.game.Affordances(rt.spokenTo)[0].Intent // разговорный ход к NPC
@@ -101,17 +109,23 @@ func TestFreeInputTalkLeadInThenReply(t *testing.T) {
 			roles = append(roles, ps.Role)
 		}
 	}
-	// Первый OpStart — лоадер перед разбором; значимые сегменты — подводка gm и
-	// реплика npc, и они последние два по порядку.
-	if n := len(roles); n < 2 || roles[n-2] != RoleGM || roles[n-1] != RoleNPC {
-		t.Fatalf("ждали ...[gm(подводка), npc] в OpStart, получили %v", roles)
+	// Первый OpStart — лоадер перед разбором (роль gm, но это не проза);
+	// значимый сегмент — реплика npc, и он последний по порядку.
+	if n := len(roles); n < 1 || roles[n-1] != RoleNPC {
+		t.Fatalf("ждали ...[npc] в OpStart, получили %v", roles)
+	}
+	// Сегментов прозы ровно один — реплика NPC. Подводки Мастера быть не
+	// должно: она выглядела бы вторым, несвязанным ответом. (Первый gm в
+	// списке — лоадер разбора, он не в ленту.)
+	if n := len(roles); n < 2 || roles[n-2] != RoleGM {
+		t.Fatalf("ждали лоадер+одну прозу, получили %v", roles)
 	}
 	e := transcriptRoles(t, rt, id)
-	if n := len(e); n < 3 || e[n-3].Role != RolePlayer || e[n-2].Role != RoleGM || e[n-1].Role != RoleNPC {
-		t.Fatalf("лента = %+v, ждали ...[player, gm, npc]", e)
+	if n := len(e); n < 2 || e[n-2].Role != RolePlayer || e[n-1].Role != RoleNPC {
+		t.Fatalf("лента = %+v, ждали ...[player, npc]", e)
 	}
-	if e[len(e)-2].Text != "Вы поворачиваетесь к Берну." {
-		t.Fatalf("подводка в ленте = %q", e[len(e)-2].Text)
+	if e[len(e)-1].Role != RoleNPC {
+		t.Fatalf("последняя реплика не NPC: %+v", e[len(e)-1])
 	}
 }
 
@@ -197,5 +211,140 @@ func TestFreeInputErrorSurfaces(t *testing.T) {
 	rt.mu.Unlock()
 	if narrating {
 		t.Fatal("после ошибки лоадер завис (narrating не снят)")
+	}
+}
+
+func lighthouseSession(t *testing.T, reply string) (*sessionRuntime, *llm.Fake) {
+	t.Helper()
+	f := llm.NewFake("fake", true).ReplyWith(func(llm.Request) string { return reply })
+	gw := llm.NewGateway(
+		llm.NewRouter().Route(llm.RoleNarrator, llm.Target{Provider: f, Model: "claude-haiku-4-5"}),
+		llm.NewLedger(llm.Caps{}))
+	m := NewManager(casesRoot).WithNarrator(master.New(gw))
+	id, err := m.Create("lighthouse", 1, "u")
+	if err != nil {
+		t.Fatalf("create lighthouse: %v", err)
+	}
+	rt, _ := m.Get(id)
+	waitOpeningDone(t, rt)
+	return rt, f
+}
+
+func TestLighthouseExcludesActorAndLookUsesPlaceProse(t *testing.T) {
+	rt, f := lighthouseSession(t, "Вокруг штормит причал.")
+	snap := decodeView(t, rt.snapshotView())
+
+	for _, w := range snap.Participants {
+		if w.ID == "chr_kay" {
+			t.Fatalf("игрок Кей не должен быть в участниках: %+v", snap.Participants)
+		}
+	}
+	for _, opt := range snap.Options {
+		if strings.Contains(opt.Token, "chr_kay") || strings.Contains(opt.Label, "Кей") {
+			t.Fatalf("игрок Кей попал в опции: %+v", opt)
+		}
+	}
+
+	look := core.Intent{Verb: "look"}
+	rt.mu.Lock()
+	rt.interp = fakeInterp{intent: &look}
+	rt.mu.Unlock()
+
+	sub := rt.subscribe()
+	ok, msg := rt.applyInput(context.Background(), 1, inputPayload{Text: "осматриваюсь вокруг"})
+	if !ok {
+		t.Fatalf("look не применился: %s", msg)
+	}
+	frames := collectUntilDone(t, sub)
+
+	var roles []string
+	for _, fr := range frames {
+		if fr.Op == OpStart {
+			var ps proseStart
+			_ = json.Unmarshal(fr.Payload, &ps)
+			roles = append(roles, ps.Role)
+		}
+	}
+	if len(roles) == 0 || roles[0] != RoleGM {
+		t.Fatalf("ждали OpStart с role=gm, получили %v", roles)
+	}
+	calls := f.Calls()
+	last := calls[len(calls)-1]
+	if !strings.Contains(last.Input, "DESCRIPTION OF THE PLACE") {
+		t.Fatalf("look не пошёл в KindPlace:\n%s", last.Input)
+	}
+	if !strings.Contains(last.Input, "осматриваюсь вокруг") {
+		t.Fatalf("PlayerAction не дошёл до Мастера:\n%s", last.Input)
+	}
+}
+
+func TestFreeInputRefusalFinishesWithOpDone(t *testing.T) {
+	rt, _ := lighthouseSession(t, "Сюда пока не пройти.")
+	bad := core.Intent{Verb: "move_zone", Args: core.Args{Node: "n_lantern"}}
+	rt.mu.Lock()
+	rt.interp = fakeInterp{intent: &bad}
+	rt.mu.Unlock()
+
+	sub := rt.subscribe()
+	ok, _ := rt.applyInput(context.Background(), 1, inputPayload{Text: "иду в комнату фонаря"})
+	if !ok {
+		t.Fatal("свободный ввод с отказом не должен рвать сокет")
+	}
+	frames := collectUntilDone(t, sub)
+
+	var text string
+	for _, fr := range frames {
+		if fr.Op == OpMessage && fr.Kind == KindData {
+			var d textDelta
+			_ = json.Unmarshal(fr.Payload, &d)
+			text += d.Delta
+		}
+	}
+	if strings.TrimSpace(text) == "" {
+		t.Fatal("отказ ядра не дал текста игроку")
+	}
+	rt.mu.Lock()
+	narrating := rt.narrating
+	rt.mu.Unlock()
+	if narrating {
+		t.Fatal("после отказа лоадер завис (narrating не снят)")
+	}
+}
+
+func TestNPCReplyRecordsDossierMemory(t *testing.T) {
+	rt, f := lighthouseSession(t, "Море шумит, ключ не отдам за просто так.")
+	talk := core.Intent{Verb: "talk_to", Args: core.Args{Target: "e_fisher"}}
+	rt.mu.Lock()
+	rt.interp = fakeInterp{intent: &talk}
+	rt.mu.Unlock()
+
+	sub := rt.subscribe()
+	rt.applyInput(context.Background(), 1, inputPayload{Text: "что слышно про маяк?"})
+	collectUntilDone(t, sub)
+
+	rt.mu.Lock()
+	recent := rt.game.D.Recent("e_fisher")
+	spokenTo := rt.spokenTo
+	rt.mu.Unlock()
+	if spokenTo != "e_fisher" {
+		t.Fatalf("spokenTo = %q, want e_fisher", spokenTo)
+	}
+	if len(recent) != 1 || recent[0].Player != "что слышно про маяк?" || !strings.Contains(recent[0].Reply, "ключ не отдам") {
+		t.Fatalf("память диалога не записалась в досье: %+v", recent)
+	}
+
+	// Второй ход: карточка спикера в промпте Мастера видит прошлую реплику.
+	ask := core.Intent{Verb: "ask_about", Args: core.Args{Target: "e_fisher"}}
+	rt.mu.Lock()
+	rt.interp = fakeInterp{intent: &ask}
+	rt.mu.Unlock()
+	sub2 := rt.subscribe()
+	rt.applyInput(context.Background(), 2, inputPayload{Text: "а про Талана знаешь?"})
+	collectUntilDone(t, sub2)
+
+	calls := f.Calls()
+	last := calls[len(calls)-1]
+	if !strings.Contains(last.Input, "что слышно про маяк?") {
+		t.Fatalf("второй ход не получил историю разговора из D.Recent:\n%s", last.Input)
 	}
 }

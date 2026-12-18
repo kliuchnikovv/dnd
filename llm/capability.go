@@ -87,7 +87,7 @@ var Capabilities = map[Role]Capability{
 	},
 	RoleNarrator: {
 		Reads: []ReadScope{
-			ReadAuthoredFlavour, ReadScenePublic, ReadWorldCanon, ReadMechanicalOutcome,
+			ReadAuthoredFlavour, ReadScenePublic, ReadWorldCanon, ReadMechanicalOutcome, ReadPlayerInput,
 		},
 		Proposes: []ProposalKind{ProposeCanonAmbient},
 	},

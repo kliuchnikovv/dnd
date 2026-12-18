@@ -42,13 +42,14 @@ func ReplyProse(g *core.Game, in core.Intent, t core.TurnResult) (Prose, bool) {
 		return Prose{}, false
 	}
 	return Prose{
-		Kind:     ProseReply,
-		Frame:    g.Flavour(t.FlavourKey),
-		Scene:    sceneOf(g),
-		Outcome:  outcomeOf(g, t),
-		Speaking: g.DB.Entities[id].Name,
-		Speaker:  speakerCard(g, id),
-		State:    core.StateDigest(g, t).Lines(),
+		Kind:      ProseReply,
+		Frame:     g.Flavour(t.FlavourKey),
+		Scene:     sceneOf(g),
+		Outcome:   outcomeOf(g, t),
+		Speaking:  g.DB.Entities[id].Name,
+		SpeakerID: id,
+		Speaker:   speakerCard(g, id),
+		State:     core.StateDigest(g, t).Lines(),
 	}, true
 }
 

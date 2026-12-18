@@ -19,10 +19,13 @@ import (
 // fixed — готовый текст (не от LLM): подводка из уже полученной chat-reply
 // интерпретатора. Непустой fixed стримится как есть, без обращения к Мастеру.
 type proseSegment struct {
-	pr      cli.Prose
-	role    string
-	speaker string
-	fixed   string
+	pr        cli.Prose
+	role      string
+	speaker   string
+	speakerID store.EntityID
+	fixed     string
+	refusal   string
+	scene     []string
 }
 
 // proseStart — тело кадра OpStart: под какой ролью/именем пойдёт следующий
@@ -42,20 +45,32 @@ type proseStart struct {
 // подводку из chat-reply интерпретатора (leadIn) — она заземлена на слова игрока
 // и исхода не выдаёт. Не-разговорный ход — обрамление исхода (что вышло).
 // Нет прозы (отказ, нет авторской рамки) — нет и генерации.
-func (rt *sessionRuntime) startProseLocked(in core.Intent, res core.TurnResult, leadIn string) {
+func (rt *sessionRuntime) startProseLocked(in core.Intent, res core.TurnResult, leadIn, playerText string) {
 	if rt.narrator == nil {
+		rt.finishIdleLocked()
 		return
 	}
 	var segs []proseSegment
-	if rp, ok := cli.ReplyProse(rt.game, in, res); ok {
+	if res.Refused {
+		segs = append(segs, proseSegment{
+			role:    RoleGM,
+			refusal: res.Refusal,
+			scene:   cli.SceneOf(rt.game),
+		})
+	} else if rp, ok := cli.ReplyProse(rt.game, in, res); ok {
 		// leadIn опущен: в чат-UI реплика NPC самодостаточна; GM-блок перед ней
 		// выглядел как второй несвязанный ответ. Параметр сохранён ради CLI-пути.
 		_ = leadIn
-		segs = append(segs, proseSegment{pr: rp, role: RoleNPC, speaker: rp.Speaking})
-	} else if in.Verb == "move_zone" && !res.Refused {
-		// movement: use the place description of the new location instead of
+		segs = append(segs, proseSegment{
+			pr:        rp,
+			role:      RoleNPC,
+			speaker:   rp.Speaking,
+			speakerID: rp.SpeakerID,
+		})
+	} else if (in.Verb == "move_zone" || in.Verb == "look") && !res.Refused {
+		// movement & look: use the place description of the current location instead of
 		// OutcomeProse — the case's authored frame for move_zone is "look.<node>",
-		// not "move_zone.<node>", so OutcomeProse would have an empty Frame.
+		// and KindOutcome forbids describing surroundings.
 		if pp := cli.PlaceProse(rt.game); strings.TrimSpace(pp.Frame) != "" {
 			segs = append(segs, proseSegment{pr: pp, role: RoleGM})
 		}
@@ -64,7 +79,11 @@ func (rt *sessionRuntime) startProseLocked(in core.Intent, res core.TurnResult, 
 			segs = append(segs, proseSegment{pr: fr, role: RoleGM})
 		}
 	}
-	rt.launchSegmentsLocked(segs)
+	if len(segs) == 0 {
+		rt.finishIdleLocked()
+		return
+	}
+	rt.launchSegmentsLocked(segs, playerText)
 }
 
 // startOpeningProseLocked стримит вводную прозу при рождении сессии, чтобы первый
@@ -81,16 +100,30 @@ func (rt *sessionRuntime) startOpeningProseLocked() {
 		segs = append(segs, proseSegment{pr: br, role: RoleGM})
 	}
 	segs = append(segs, proseSegment{pr: cli.PlaceProse(rt.game), role: RoleGM})
-	rt.launchSegmentsLocked(segs)
+	rt.launchSegmentsLocked(segs, "")
+}
+
+// finishIdleLocked снимает лоадер и отправляет OpDone, если ход не породил ни
+// одного сегмента прозы (например, после interpretFreeLocked). Под rt.mu.
+func (rt *sessionRuntime) finishIdleLocked() {
+	if !rt.narrating {
+		return
+	}
+	rt.narrateGen++
+	rt.narrating = false
+	rt.narration = nil
+	rt.broadcastLocked(newFrame(rt.nextOutIDLocked(), rt.chatID, ChannelChat, KindMeta, OpDone, nil))
 }
 
 // launchSegmentsLocked отменяет незавершённую прозу прошлого поколения, сбрасывает
 // буфер и детачит горутину, стримящую сегменты по очереди. Под rt.mu.
-func (rt *sessionRuntime) launchSegmentsLocked(segs []proseSegment) {
+func (rt *sessionRuntime) launchSegmentsLocked(segs []proseSegment, playerText string) {
 	if len(segs) == 0 {
+		rt.finishIdleLocked()
 		return
 	}
 	setting := rt.game.Setting
+	history := rt.recentHistoryLocked(playerText)
 
 	// Суперсессия: новый ход отменяет незавершённую прозу прошлого.
 	if rt.genCancel != nil {
@@ -109,7 +142,53 @@ func (rt *sessionRuntime) launchSegmentsLocked(segs []proseSegment) {
 	// дельты. Опенинг — подписчиков ещё нет, кадр теряется; его дошлёт attach().
 	rt.broadcastLocked(rt.startFrameLocked(segs[0].role, segs[0].speaker))
 
-	go rt.streamSegments(ctx, gen, segs, setting)
+	go rt.streamSegments(ctx, gen, segs, setting, playerText, history)
+}
+
+// recentHistoryLocked собирает до 12 последних записей ленты для контекста Мастера.
+// Если последняя запись — только что добавленное действие текущего хода, она
+// опускается, чтобы не дублировать PlayerAction. Под rt.mu.
+func (rt *sessionRuntime) recentHistoryLocked(playerText string) []string {
+	entries, err := rt.store.Transcript(context.Background(), store.SessionID(rt.chatID))
+	if err != nil || len(entries) == 0 {
+		return nil
+	}
+	if playerText != "" && entries[len(entries)-1].Role == RolePlayer && entries[len(entries)-1].Text == playerText {
+		entries = entries[:len(entries)-1]
+	}
+	const maxEntries = 12
+	if len(entries) > maxEntries {
+		entries = entries[len(entries)-maxEntries:]
+	}
+	out := make([]string, 0, len(entries))
+	for _, e := range entries {
+		text := clipRunes(e.Text, 400)
+		if text == "" {
+			continue
+		}
+		switch e.Role {
+		case RolePlayer:
+			out = append(out, "player: "+text)
+		case RoleNPC:
+			who := strings.TrimSpace(e.Speaker)
+			if who == "" {
+				who = "NPC"
+			}
+			out = append(out, who+": "+text)
+		default:
+			out = append(out, "GM: "+text)
+		}
+	}
+	return out
+}
+
+func clipRunes(s string, max int) string {
+	s = strings.TrimSpace(s)
+	r := []rune(s)
+	if len(r) <= max {
+		return s
+	}
+	return strings.TrimSpace(string(r[:max])) + "…"
 }
 
 // startFrameLocked собирает кадр OpStart с ролью/говорящим сегмента. Под rt.mu.
@@ -121,19 +200,41 @@ func (rt *sessionRuntime) startFrameLocked(role, speaker string) Frame {
 // streamSegments гонит сегменты по очереди: каждый завершённый уходит в ленту, на
 // границе шлётся новый OpStart, в конце — общий done. gen отсекает пережившую
 // суперсессию горутину.
-func (rt *sessionRuntime) streamSegments(ctx context.Context, gen int, segs []proseSegment, setting string) {
+func (rt *sessionRuntime) streamSegments(ctx context.Context, gen int, segs []proseSegment, setting, playerText string, history []string) {
 	for i, seg := range segs {
 		if i > 0 && !rt.beginSegment(gen, seg.role, seg.speaker) {
 			return // суперсессия/отмена между сегментами
 		}
+		kindLabel := string(seg.pr.Kind)
+		if seg.refusal != "" {
+			kindLabel = "refuse"
+		}
+		log.Printf("prose segment chat=%s kind=%s role=%s speaker=%s", rt.chatID, kindLabel, seg.role, seg.speaker)
+
 		var st llm.Stream
 		var err error
-		if seg.fixed != "" {
+		switch {
+		case seg.fixed != "":
 			// Готовая подводка (chat-reply) — стримим как есть, без Мастера.
 			st = llm.NewTextStream(seg.fixed)
-		} else {
+		case seg.refusal != "":
+			text, rerr := rt.narrator.Refuse(ctx, seg.refusal, master.World{Setting: setting, Scene: seg.scene}, llm.Request{})
+			if rerr != nil {
+				log.Printf("prose refuse chat=%s: %v", rt.chatID, rerr)
+			}
+			if strings.TrimSpace(text) == "" {
+				text = seg.refusal
+			}
+			st = llm.NewTextStream(text)
+		default:
 			st, err = rt.narrator.NarrateStream(ctx, kindOf(seg.pr.Kind), seg.pr.Frame,
-				master.World{Setting: setting, Scene: seg.pr.Scene, Speaker: seg.pr.Speaker},
+				master.World{
+					Setting:      setting,
+					Scene:        seg.pr.Scene,
+					Speaker:      seg.pr.Speaker,
+					PlayerAction: playerText,
+					History:      history,
+				},
 				seg.pr.Outcome, seg.pr.Speaking, seg.pr.State, llm.Request{})
 		}
 		if err != nil {
@@ -143,7 +244,7 @@ func (rt *sessionRuntime) streamSegments(ctx context.Context, gen int, segs []pr
 		if !rt.pumpSegment(ctx, gen, st) {
 			return // отмена/сбой уже обработаны внутри
 		}
-		if !rt.persistSegment(gen, seg.role, seg.speaker) {
+		if !rt.persistSegment(gen, seg, playerText) {
 			return
 		}
 	}
@@ -195,7 +296,7 @@ func (rt *sessionRuntime) beginSegment(gen int, role, speaker string) bool {
 
 // persistSegment кладёт завершённый сегмент в ленту (долговечная история).
 // false — поколение устарело. Под собственным rt.mu.
-func (rt *sessionRuntime) persistSegment(gen int, role, speaker string) bool {
+func (rt *sessionRuntime) persistSegment(gen int, seg proseSegment, playerText string) bool {
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
 	if gen != rt.narrateGen {
@@ -204,8 +305,17 @@ func (rt *sessionRuntime) persistSegment(gen int, role, speaker string) bool {
 	if text := strings.Join(rt.narration, ""); text != "" {
 		// Не канон — ошибку записи не роняем в игрока, но делаем слышимой.
 		if err := rt.store.AppendTranscript(context.Background(), store.SessionID(rt.chatID),
-			TranscriptEntry{Role: role, Text: text, Speaker: speaker}); err != nil {
+			TranscriptEntry{Role: seg.role, Text: text, Speaker: seg.speaker}); err != nil {
 			log.Printf("feed: prose segment not recorded: %v", err)
+		}
+		// Память диалога NPC не канонична и не восстанавливается реплеем command_log:
+		// она живёт в Dossiers текущей сессии, чтобы следующий ход видел недавние реплики.
+		if seg.role == RoleNPC && seg.speakerID != "" && rt.game != nil && rt.game.D != nil {
+			said := strings.TrimSpace(playerText)
+			if said == "" {
+				said = string(seg.pr.Kind)
+			}
+			rt.game.D.Remember(seg.speakerID, said, text, rt.turn)
 		}
 	}
 	return true
@@ -248,7 +358,9 @@ func (rt *sessionRuntime) failProse(gen int, err error) {
 	if gen != rt.narrateGen {
 		return
 	}
+	log.Printf("prose failed chat=%s: %v", rt.chatID, err)
 	rt.narrating = false
+	rt.narration = nil
 	rt.broadcastLocked(errorFrame(rt.nextOutIDLocked(), rt.chatID,
 		"the prose of the turn failed: "+err.Error()))
 }

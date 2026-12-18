@@ -62,15 +62,17 @@ type Grant struct {
 // здесь, а не отдельным аргументом, чтобы не разгонять сигнатуру Narrate до
 // девяти позиционных полей; для остальных видов прозы поле nil и молчит.
 type World struct {
-	Setting string
-	Scene   []string
-	Speaker *Speaker
+	Setting      string
+	Scene        []string
+	Speaker      *Speaker
+	PlayerAction string
+	History      []string
 }
 
-// render — сцена и сеттинг, если роль их читает.
+// render — сцена, сеттинг и недавний контекст хода, если роль их читает.
 //
-// Скоупы берутся из реестра: роль, которой не полагается сеттинг, не
-// получает его. Раньше это было дисциплиной — «сеттинг читают Мастер и
+// Скоупы берутся из реестра: роль, которой не полагается сеттинг или ввод игрока,
+// не получает их. Раньше это было дисциплиной — «сеттинг читают Мастер и
 // актёр», записанной в комментарии, а не в коде.
 func (w World) render(b *strings.Builder, role llm.Role) {
 	if scope.Has(role, llm.ReadAuthoredFlavour) && strings.TrimSpace(w.Setting) != "" {
@@ -81,6 +83,15 @@ func (w World) render(b *strings.Builder, role llm.Role) {
 		for _, s := range w.Scene {
 			b.WriteString("  " + s + "\n")
 		}
+	}
+	if scope.Has(role, llm.ReadPlayerInput) && len(w.History) > 0 {
+		b.WriteString("\nThe course of the game so far (oldest first, do not repeat it):\n")
+		for _, h := range w.History {
+			b.WriteString("  " + h + "\n")
+		}
+	}
+	if scope.Has(role, llm.ReadPlayerInput) && strings.TrimSpace(w.PlayerAction) != "" {
+		b.WriteString("\nWhat the player just did or said — answer exactly this:\n  " + strings.TrimSpace(w.PlayerAction) + "\n")
 	}
 }
 
@@ -332,8 +343,7 @@ about the person, not about the case.
     conversational turn there is no Master's frame — everything you output goes
     into the character's bubble;
   - one or two phrases, in their character and in their position;
-  - address the player as "you", if the character is not of the kind who says
-    "says "ты"";
+  - address the player as "you" in the language of the frame;
   - nothing about the CASE beyond the frame: no names, no evidence, no
     confessions that are not in the frame. The character may dodge the answer, but
     may not hand out new facts;
@@ -547,7 +557,7 @@ func (m *Master) narrateRequest(kind Kind, frame string, w World,
 	if req.MaxTokens == 0 {
 		// Проза плюс запас на рассуждение: обрезка здесь означает пустое
 		// описание сцены, то есть игру без Мастера.
-		req.MaxTokens = 900
+		req.MaxTokens = 1500
 	}
 
 	var b strings.Builder
@@ -562,7 +572,7 @@ func (m *Master) narrateRequest(kind Kind, frame string, w World,
 			"a list; do not spread out into atmosphere.\n\n")
 	case kind == KindProbe:
 		b.WriteString("This is a FREE PROBE: the player tried something the game has no " +
-			"what is happening. Describe the response of the surroundings — what he saw, heard, " +
+			"verb for. Describe the response of the surroundings — what he saw, heard, " +
 			"felt.\n" +
 			"End with NOTHING: nothing was found, nobody said anything, nothing " +
 			"opened up and did not change. Report nothing new about the case — neither evidence nor " +
@@ -584,8 +594,8 @@ func (m *Master) narrateRequest(kind Kind, frame string, w World,
 		b.WriteString("This is an UNCLEAR ADDRESS: from the player's words it is not clear whom he " +
 			"is addressing or what exactly he does. Show it in the world — his words hung " +
 			"unanswered, they look at him blankly and wait until he says it more clearly " +
-			"(whom and what). Do NOT allow anything, do not open and do not move anything; about the case, " +
-			"words. One or two phrases.\n\n")
+			"(whom and what). Do NOT allow anything, do not open and do not move anything; say nothing about the case. " +
+			"One or two phrases.\n\n")
 	default:
 		b.WriteString("This is the OUTCOME of what was just done: show how it ended. " +
 			"Do not retell the surroundings — the player has already seen them.\n\n")
@@ -594,7 +604,7 @@ func (m *Master) narrateRequest(kind Kind, frame string, w World,
 		b.WriteString("YOU ANSWER NOW " + speaking + " — with their own line, on the next line.\n" +
 			"Do not speak for him and do not describe how he behaved: neither his words nor his tone, " +
 			"neither that he softened or grew wary. Describe only what is visible around and what " +
-			"did by the player themselves.\n\n")
+			"the player themselves did.\n\n")
 	}
 	b.WriteString("The author's frame — it is the main thing, do not contradict it:\n" + frame + "\n")
 	w.render(&b, llm.RoleNarrator)

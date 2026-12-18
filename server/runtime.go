@@ -160,6 +160,12 @@ func (rt *sessionRuntime) applyIntentLocked(ctx context.Context, frameID int, in
 
 	res := rt.advance(intent)
 	rt.turn = turn
+	outcome := ""
+	if res.Res != nil {
+		outcome = res.Res.Class.String()
+	}
+	log.Printf("apply chat=%s verb=%s target=%s refused=%v refusal=%q flavour=%s outcome=%s learned=%d",
+		rt.chatID, intent.Verb, intent.Args.Target, res.Refused, res.Refusal, res.FlavourKey, outcome, len(res.Learned))
 	if err := rt.store.MarkApplied(ctx, saved.SessionID, saved.Seq); err != nil {
 		// Ход применён, но отметка не легла: реплей хвоста доиграет и пометит.
 		// Молчать нельзя — рассинхрон журнала с состоянием должен быть слышен.
@@ -179,7 +185,7 @@ func (rt *sessionRuntime) applyIntentLocked(ctx context.Context, frameID int, in
 
 	// Механика ушла мгновенно; проза доезжает отдельной горутиной. Под rt.mu:
 	// аргументы Мастеру снимаются со свежего состояния.
-	rt.startProseLocked(intent, res, leadIn)
+	rt.startProseLocked(intent, res, leadIn, actionLabel)
 	// Слой мира — между ходами. Ход уже применён и разослан, поэтому мир
 	// переписывается под сессией, а не внутри неё (ADR-0001).
 	rt.runWorldLocked()
@@ -220,6 +226,7 @@ func (rt *sessionRuntime) interpretFreeLocked(frameID int, text string) (bool, s
 	rt.narration = nil
 	rt.broadcastLocked(rt.startFrameLocked(RoleGM, ""))
 
+	log.Printf("turn chat=%s text=%q", rt.chatID, text)
 	pending := rt.pending
 	rt.pending = "" // вопрос задан один раз: ответ на него уже пришёл
 	// reply — подводка Мастера (безоценочная, заземлена на слова игрока): станет
@@ -228,12 +235,14 @@ func (rt *sessionRuntime) interpretFreeLocked(frameID int, text string) (bool, s
 
 	switch {
 	case err != nil:
+		log.Printf("turn chat=%s interp error: %v", rt.chatID, err)
 		// Сбой переводчика — не отказ мира: сообщаем ошибкой-кадром, лоадер гасим.
 		rt.narrating = false
 		rt.broadcastLocked(errorFrame(rt.nextOutIDLocked(), rt.chatID,
 			"translator unavailable: "+err.Error()))
 		return true, ""
 	case probe.Text != "":
+		log.Printf("turn chat=%s probe=%q class=%s", rt.chatID, probe.Text, probe.Class)
 		// Авторский контент достижим словами: если проба назвала цель, за которой
 		// что-то положено, это обычный ход (канон меняется валидируемо ядром).
 		if in, ok := rt.game.MatchProbeAs(probe); ok {
@@ -244,9 +253,10 @@ func (rt *sessionRuntime) interpretFreeLocked(frameID int, text string) (bool, s
 		// не тратится (журнала нет). Эхо действия + отклик пробы в ленту.
 		rt.appendTranscriptLocked(TranscriptEntry{Role: RolePlayer, Text: text})
 		rt.broadcastLocked(rt.snapshotViewLocked())
-		rt.launchSegmentsLocked([]proseSegment{{pr: cli.ProbeProse(rt.game, probe), role: RoleGM}})
+		rt.launchSegmentsLocked([]proseSegment{{pr: cli.ProbeProse(rt.game, probe), role: RoleGM}}, text)
 		return true, ""
 	case inp == nil:
+		log.Printf("turn chat=%s clarify=%q", rt.chatID, clarify)
 		// Неясное обращение: ход не состоялся. Подсказку интерпретатора держим
 		// внутренним pending (для следующего разбора), а игроку показываем
 		// диегетическую прозу — мир не понял и ждёт, пока скажет яснее.
@@ -257,9 +267,11 @@ func (rt *sessionRuntime) interpretFreeLocked(frameID int, text string) (bool, s
 		rt.pending = q
 		rt.appendTranscriptLocked(TranscriptEntry{Role: RolePlayer, Text: text})
 		rt.broadcastLocked(rt.snapshotViewLocked())
-		rt.launchSegmentsLocked([]proseSegment{{pr: cli.ClarifyProse(rt.game), role: RoleGM}})
+		rt.launchSegmentsLocked([]proseSegment{{pr: cli.ClarifyProse(rt.game), role: RoleGM}}, text)
 		return true, ""
 	default:
+		log.Printf("turn chat=%s intent verb=%s target=%s topic=%s node=%s",
+			rt.chatID, inp.Verb, inp.Args.Target, inp.Args.Topic, inp.Args.Node)
 		intent := *inp
 		intent.Actor = rt.game.Actor
 		return rt.applyIntentLocked(context.Background(), 0, intent, text, reply)
@@ -288,11 +300,16 @@ func (rt *sessionRuntime) advance(intent core.Intent) core.TurnResult {
 	// оставляет игрока на месте.
 	if intent.Verb == "move_zone" && res.Res != nil && res.Res.Class >= core.OutcomePartial {
 		rt.game.MoveTo(intent.Args.Node)
+		rt.spokenTo = ""
 	}
 	// Адресат хода продолжает разговор: следующий набор аффордансов строится
-	// от него. Пусто — вышли из разговора.
-	if intent.Args.Target != "" {
-		rt.spokenTo = intent.Args.Target
+	// от него, но только для социальных глаголов/question по живому NPC в сцене.
+	if !res.Refused {
+		if def, ok := core.Verbs[intent.Verb]; ok && (def.Class == core.ClassSocial || intent.Verb == "question") {
+			if e, ok := rt.game.DB.Entities[intent.Args.Target]; ok && e.Kind == store.EntityNPC && !rt.game.IsActor(e.ID) && e.Node == rt.game.Node {
+				rt.spokenTo = intent.Args.Target
+			}
+		}
 	}
 	return res
 }

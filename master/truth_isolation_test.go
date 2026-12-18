@@ -16,7 +16,7 @@ import (
 // worldPublicFields — единственные поля, которые Мастеру можно видеть: авторский
 // сеттинг, видимая сцена, карточка говорящего NPC. Правды среди них нет и быть не
 // может. Добавление поля в World (напр. Truth/HiddenTiers) уронит тест намеренно.
-var worldPublicFields = []string{"Scene", "Setting", "Speaker"}
+var worldPublicFields = []string{"History", "PlayerAction", "Scene", "Setting", "Speaker"}
 
 func TestWorldStructCarriesNoTruth(t *testing.T) {
 	var got []string
@@ -42,6 +42,7 @@ func TestNarratorReadScopeExcludesTruth(t *testing.T) {
 		llm.ReadScenePublic:       true,
 		llm.ReadWorldCanon:        true,
 		llm.ReadMechanicalOutcome: true,
+		llm.ReadPlayerInput:       true,
 	}
 	got := llm.Capabilities[llm.RoleNarrator].Reads
 	if len(got) != len(want) {
