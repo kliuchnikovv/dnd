@@ -3,6 +3,7 @@ package llm
 import (
 	"context"
 	"io"
+	"log"
 	"strings"
 )
 
@@ -60,6 +61,7 @@ func (g *Gateway) Stream(ctx context.Context, r Request) (Stream, error) {
 		if sp, ok := t.Provider.(StreamProvider); ok && r.Schema == "" {
 			st, err := sp.Stream(ctx, t.Model, r)
 			if err != nil {
+				log.Printf("llm role=%s model=%s error: %v", r.Role, t.Model, err)
 				lastErr = err
 				continue
 			}
@@ -70,16 +72,19 @@ func (g *Gateway) Stream(ctx context.Context, r Request) (Stream, error) {
 		// delivered.
 		resp, err := t.Provider.Complete(ctx, t.Model, r)
 		if err != nil {
+			log.Printf("llm role=%s model=%s error: %v", r.Role, t.Model, err)
 			lastErr = err
 			continue
 		}
 		resp, err = g.finalize(t, resp)
 		if err != nil {
+			log.Printf("llm role=%s model=%s error: %v", r.Role, t.Model, err)
 			lastErr = err
 			continue
 		}
 		g.ledger.Record(r, resp)
 		g.dump(r, t, resp)
+		logLLM(r.Role, resp)
 		return newStaticStream(resp), nil
 	}
 	if lastErr == nil {
@@ -103,6 +108,9 @@ type recordingStream struct {
 
 func (rs *recordingStream) Recv() (Delta, error) {
 	d, err := rs.inner.Recv()
+	if err != nil && err != io.EOF {
+		log.Printf("llm role=%s model=%s stream error: %v", rs.r.Role, rs.t.Model, err)
+	}
 	if err == io.EOF && !rs.recorded {
 		rs.recorded = true
 		resp, ferr := rs.g.finalize(rs.t, rs.inner.Response())
@@ -110,12 +118,14 @@ func (rs *recordingStream) Recv() (Delta, error) {
 			// The spending is unknown — the call is not counted (as in Do). The
 			// text has already gone out as deltas, but honest accounting is
 			// better than guessing a charge.
+			log.Printf("llm role=%s model=%s error: %v", rs.r.Role, rs.t.Model, ferr)
 			rs.final = resp
 			return Delta{}, ferr
 		}
 		rs.final = resp
 		rs.g.ledger.Record(rs.r, resp)
 		rs.g.dump(rs.r, rs.t, resp)
+		logLLM(rs.r.Role, resp)
 	}
 	return d, err
 }

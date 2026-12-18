@@ -70,3 +70,74 @@ func TestOpenRouterStream(t *testing.T) {
 		t.Fatalf("стоимость из потока %d мкд, ждали 420", resp.CostMicro)
 	}
 }
+
+func streamFromSSE(t *testing.T, body string) Stream {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, body)
+	}))
+	t.Cleanup(srv.Close)
+
+	p := NewOpenRouter(ORWithAPIKey("test-key"), ORWithBaseURL(srv.URL))
+	st, err := p.(StreamProvider).Stream(context.Background(), "some/model", Request{Input: "test"})
+	if err != nil {
+		t.Fatalf("Stream: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	return st
+}
+
+func TestOpenRouterStreamErrorChunk(t *testing.T) {
+	sse := "data: {\"choices\":[{\"delta\":{\"content\":\"Причал\"}}]}\n\n" +
+		"data: {\"error\":{\"message\":\"upstream failure\",\"code\":500}}\n\n"
+	st := streamFromSSE(t, sse)
+
+	d, err := st.Recv()
+	if err != nil || d.Text != "Причал" {
+		t.Fatalf("first delta = (%q, %v)", d.Text, err)
+	}
+	_, err = st.Recv()
+	if err == nil || !strings.Contains(err.Error(), "upstream failure") {
+		t.Fatalf("expected error chunk to fail Recv, got %v", err)
+	}
+}
+
+func TestOpenRouterStreamUnexpectedEOFWithoutDoneOrFinishReason(t *testing.T) {
+	sse := "data: {\"choices\":[{\"delta\":{\"content\":\"уходит узкая, ско\"}}]}\n\n"
+	st := streamFromSSE(t, sse)
+
+	d, err := st.Recv()
+	if err != nil || d.Text != "уходит узкая, ско" {
+		t.Fatalf("first delta = (%q, %v)", d.Text, err)
+	}
+	_, err = st.Recv()
+	if err != io.ErrUnexpectedEOF {
+		t.Fatalf("expected io.ErrUnexpectedEOF, got %v", err)
+	}
+}
+
+func TestOpenRouterStreamCapturesFinishReasonAndRejectsErrorFinishReason(t *testing.T) {
+	sseOK := "data: {\"choices\":[{\"delta\":{\"content\":\"Готово.\"},\"finish_reason\":\"stop\"}]}\n\n" +
+		"data: [DONE]\n\n"
+	st := streamFromSSE(t, sseOK)
+	for {
+		_, err := st.Recv()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatalf("Recv: %v", err)
+		}
+	}
+	if got := st.Response().FinishReason; got != "stop" {
+		t.Fatalf("FinishReason = %q, want stop", got)
+	}
+
+	sseErr := "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"error\"}]}\n\n"
+	stErr := streamFromSSE(t, sseErr)
+	if _, err := stErr.Recv(); err == nil {
+		t.Fatal("expected finish_reason=error to fail Recv")
+	}
+}

@@ -189,7 +189,8 @@ func (o *openRouter) Complete(ctx context.Context, model string, r Request) (Res
 	}
 
 	out := Response{
-		Text: parsed.Choices[0].Message.Content,
+		Text:         parsed.Choices[0].Message.Content,
+		FinishReason: parsed.Choices[0].FinishReason,
 		Usage: Usage{
 			InputTokens:  parsed.Usage.PromptTokens,
 			OutputTokens: parsed.Usage.CompletionTokens,
@@ -259,12 +260,17 @@ type orStreamChunk struct {
 		Delta struct {
 			Content string `json:"content"`
 		} `json:"delta"`
+		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
 	Usage *struct {
 		PromptTokens     int     `json:"prompt_tokens"`
 		CompletionTokens int     `json:"completion_tokens"`
 		Cost             float64 `json:"cost"`
 	} `json:"usage"`
+	Error *struct {
+		Message string `json:"message"`
+		Code    any    `json:"code"`
+	} `json:"error"`
 }
 
 // orStream parses the SSE lazily: every Recv reads lines up to the next text
@@ -278,23 +284,32 @@ type orStream struct {
 
 func (s *orStream) Recv() (Delta, error) {
 	for {
-		line, err := s.br.ReadString('\n')
-		if err != nil {
-			if err == io.EOF {
-				return Delta{}, io.EOF
-			}
-			return Delta{}, err
+		line, readErr := s.br.ReadString('\n')
+		if readErr != nil && readErr != io.EOF {
+			return Delta{}, readErr
 		}
-		line = strings.TrimSpace(line)
+		trimmed := strings.TrimSpace(line)
 		// Empty lines are event separators; lines with ':' are OpenRouter
 		// comments/keepalives. We skip both.
-		if line == "" || strings.HasPrefix(line, ":") {
+		if trimmed == "" || strings.HasPrefix(trimmed, ":") {
+			if readErr == io.EOF {
+				if s.final.FinishReason != "" {
+					return Delta{}, io.EOF
+				}
+				return Delta{}, io.ErrUnexpectedEOF
+			}
 			continue
 		}
-		if !strings.HasPrefix(line, "data:") {
+		if !strings.HasPrefix(trimmed, "data:") {
+			if readErr == io.EOF {
+				if s.final.FinishReason != "" {
+					return Delta{}, io.EOF
+				}
+				return Delta{}, io.ErrUnexpectedEOF
+			}
 			continue
 		}
-		data := strings.TrimSpace(line[len("data:"):])
+		data := strings.TrimSpace(trimmed[len("data:"):])
 		if data == "[DONE]" {
 			return Delta{}, io.EOF
 		}
@@ -302,7 +317,16 @@ func (s *orStream) Recv() (Delta, error) {
 		if err := json.Unmarshal([]byte(data), &chunk); err != nil {
 			// A broken chunk does not break the stream: we skip it and keep
 			// reading.
+			if readErr == io.EOF {
+				if s.final.FinishReason != "" {
+					return Delta{}, io.EOF
+				}
+				return Delta{}, io.ErrUnexpectedEOF
+			}
 			continue
+		}
+		if chunk.Error != nil {
+			return Delta{}, fmt.Errorf("llm: openrouter stream error: %s", chunk.Error.Message)
 		}
 		if chunk.Usage != nil {
 			s.final.Usage = Usage{
@@ -313,8 +337,22 @@ func (s *orStream) Recv() (Delta, error) {
 				s.final.CostMicro = int64(chunk.Usage.Cost * 1_000_000)
 			}
 		}
-		if len(chunk.Choices) > 0 && chunk.Choices[0].Delta.Content != "" {
-			return Delta{Text: chunk.Choices[0].Delta.Content}, nil
+		if len(chunk.Choices) > 0 {
+			if fr := chunk.Choices[0].FinishReason; fr != "" {
+				s.final.FinishReason = fr
+				if fr == "error" {
+					return Delta{}, fmt.Errorf("llm: openrouter stream error: finish_reason=error")
+				}
+			}
+			if chunk.Choices[0].Delta.Content != "" {
+				return Delta{Text: chunk.Choices[0].Delta.Content}, nil
+			}
+		}
+		if readErr == io.EOF {
+			if s.final.FinishReason != "" {
+				return Delta{}, io.EOF
+			}
+			return Delta{}, io.ErrUnexpectedEOF
 		}
 		// A chunk without text (role, usage-only) — read the next one.
 	}

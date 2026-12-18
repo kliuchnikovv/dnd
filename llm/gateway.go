@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log"
 )
 
 // Gateway — the single point through which models are called.
@@ -53,16 +54,19 @@ func (g *Gateway) Do(ctx context.Context, r Request) (Response, error) {
 	for _, t := range chain {
 		resp, err := t.Provider.Complete(ctx, t.Model, r)
 		if err != nil {
+			log.Printf("llm role=%s model=%s error: %v", r.Role, t.Model, err)
 			lastErr = err
 			continue
 		}
 		resp, err = g.finalize(t, resp)
 		if err != nil {
+			log.Printf("llm role=%s model=%s error: %v", r.Role, t.Model, err)
 			lastErr = err
 			continue
 		}
 		g.ledger.Record(r, resp)
 		g.dump(r, t, resp)
+		logLLM(r.Role, resp)
 		return resp, nil
 	}
 	if lastErr == nil {
@@ -87,6 +91,15 @@ func (g *Gateway) finalize(t Target, resp Response) (Response, error) {
 	resp.Model = t.Model
 	resp.Provider = t.Provider.Name()
 	return resp, nil
+}
+
+func logLLM(role Role, resp Response) {
+	log.Printf("llm role=%s model=%s in=%d out=%d finish=%s cost_micro=%d",
+		role, resp.Model, resp.Usage.InputTokens, resp.Usage.OutputTokens, resp.FinishReason, resp.CostMicro)
+	if resp.FinishReason == "length" {
+		log.Printf("WARN llm truncated by max_tokens role=%s model=%s out=%d",
+			role, resp.Model, resp.Usage.OutputTokens)
+	}
 }
 
 func (g *Gateway) Stats() Stats { return g.ledger.Stats() }

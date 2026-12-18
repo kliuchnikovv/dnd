@@ -24,10 +24,13 @@ import (
 //	PROVIDER        openrouter | anthropic (по умолчанию openrouter)
 //	MODEL_CHEAP     модель дешёвого тира (необязательно)
 //	CAP_DAY         суточный потолок расхода, $ (по умолчанию 1.0)
+//	CAP_USER        суточный потолок расхода на одного пользователя, $
+//	                (по умолчанию 0 — не применять; см. master chat)
 //	CAP_TURN        потолок вызовов на ход (по умолчанию 8)
 //	PRICE_IN/OUT    цена модели, $/млн токенов, если её нет в таблице
 //	PRICE_IN_CHEAP/OUT_CHEAP  то же для дешёвой модели
-//	GUARD_LINES     проверять прозу гвардом (по умолчанию true)
+//	GUARD_LINES     проверять прозу гвардом (по умолчанию false — временно выключен, dnd#47)
+//	LLM_DEBUG       дампить полные промпты и ответы моделей в stdout (по умолчанию false)
 //	OPENROUTER_API_KEY / ANTHROPIC_API_KEY  читают провайдеры сами
 func buildNarrator() (*master.Master, *intent.Parser, vignette.Judge, server.SceneGenerator, error) {
 	model := os.Getenv("MODEL")
@@ -68,11 +71,19 @@ func buildNarrator() (*master.Master, *intent.Parser, vignette.Judge, server.Sce
 	gw := llm.NewGateway(router, llm.NewLedger(llm.Caps{
 		GlobalDailyMicro:   int64(capDay * 1_000_000),
 		ForecastDailyMicro: int64(capDay * 1_000_000 / 4),
-		PerTurnCalls:       int(envFloat("CAP_TURN", 8)),
+		// Лимит на пользователя. Без него запросы Мастера считались бы в
+		// общий котёл, и один игрок мог бы выбрать весь суточный потолок.
+		// CAP_USER — долларов на пользователя в сутки (0 = не применять).
+		PerUserDailyMicro: int64(envFloat("CAP_USER", 0) * 1_000_000),
+		PerTurnCalls:      int(envFloat("CAP_TURN", 8)),
 	}))
+	if envBool("LLM_DEBUG", false) {
+		gw = gw.WithDebug(os.Stdout)
+	}
 
 	ms := master.New(gw)
-	if envBool("GUARD_LINES", true) {
+	// Guard временно выключен по умолчанию до починки материала (dnd#47).
+	if envBool("GUARD_LINES", false) {
 		ms = ms.WithGuard(guard.New(gw))
 	}
 	// Чат-парсер: один вызов даёт и разбор текста, и реплику (для свободного ввода).
@@ -90,8 +101,8 @@ func buildNarrator() (*master.Master, *intent.Parser, vignette.Judge, server.Sce
 		return spec, err
 	})
 
-	log.Printf("prose: on (provider=%s model=%s guard=%v); free input: on; vignette judge: LLM; scenegen: on",
-		provider, model, envBool("GUARD_LINES", true))
+	log.Printf("prose: on (provider=%s model=%s guard=%v llm_debug=%v); free input: on; vignette judge: LLM; scenegen: on",
+		provider, model, envBool("GUARD_LINES", false), envBool("LLM_DEBUG", false))
 	return ms, parser, vjudge, sceneGen, nil
 }
 

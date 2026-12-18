@@ -115,11 +115,12 @@ type Request struct {
 }
 
 type Response struct {
-	Text      string
-	Model     string
-	Provider  string
-	Usage     Usage
-	CostMicro int64 // microdollars, whole
+	Text         string
+	Model        string
+	Provider     string
+	FinishReason string
+	Usage        Usage
+	CostMicro    int64 // microdollars, whole
 }
 
 // Provider — one supplier of models. Implementations live in this same package.
