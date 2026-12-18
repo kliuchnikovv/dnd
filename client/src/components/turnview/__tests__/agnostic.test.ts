@@ -11,7 +11,8 @@ import * as path from 'path';
 // в исполняемом коде.
 
 const ROOT = path.resolve(__dirname, '..', '..', '..'); // src/
-const SCAN_DIRS = ['components/turnview', 'screens'];
+// Рендереры ленты чата (components/feed) — тоже презентация: правило тот же.
+const SCAN_DIRS = ['components/turnview', 'components/feed', 'screens'];
 
 function stripComments(src: string): string {
     return src.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');

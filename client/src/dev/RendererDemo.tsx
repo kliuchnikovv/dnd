@@ -14,6 +14,7 @@ import {
     Participants,
     ResolutionCard,
 } from '../components/turnview';
+import { Feed, turnViewToFeedItems } from '../components/feed';
 import { useTurnView } from '../state/useTurnView';
 import { createHavenSource } from '../mocks/haven/case';
 import { havenMeterTone } from '../mocks/haven/skin';
@@ -57,6 +58,13 @@ export const RendererDemo: React.FC = () => {
 
                 <Panel panel={view.objective} onIntent={send} />
 
+                <View style={styles.section}>
+                    <Text theme={theme} variant="title" style={{ color: c.text }}>
+                        Лента чата
+                    </Text>
+                    <Feed items={turnViewToFeedItems(view)} />
+                </View>
+
                 <View style={styles.actions}>
                     <OptionsRail options={view.options} onIntent={send} layout="list" />
                 </View>
@@ -73,6 +81,7 @@ const styles = StyleSheet.create({
     root: { flex: 1 },
     content: { paddingHorizontal: 18, gap: 16 },
     header: { gap: 10 },
+    section: { gap: 10 },
     actions: { gap: 8 },
     composer: { paddingHorizontal: 18, paddingTop: 8, borderTopWidth: 1 },
 });

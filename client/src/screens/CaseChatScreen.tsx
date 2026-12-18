@@ -1,23 +1,29 @@
-import React, { useRef } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTheme } from '../theme/ThemeContext';
-import { NarrationFeed, OptionsRail, Composer } from '../components/turnview';
+import { OptionsRail, Composer } from '../components/turnview';
+import { Feed, turnViewToFeedItems } from '../components/feed';
 import { TurnView } from '../turnview/types';
 import { Intent } from '../turnview/intents';
 
 // CaseChatScreen — всё взаимодействие с кейсом как чат: мастер пишет, игрок пишет.
-// Лента (NarrationFeed) + варианты-чипы над полем ввода. Без хедера сцены:
-// описание места приходит прозой Мастера, как в консольном прототипе.
-export const CaseChatScreen: React.FC<{ view: TurnView; onIntent: (i: Intent) => void }> = ({
-    view,
-    onIntent,
-}) => {
+// Лента — набор элементов {side, kind}, каждый рисуется своим рендерером (components/feed).
+// Варианты-чипы над полем ввода. Без хедера сцены: описание места приходит прозой Мастера.
+export const CaseChatScreen: React.FC<{
+    view: TurnView;
+    onIntent: (i: Intent) => void;
+    /** Тап по мини-карте в ленте — открыть экран карты. */
+    onOpenMap?: () => void;
+}> = ({ view, onIntent, onOpenMap }) => {
     const { descriptor: theme } = useTheme();
     const c = theme.colors;
     const insets = useSafeAreaInsets();
     const scrollRef = useRef<ScrollView>(null);
+
+    // Вид хода → элементы ленты. Протокол не меняется: адаптер раскладывает блоки прозы.
+    const items = useMemo(() => turnViewToFeedItems(view), [view]);
 
     return (
         <KeyboardAvoidingView
@@ -31,7 +37,7 @@ export const CaseChatScreen: React.FC<{ view: TurnView; onIntent: (i: Intent) =>
                 showsVerticalScrollIndicator={false}
                 onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
             >
-                <NarrationFeed narration={view.narration} />
+                <Feed items={items} onOpenMap={onOpenMap} />
             </ScrollView>
 
             <View
