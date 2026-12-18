@@ -32,12 +32,12 @@ func TestSystemResolvesHide(t *testing.T) {
 	)
 	// Проверяем, что мы прошли через resolveCheck, а не вернули тривиальный результат.
 	// С seed 1, stealth check не проходит (roll=4, total=9, DC=12),
-	// поэтому получаем OutcomeFail с Margin = 3.
+	// поэтому получаем OutcomeFail с Margin = -3.
 	// Это доказывает, что зарегистрированные verbs работают и резолвер вызвал resolveCheck.
 	if res.Class != core.OutcomeFail {
 		t.Fatalf("ожидали OutcomeFail (0), получили %d", res.Class)
 	}
-	if res.Margin == 0 {
-		t.Fatal("Margin должна быть непустой для реального резолва")
+	if res.Margin != -3 {
+		t.Fatalf("ожидали Margin = -3, получили %d", res.Margin)
 	}
 }

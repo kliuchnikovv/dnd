@@ -27,8 +27,14 @@ func TestSaveFailWithoutProficiency(t *testing.T) {
 	if res.Class != core.OutcomeFail {
 		t.Fatalf("провал ожидался, получен %v", res.Class)
 	}
-	if res.Margin != 2 {
-		t.Fatalf("margin: ждали 2, получили %d", res.Margin)
+	if res.Margin != -2 {
+		t.Fatalf("margin: ждали -2, получили %d", res.Margin)
+	}
+	if res.Log.Die != 8 || res.Log.Total != 11 || res.Log.Threshold != 13 {
+		t.Fatalf("неожиданный RollLog: %+v", res.Log)
+	}
+	if len(res.Log.Terms) != 1 || res.Log.Terms[0] != (core.RollTerm{Name: "dex", Value: 3}) {
+		t.Fatalf("неожиданные Terms: %+v", res.Log.Terms)
 	}
 }
 

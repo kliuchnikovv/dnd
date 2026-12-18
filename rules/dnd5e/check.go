@@ -12,12 +12,25 @@ import "github.com/kliuchnikovv/dnd/core"
 // mock random generator.
 func check(s Sheet, skill string, dc int, roll int) core.Resolution {
 	ability := SkillAbility(skill)
-	total := roll + s.Mod(ability)
+	mod := s.Mod(ability)
+	total := roll + mod
+	var terms []core.RollTerm
+	if ability != "" {
+		terms = append(terms, core.RollTerm{Name: ability, Value: mod})
+	}
 	if s.Proficient(skill) {
 		total += s.Prof
+		terms = append(terms, core.RollTerm{Name: "prof", Value: s.Prof})
 	}
+	log := core.RollLog{
+		Die:       roll,
+		Terms:     terms,
+		Total:     total,
+		Threshold: dc,
+	}
+	class := core.OutcomeFail
 	if total >= dc {
-		return core.Resolution{Class: core.OutcomeSuccess, Margin: total - dc}
+		class = core.OutcomeSuccess
 	}
-	return core.Resolution{Class: core.OutcomeFail, Margin: dc - total}
+	return core.Resolution{Class: class, Margin: total - dc, Log: log}
 }

@@ -13,15 +13,27 @@ import "github.com/kliuchnikovv/dnd/core"
 func attack(s Sheet, weaponAbility string, ac int, roll int,
 	damage DiceSpec, rollDmg func(spec DiceSpec, crit bool) int) core.Resolution {
 
-	total := roll + s.Mod(weaponAbility) + s.Prof
+	mod := s.Mod(weaponAbility)
+	total := roll + mod + s.Prof
+	var terms []core.RollTerm
+	if weaponAbility != "" {
+		terms = append(terms, core.RollTerm{Name: weaponAbility, Value: mod})
+	}
+	terms = append(terms, core.RollTerm{Name: "prof", Value: s.Prof})
+	log := core.RollLog{
+		Die:       roll,
+		Terms:     terms,
+		Total:     total,
+		Threshold: ac,
+	}
 	crit := roll == 20
 	if !crit && total < ac {
-		return core.Resolution{Class: core.OutcomeFail, Margin: ac - total}
+		return core.Resolution{Class: core.OutcomeFail, Margin: total - ac, Log: log}
 	}
 	dmg := rollDmg(damage, crit)
 	class := core.OutcomeSuccess
 	if crit {
 		class = core.OutcomeCrit
 	}
-	return core.Resolution{Class: class, Margin: total - ac, Damage: dmg}
+	return core.Resolution{Class: class, Margin: total - ac, Damage: dmg, Log: log}
 }

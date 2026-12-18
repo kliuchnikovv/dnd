@@ -22,13 +22,19 @@ func TestCheckPassWhenRollBeatsDC(t *testing.T) {
 
 func TestCheckFailWhenRollMissesDC(t *testing.T) {
 	s := Sheet{Dex: 16, Prof: 2, Skills: []string{"stealth"}}
-	// 6 + 3 + 2 = 11 против DC 12 — провал на 1.
+	// 6 + 3 + 2 = 11 против DC 12 — провал на -1.
 	res := check(s, "stealth", 12, 6)
 	if res.Class != core.OutcomeFail {
 		t.Fatalf("провал ожидался, получен %v", res.Class)
 	}
-	if res.Margin != 1 {
-		t.Fatalf("margin: ждали 1, получили %d", res.Margin)
+	if res.Margin != -1 {
+		t.Fatalf("margin: ждали -1, получили %d", res.Margin)
+	}
+	if res.Log.Die != 6 || res.Log.Total != 11 || res.Log.Threshold != 12 {
+		t.Fatalf("неожиданный RollLog: %+v", res.Log)
+	}
+	if len(res.Log.Terms) != 2 || res.Log.Terms[0] != (core.RollTerm{Name: "dex", Value: 3}) || res.Log.Terms[1] != (core.RollTerm{Name: "prof", Value: 2}) {
+		t.Fatalf("неожиданные Terms: %+v", res.Log.Terms)
 	}
 }
 

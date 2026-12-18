@@ -41,6 +41,15 @@ func TestAttackMissDealsNoDamage(t *testing.T) {
 	if res.Class != core.OutcomeFail {
 		t.Fatalf("промах ожидался, получен %v", res.Class)
 	}
+	if res.Margin != -8 {
+		t.Fatalf("margin при промахе: ждали -8, получили %d", res.Margin)
+	}
+	if res.Log.Die != 2 || res.Log.Total != 7 || res.Log.Threshold != 15 {
+		t.Fatalf("неожиданный RollLog: %+v", res.Log)
+	}
+	if len(res.Log.Terms) != 2 || res.Log.Terms[0] != (core.RollTerm{Name: "str", Value: 3}) || res.Log.Terms[1] != (core.RollTerm{Name: "prof", Value: 2}) {
+		t.Fatalf("неожиданные Terms: %+v", res.Log.Terms)
+	}
 	if res.Damage != 0 {
 		t.Fatalf("урон при промахе должен быть 0, получили %d", res.Damage)
 	}
