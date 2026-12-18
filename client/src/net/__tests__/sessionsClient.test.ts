@@ -3,7 +3,12 @@ import { listSessions, createSession } from '../sessionsClient';
 function mockFetch(status: number, body: unknown, capture?: (url: string, opts: any) => void) {
   (global as any).fetch = jest.fn(async (url: string, opts: any) => {
     capture?.(url, opts);
-    return { ok: status >= 200 && status < 300, status, json: async () => body };
+    return {
+      ok: status >= 200 && status < 300,
+      status,
+      json: async () => body,
+      text: async () => JSON.stringify(body),
+    };
   });
 }
 

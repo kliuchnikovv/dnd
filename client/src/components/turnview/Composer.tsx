@@ -62,11 +62,11 @@ const styles = StyleSheet.create({
     input: {
         flex: 1,
         borderWidth: 1,
-        borderRadius: 14,
-        paddingHorizontal: 14,
-        paddingVertical: 11,
+        borderRadius: 999,
+        paddingHorizontal: 16,
+        paddingVertical: 10,
         minHeight: 44,
         fontSize: 15,
     },
-    send: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+    send: { width: 42, height: 42, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
 });
