@@ -25,6 +25,9 @@ export const CaseChatScreen: React.FC<{
     // Вид хода → элементы ленты. Протокол не меняется: адаптер раскладывает блоки прозы.
     const items = useMemo(() => turnViewToFeedItems(view), [view]);
 
+    // В виджете отладки не автоскроллим к низу — так видна вся лента сверху.
+    const autoScroll = process.env.EXPO_PUBLIC_DEV_LOGIN !== '1';
+
     return (
         <KeyboardAvoidingView
             style={[styles.root, { backgroundColor: c.background }]}
@@ -35,7 +38,9 @@ export const CaseChatScreen: React.FC<{
                 style={styles.feed}
                 contentContainerStyle={[styles.thread, { paddingTop: insets.top + 56 }]}
                 showsVerticalScrollIndicator={false}
-                onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
+                onContentSizeChange={() => {
+                    if (autoScroll) scrollRef.current?.scrollToEnd({ animated: true });
+                }}
             >
                 <Feed items={items} onOpenMap={onOpenMap} />
             </ScrollView>

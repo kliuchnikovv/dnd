@@ -15,7 +15,7 @@ export const SignInScreen: React.FC = () => {
     const c = theme.colors;
     const insets = useSafeAreaInsets();
     const google = useGoogleSignIn();
-    const { login, error } = useAuth();
+    const { login, devLogin, error } = useAuth();
     const [pending, setPending] = useState(false);
 
     const onPress = useCallback(async () => {
@@ -26,6 +26,19 @@ export const SignInScreen: React.FC = () => {
             setPending(false);
         }
     }, [login, google]);
+
+    // Локальный вход без Google — только если сервер запущен с DEV_AUTH=1.
+    // Кнопка появляется по флагу окружения, в прод-сборке её нет.
+    const devEnabled = process.env.EXPO_PUBLIC_DEV_LOGIN === '1';
+
+    const onDevPress = useCallback(async () => {
+        setPending(true);
+        try {
+            await devLogin('dev@example.com');
+        } finally {
+            setPending(false);
+        }
+    }, [devLogin]);
 
     return (
         <View style={[styles.root, { backgroundColor: c.background, paddingTop: insets.top + 32, paddingBottom: insets.bottom + 32 }]}>
@@ -52,6 +65,16 @@ export const SignInScreen: React.FC = () => {
                     loading={pending}
                     onPress={onPress}
                 />
+                {devEnabled ? (
+                    <Button
+                        theme={theme}
+                        label="Войти локально (dev)"
+                        variant="secondary"
+                        size="md"
+                        fullWidth
+                        onPress={onDevPress}
+                    />
+                ) : null}
             </View>
         </View>
     );

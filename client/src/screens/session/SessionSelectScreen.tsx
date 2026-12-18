@@ -80,6 +80,15 @@ export const SessionSelectScreen: React.FC<{ onPick: (p: SessionPick) => void; o
         }
     }, [status, load]);
 
+    // Отладка на симуляторе: с флагом dev-входа открываем первую сессию сразу,
+    // без тапа по списку (тап в headless-симуляторе недоступен).
+    useEffect(() => {
+        if (process.env.EXPO_PUBLIC_DEV_LOGIN !== '1') return;
+        if (rows.length === 0) return;
+        const first = rows[0];
+        onPick({ chatId: first.chatId, kind: kindForResumedSession(first.caseId, cases) });
+    }, [rows, cases, onPick]);
+
     // Совместимые дела — только те, чья система правил совпадает с ruleset'ом
     // выбранного персонажа. Несовместимые просто не показываем: список и так
     // короткий, а "серый недоступный пункт" не добавляет ценности здесь.

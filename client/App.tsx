@@ -11,6 +11,7 @@ import { nightDetectiveTheme } from './src/theme/nightDetective';
 import { authStore } from './src/state/useAuth';
 import { useCharacters } from './src/state/characters';
 import { screenFor } from './src/state/gate';
+import { useAppStore } from './src/state/store';
 import { SignInScreen } from './src/screens/auth/SignInScreen';
 import { SessionSelectScreen, SessionPick } from './src/screens/session/SessionSelectScreen';
 import { SessionScreen } from './src/screens/session/SessionScreen';
@@ -27,6 +28,22 @@ export default function App() {
         authStore.getState().restore();
         void useCharacters.getState().hydrate();
     }, []);
+
+    // Локальный авто-вход для отладки на симуляторе: сервер с DEV_AUTH=1 отдаёт
+    // сессию по POST /auth/dev. Флаг окружения — в прод-сборке его нет.
+    useEffect(() => {
+        if (process.env.EXPO_PUBLIC_DEV_LOGIN !== '1') return;
+        if (authStore.getState().status !== 'signedOut') return;
+        void authStore.getState().devLogin('dev@example.com');
+    }, [status]);
+
+    // Отладка: открываем сразу вкладку сессии (тап по табу в headless-симуляторе
+    // недоступен). Флаг окружения — в прод-сборке его нет.
+    useEffect(() => {
+        if (process.env.EXPO_PUBLIC_DEV_LOGIN !== '1') return;
+        if (status !== 'signedIn') return;
+        useAppStore.getState().setTab('case');
+    }, [status]);
 
     useEffect(() => {
         if (status !== 'signedIn') {

@@ -1,6 +1,6 @@
 import { createStore } from 'zustand/vanilla';
 import { useStore } from 'zustand';
-import { googleLogin, refresh as apiRefresh, me as apiMe, AuthError } from '../net/authClient';
+import { googleLogin, refresh as apiRefresh, me as apiMe, devLogin as apiDevLogin, AuthError } from '../net/authClient';
 import type { Session, AuthUser } from '../net/authClient';
 import { secureTokenStore, TokenStore, StoredTokens } from '../auth/tokenStore';
 import { GoogleSignIn } from '../auth/googleSignIn';
@@ -11,6 +11,8 @@ export type AuthClient = {
   googleLogin: (idToken: string) => Promise<Session>;
   refresh: (refreshToken: string) => Promise<Session>;
   me: (accessToken: string) => Promise<AuthUser>;
+  /** Вход без Google — только для сервера с DEV_AUTH=1. */
+  devLogin?: (email: string) => Promise<Session>;
 };
 
 export type AuthDeps = { client: AuthClient; tokens: TokenStore; google: GoogleSignIn };
@@ -26,6 +28,8 @@ export type AuthState = {
   login: (google?: GoogleSignIn) => Promise<void>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
+  /** Вход без Google (локаль/тесты, сервер с DEV_AUTH=1). */
+  devLogin: (email: string) => Promise<void>;
 };
 
 function toStored(s: Session): StoredTokens {
@@ -106,6 +110,21 @@ export function createAuthStore(deps: AuthDeps) {
         set({ status: 'signedOut', user: null, error: (e as Error).message });
       }
     },
+
+    async devLogin(email: string) {
+      if (!deps.client.devLogin) {
+        set({ status: 'signedOut', user: null, error: 'dev-login недоступен' });
+        return;
+      }
+      try {
+        const s = await deps.client.devLogin(email);
+        await deps.tokens.save(toStored(s));
+        set({ status: 'signedIn', user: s.user, error: null });
+      } catch (e) {
+        await deps.tokens.clear();
+        set({ status: 'signedOut', user: null, error: (e as Error).message });
+      }
+    },
   }));
 }
 
@@ -113,7 +132,7 @@ export function createAuthStore(deps: AuthDeps) {
 // хук (useGoogleSignIn), поэтому здесь заглушка: экран (Task 5) получает его
 // из хука и передаёт явно в login(hookProvider).
 export const authStore = createAuthStore({
-  client: { googleLogin, refresh: apiRefresh, me: apiMe },
+  client: { googleLogin, refresh: apiRefresh, me: apiMe, devLogin: apiDevLogin },
   tokens: secureTokenStore,
   google: { async signIn() { throw new Error('google не подключён — передайте GoogleSignIn в login()'); } },
 });

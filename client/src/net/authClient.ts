@@ -51,6 +51,12 @@ export async function googleLogin(idToken: string): Promise<Session> {
   return toSession(await postJSON<serverSession>('/auth/google', { id_token: idToken }));
 }
 
+// devLogin — вход без Google через POST /auth/dev. Эндпоинт есть только на сервере
+// с DEV_AUTH=1 (локаль/тесты). Секретов не несёт.
+export async function devLogin(email: string): Promise<Session> {
+  return toSession(await postJSON<serverSession>('/auth/dev', { email }));
+}
+
 export async function refresh(refreshToken: string): Promise<Session> {
   return toSession(await postJSON<serverSession>('/auth/refresh', { refresh_token: refreshToken }));
 }
