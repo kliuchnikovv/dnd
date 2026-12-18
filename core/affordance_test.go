@@ -376,3 +376,25 @@ func TestConversationAlwaysGivesThreeRepliesAndTheExit(t *testing.T) {
 		t.Error("четвёртой строкой стоит реплика, а не выход")
 	}
 }
+
+func TestActorEntityIsExcludedFromAffordancesAndMovesWithGame(t *testing.T) {
+	g := affordGame()
+	// В приключениях (lighthouse) персонаж игрока лежит в Entities с kind:"npc".
+	g.DB.Entities[store.EntityID(g.Actor)] = store.Entity{
+		ID: store.EntityID(g.Actor), Name: "Кей", Kind: store.EntityNPC, Node: g.Node,
+	}
+
+	for _, a := range g.Affordances("") {
+		if g.IsActor(a.Intent.Args.Target) {
+			t.Fatalf("актёр попал в аффордансы: %+v", a)
+		}
+	}
+	if g.talkingTo(store.EntityID(g.Actor)) {
+		t.Fatal("talkingTo вернул true для самого актёра")
+	}
+
+	g.MoveTo("n_forge")
+	if got := g.DB.Entities[store.EntityID(g.Actor)].Node; got != "n_forge" {
+		t.Fatalf("после MoveTo у сущности актёра узел %q, ждали n_forge", got)
+	}
+}

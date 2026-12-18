@@ -105,6 +105,9 @@ func (t Talk) render() string {
 func BuildHint(g *core.Game) SceneHint {
 	h := SceneHint{Node: string(g.Node), NodeName: g.DB.Locations[g.Node].Name}
 	for _, e := range g.DB.EntitiesAt(g.Node) {
+		if g.IsActor(e.ID) {
+			continue
+		}
 		h.Entities = append(h.Entities, Named{string(e.ID), e.Name})
 	}
 	for _, f := range g.K.TopicBank() {

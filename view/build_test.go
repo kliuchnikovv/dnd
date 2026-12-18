@@ -7,6 +7,7 @@ import (
 	"github.com/kliuchnikovv/dnd/core"
 	"github.com/kliuchnikovv/dnd/dice"
 	"github.com/kliuchnikovv/dnd/rules/threshold"
+	"github.com/kliuchnikovv/dnd/store"
 )
 
 // Диалоговые вербы получают человеческий лейбл, а не сырой «глагол цель».
@@ -17,8 +18,8 @@ func TestAffordanceLabelForConversationalVerbs(t *testing.T) {
 		check core.VerbClass
 		want  string
 	}{
-		{"ask_about", core.ClassSocial, "talk about something else [talk]"},
-		{"threaten_verbally", core.ClassSocial, "press [talk]"},
+		{"ask_about", core.ClassSocial, "talk about something else"},
+		{"threaten_verbally", core.ClassSocial, "press"},
 	}
 	for _, c := range cases {
 		a := core.Affordance{Intent: core.Intent{Verb: c.verb, Args: core.Args{Target: "e_bern"}}, Check: c.check}
@@ -141,10 +142,13 @@ func TestBuildOptionsFromAffordances(t *testing.T) {
 	}
 }
 
-// TestBuildParticipantsAreNPCsOnly — присутствующие это люди сцены; труп и
-// прочие вещи в список не входят.
+// TestBuildParticipantsAreNPCsOnly — присутствующие это люди сцены; труп,
+// прочие вещи и сам персонаж игрока (даже с kind:"npc") в список не входят.
 func TestBuildParticipantsAreNPCsOnly(t *testing.T) {
 	g := buildGame(t)
+	g.DB.Entities[store.EntityID(g.Actor)] = store.Entity{
+		ID: store.EntityID(g.Actor), Name: "Кей", Kind: store.EntityNPC, Node: g.Node,
+	}
 	tv := Build(g, core.TurnResult{}, nil, noRule, noScenario, "")
 	var names []string
 	for _, w := range tv.Participants {

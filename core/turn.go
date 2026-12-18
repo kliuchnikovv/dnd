@@ -273,6 +273,9 @@ func (g *Game) validate(in Intent, def VerbDef) (TurnResult, bool) {
 // кто угодно, кто держит ту же строку), но реплика из пустого места читается
 // как голос ниоткуда.
 func (g *Game) spokenBy(id store.EntityID) store.EntityID {
+	if g.IsActor(id) {
+		return ""
+	}
 	e, ok := g.DB.Entities[id]
 	if !ok || e.Kind != store.EntityNPC || e.Node != g.Node {
 		return ""

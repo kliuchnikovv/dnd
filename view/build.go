@@ -134,7 +134,7 @@ func tierOf(o core.Outcome) string {
 func participantsOf(g *core.Game) []Who {
 	var out []Who
 	for _, e := range g.DB.EntitiesAt(g.Node) {
-		if e.Kind != store.EntityNPC {
+		if e.Kind != store.EntityNPC || g.IsActor(e.ID) {
 			continue
 		}
 		out = append(out, Who{ID: string(e.ID), Name: e.Name, Disposition: g.D.Disposition(e.ID)})
@@ -209,14 +209,11 @@ func AffordanceLabel(g *core.Game, a core.Affordance) string {
 	return affordanceLabel(g, a)
 }
 
-// affordanceLabel — вариант словами. Класс, если он есть, идёт в скобках после
-// действия.
+// affordanceLabel — вариант словами. Класс проверки передаётся отдельно в
+// Option.Check и рендерится клиентом как бейдж, поэтому дублировать [word] в
+// подписи не нужно.
 func affordanceLabel(g *core.Game, a core.Affordance) string {
-	label := affordanceAction(g, a)
-	if word, ok := classWords[a.Check]; ok {
-		label += " [" + word + "]"
-	}
-	return label
+	return affordanceAction(g, a)
 }
 
 func affordanceAction(g *core.Game, a core.Affordance) string {

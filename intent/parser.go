@@ -119,6 +119,11 @@ const systemPrompt = `Ты переводишь фразу игрока в де�
 игрок называет персонажа по имени, а не по идентификатору.
 
 Сцена: e_bern — Берн, стражник
+Игрок: «осматриваюсь, что вокруг?»
+Ответ: {"outcome":"intent","verb":"look","target":"","topic":"","item":""}
+Осмотреться вокруг — это look без цели, а не examine человека.
+
+Сцена: e_bern — Берн, стражник
 Игрок: «Поздороваться с Берном»
 Ответ: {"outcome":"intent","verb":"talk_to","target":"e_bern"}
 
@@ -243,7 +248,7 @@ func (p *Parser) attempt(ctx context.Context, text string, hint SceneHint,
 	}
 	req.Input = "Scene:\n" + hint.Render() + "\nThe player writes: " + text +
 		"\n\nIf the action is aimed at someone or something from the scene — you MUST fill " +
-		"target with its identifier. The player names the target in their own words and in " +
+		"target with its identifier. The player names the target in their own words and in any grammatical case " +
 		"(\"the barrels\" is p_barrels); match it yourself."
 	if repair != "" {
 		req.Input += "\n\nThe previous answer was incomplete: " + repair +

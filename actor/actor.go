@@ -1336,7 +1336,7 @@ func SceneOf(g *core.Game, speakerID string) []string {
 	}
 	var others []string
 	for _, e := range g.DB.EntitiesAt(g.Node) {
-		if string(e.ID) != speakerID && e.Kind == store.EntityNPC {
+		if string(e.ID) != speakerID && e.Kind == store.EntityNPC && !g.IsActor(e.ID) {
 			others = append(others, e.Name)
 		}
 	}

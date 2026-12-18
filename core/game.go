@@ -182,6 +182,11 @@ func NewGame(cfg Config) *Game {
 	return g
 }
 
+// IsActor reports whether id refers to the player's own actor entity.
+func (g *Game) IsActor(id store.EntityID) bool {
+	return id != "" && id == store.EntityID(g.Actor)
+}
+
 // MoveTo переставляет игрока в узел и запоминает, что он там был.
 //
 // Ядро само не перемещает: узел меняет слой над ним, когда бросок это
@@ -191,6 +196,10 @@ func NewGame(cfg Config) *Game {
 func (g *Game) MoveTo(n store.NodeID) {
 	g.Node = n
 	g.visited[n] = true
+	if e, ok := g.DB.Entities[store.EntityID(g.Actor)]; ok {
+		e.Node = n
+		g.DB.Entities[store.EntityID(g.Actor)] = e
+	}
 }
 
 // Aftermath — последствия верного обвинения. ColdCase — текст висяка.

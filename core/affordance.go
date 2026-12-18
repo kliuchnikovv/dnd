@@ -64,7 +64,7 @@ func (g *Game) Affordances(with store.EntityID) []Affordance {
 // talkingTo — whether a conversation is in progress. A partner who has left
 // does not count: there is nothing to say to someone who is not here.
 func (g *Game) talkingTo(with store.EntityID) bool {
-	if with == "" {
+	if with == "" || g.IsActor(with) {
 		return false
 	}
 	e, ok := g.DB.Entities[with]
@@ -229,7 +229,7 @@ func (g *Game) socialVerb(id store.EntityID) Verb {
 func (g *Game) npcsHere() []store.EntityID {
 	var out []store.EntityID
 	for _, e := range g.DB.EntitiesAt(g.Node) {
-		if e.Kind == store.EntityNPC {
+		if e.Kind == store.EntityNPC && !g.IsActor(e.ID) {
 			out = append(out, e.ID)
 		}
 	}
