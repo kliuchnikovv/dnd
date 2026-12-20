@@ -22,7 +22,7 @@ export const TypingIndicator: React.FC<{ color: string }> = ({ color }) => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
     return (
-        <View style={styles.row} accessibilityLabel="Мастер печатает">
+        <View style={styles.row} accessibilityLabel="GM is typing">
             {dots.map((v, i) => (
                 <Animated.View key={i} style={[styles.dot, { backgroundColor: color, opacity: v }]} />
             ))}

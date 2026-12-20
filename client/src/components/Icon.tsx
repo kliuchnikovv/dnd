@@ -13,7 +13,12 @@ export type IconName =
     | 'anchor'
     | 'back'
     | 'document'
-    | 'gear';
+    | 'gear'
+    | 'menu'
+    | 'close'
+    | 'map'
+    | 'book'
+    | 'users';
 
 export const Icon: React.FC<{ name: IconName; size?: number; color: string; strokeWidth?: number }> = ({
     name,
@@ -87,6 +92,40 @@ export const Icon: React.FC<{ name: IconName; size?: number; color: string; stro
                 <>
                     <Circle cx={12} cy={12} r={3} {...p} />
                     <Path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" {...p} />
+                </>
+            ) : null}
+            {name === 'menu' ? (
+                <>
+                    <Line x1={4} y1={7} x2={20} y2={7} {...p} />
+                    <Line x1={4} y1={12} x2={20} y2={12} {...p} />
+                    <Line x1={4} y1={17} x2={20} y2={17} {...p} />
+                </>
+            ) : null}
+            {name === 'close' ? (
+                <>
+                    <Line x1={6} y1={6} x2={18} y2={18} {...p} />
+                    <Line x1={18} y1={6} x2={6} y2={18} {...p} />
+                </>
+            ) : null}
+            {name === 'map' ? (
+                <>
+                    <Path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2V6z" {...p} />
+                    <Line x1={9} y1={4} x2={9} y2={18} {...p} />
+                    <Line x1={15} y1={6} x2={15} y2={20} {...p} />
+                </>
+            ) : null}
+            {name === 'book' ? (
+                <>
+                    <Path d="M4 5.5A2.5 2.5 0 016.5 3H20v16H6.5A2.5 2.5 0 004 21.5v-16z" {...p} />
+                    <Path d="M4 19.5A2.5 2.5 0 016.5 17H20" {...p} />
+                </>
+            ) : null}
+            {name === 'users' ? (
+                <>
+                    <Circle cx={9} cy={8} r={3.5} {...p} />
+                    <Path d="M3 19c0-3 2.5-5 6-5s6 2 6 5" {...p} />
+                    <Circle cx={17} cy={9} r={2.5} {...p} />
+                    <Path d="M16 14.5c2.5.4 4.5 2 4.5 4.5" {...p} />
                 </>
             ) : null}
         </Svg>

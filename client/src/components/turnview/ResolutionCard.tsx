@@ -26,7 +26,7 @@ export const ResolutionCard: React.FC<{ resolution?: Resolution }> = ({ resoluti
                     </Text>
                 ))}
                 <Text theme={theme} variant="mono" style={[styles.term, { color: c.inkFaint }]}>
-                    ПРОТИВ {resolution.target}
+                    VS {resolution.target}
                 </Text>
             </View>
             <View style={[styles.outcome, { backgroundColor: tone.fill }]}>
@@ -34,7 +34,7 @@ export const ResolutionCard: React.FC<{ resolution?: Resolution }> = ({ resoluti
                     {resolution.outcome.label.toUpperCase()}
                 </Text>
                 <Text theme={theme} variant="mono" style={[styles.margin, { color: c.inkFaint }]}>
-                    маржа {resolution.margin >= 0 ? `+${resolution.margin}` : resolution.margin}
+                    margin {resolution.margin >= 0 ? `+${resolution.margin}` : resolution.margin}
                 </Text>
             </View>
         </Card>

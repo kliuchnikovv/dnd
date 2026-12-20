@@ -1,92 +1,186 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
-import { Card, Text } from '@genie/ds';
+import { Text } from '@genie/ds';
 import { useTheme } from '../../theme/ThemeContext';
 import { Block, Resolution } from '../../turnview/types';
+import { Icon } from '../Icon';
 import { StreamingCursor } from './StreamingCursor';
 import { TypingIndicator } from './TypingIndicator';
 import { ResolutionCard } from './ResolutionCard';
 
-// NarrationFeed — проза в контейнере, НЕ разметка: клиент по тексту не навигирует.
-// kind различает голос Мастера ("gm", подпись slate) и реплику NPC ("npc", имя amber, курсив).
-// Неизвестный kind рендерится как проза Мастера (безопасный дефолт). streaming → курсор.
-// Правило контента: прямая речь без тире в начале, курсивом.
+// NarrationFeed — лента чата с пузырями (asymmetric tails: GM/NPC 4/22/22/22,
+// игрок 22/22/4/22). Клиент по тексту не навигирует и рендерит только дескрипторы.
 
-export const NarrationFeed: React.FC<{ narration?: Block[] }> = ({ narration }) => {
-    const { descriptor: theme } = useTheme();
+export interface NarrationFeedProps {
+    narration?: Block[];
+    /** Заголовок сцены для разделителя в начале ленты. */
+    sceneTitle?: string;
+    onOpenMap?: () => void;
+}
+
+export const NarrationFeed: React.FC<NarrationFeedProps> = ({ narration, sceneTitle, onOpenMap }) => {
+    const { descriptor: theme, shapes } = useTheme();
     const c = theme.colors;
     if (!narration || narration.length === 0) return null;
 
     return (
         <View style={styles.feed}>
-            {narration.map((b, i) => {
-                const isNpc = b.kind === 'npc';
-                const isPlayer = b.kind === 'player';
-                // Бросок хода — инлайн в ленте (в порядке выполнения), не над ней.
-                if (b.kind === 'resolution') {
-                    const res = (b as { resolution?: Resolution }).resolution;
-                    return <ResolutionCard key={i} resolution={res} />;
-                }
-                // Системная строка (отказ/сбой): тихая ремарка, не голос Мастера.
-                if (b.kind === 'system') {
-                    return (
-                        <Text key={i} theme={theme} variant="mono" style={[styles.system, { color: c.inkFaint }]}>
-                            {b.text}
+            {sceneTitle ? (
+                <View style={styles.dividerRow}>
+                    <View style={[styles.dividerRule, { backgroundColor: c.hairline ?? c.border }]} />
+                    <View style={[styles.dividerPill, { backgroundColor: c.surface, borderColor: c.hairline ?? c.border }]}>
+                        <Text theme={theme} variant="mono" style={[styles.dividerText, { color: c.inkMuted ?? c.textSecondary }]}>
+                            {sceneTitle}
                         </Text>
+                    </View>
+                    <View style={[styles.dividerRule, { backgroundColor: c.hairline ?? c.border }]} />
+                </View>
+            ) : null}
+
+            {narration.map((b, i) => {
+                if (b.kind === 'scene_divider') {
+                    return (
+                        <View key={i} style={styles.dividerRow}>
+                            <View style={[styles.dividerRule, { backgroundColor: c.hairline ?? c.border }]} />
+                            <View style={[styles.dividerPill, { backgroundColor: c.surface, borderColor: c.hairline ?? c.border }]}>
+                                <Text theme={theme} variant="mono" style={[styles.dividerText, { color: c.inkMuted ?? c.textSecondary }]}>
+                                    {b.text}
+                                </Text>
+                            </View>
+                            <View style={[styles.dividerRule, { backgroundColor: c.hairline ?? c.border }]} />
+                        </View>
                     );
                 }
-                // Проза ещё не пошла (пустой streaming-блок) — «Мастер печатает».
-                const isPending = !!b.streaming && b.text.trim() === '';
-                if (isPlayer) {
-                    // Эхо действия игрока: что я сделал. Отделено от прозы Мастера.
+
+                // Бросок хода — компактная карточка на стороне игрока.
+                if (b.kind === 'resolution') {
+                    const res = (b as { resolution?: Resolution }).resolution;
                     return (
-                        <View key={i} style={styles.playerBlock}>
-                            <Text theme={theme} variant="mono" style={[styles.speaker, { color: c.amberText }]}>
-                                ВЫ
-                            </Text>
-                            <Text theme={theme} variant="body" style={[styles.playerText, { color: c.inkMuted }]}>
+                        <View key={i} style={styles.playerRollWrap}>
+                            <ResolutionCard resolution={res} />
+                        </View>
+                    );
+                }
+
+                // Системная строка (отказ/сбой): тихая пилюля по центру.
+                if (b.kind === 'system') {
+                    return (
+                        <View key={i} style={[styles.systemPill, { backgroundColor: c.surface, borderColor: c.hairline ?? c.border }]}>
+                            <Text theme={theme} variant="mono" style={[styles.system, { color: c.inkFaint ?? c.textSecondary }]}>
                                 {b.text}
                             </Text>
                         </View>
                     );
                 }
-                if (isNpc) {
+
+                // Инлайн-карта (пузырь на стороне Мастера, тап открывает карту).
+                if (b.kind === 'inline_map') {
                     return (
-                        <Card
+                        <Pressable
                             key={i}
-                            theme={theme}
-                            surface="surface"
-                            radius="lg"
-                            bordered
-                            style={[styles.npcCard, { borderColor: c.hairline }]}
+                            onPress={onOpenMap}
+                            style={({ pressed }) => [
+                                styles.gmBubble,
+                                shapes.bubble.gm,
+                                {
+                                    backgroundColor: c.surface,
+                                    borderColor: c.stroke ?? c.border,
+                                    opacity: pressed ? 0.85 : 1,
+                                },
+                            ]}
+                        >
+                            <View style={styles.inlineMapHead}>
+                                <Icon name="map" size={14} color={c.accent} />
+                                <Text theme={theme} variant="mono" style={[styles.speaker, { color: c.accent }]}>
+                                    SCENE MAP
+                                </Text>
+                            </View>
+                            <Text theme={theme} variant="body" style={{ color: c.text }}>
+                                {b.text}
+                            </Text>
+                        </Pressable>
+                    );
+                }
+
+                // Проза ещё не пошла (пустой streaming-блок) — «Мастер печатает».
+                const isPending = !!b.streaming && b.text.trim() === '';
+
+                if (b.kind === 'player') {
+                    return (
+                        <View
+                            key={i}
+                            style={[
+                                styles.playerBubble,
+                                shapes.bubble.player,
+                                {
+                                    backgroundColor: c.surfaceHighlight,
+                                    borderColor: c.stroke ?? c.border,
+                                },
+                            ]}
+                        >
+                            <Text theme={theme} variant="mono" style={[styles.speaker, { color: c.amberText ?? c.accent }]}>
+                                YOU
+                            </Text>
+                            <Text theme={theme} variant="body" style={{ color: c.text }}>
+                                {b.text}
+                            </Text>
+                        </View>
+                    );
+                }
+
+                if (b.kind === 'npc') {
+                    return (
+                        <View
+                            key={i}
+                            style={[
+                                styles.npcBubble,
+                                shapes.bubble.npc,
+                                {
+                                    backgroundColor: c.npcBubbleBg ?? c.amberFill ?? c.surfaceAlt,
+                                    borderColor: c.npcBubbleBorder ?? c.accent,
+                                },
+                            ]}
                         >
                             {b.speaker ? (
-                                <Text theme={theme} variant="mono" style={[styles.speaker, { color: c.amberText }]}>
-                                    {b.speaker.name.toUpperCase()}
-                                </Text>
+                                <View style={styles.npcChip}>
+                                    <Text theme={theme} variant="mono" style={[styles.speaker, { color: c.amberText ?? c.accent }]}>
+                                        {b.speaker.name.toUpperCase()}
+                                    </Text>
+                                </View>
                             ) : null}
                             {isPending ? (
                                 <TypingIndicator color={c.accent} />
                             ) : (
-                                <Text theme={theme} variant="body" style={[styles.reply, { color: c.inkSecondary }]}>
+                                <Text theme={theme} variant="body" style={{ color: c.text }}>
                                     {b.text}
                                     {b.streaming ? <StreamingCursor color={c.accent} /> : null}
                                 </Text>
                             )}
-                        </Card>
+                        </View>
                     );
                 }
-                // gm и неизвестное — проза Мастера: прозрачный блок с моно-подписью slate.
+
+                // gm, reveal и неизвестное — пузырь Мастера слева (4 22 22 22).
                 return (
-                    <View key={i} style={styles.gmBlock}>
-                        <Text theme={theme} variant="mono" style={[styles.speaker, { color: c.slate }]}>
-                            МАСТЕР
+                    <View
+                        key={i}
+                        style={[
+                            styles.gmBubble,
+                            shapes.bubble.gm,
+                            {
+                                backgroundColor: c.surface,
+                                borderColor: c.hairline ?? c.border,
+                            },
+                        ]}
+                    >
+                        <Text theme={theme} variant="mono" style={[styles.speaker, { color: c.slate ?? c.inkMuted ?? c.textSecondary }]}>
+                            {b.kind === 'reveal' ? 'DISCOVERY' : 'GM'}
                         </Text>
                         {isPending ? (
                             <TypingIndicator color={c.accent} />
                         ) : (
-                            <Text theme={theme} variant="body" style={{ color: c.inkSecondary }}>
+                            <Text theme={theme} variant="body" style={{ color: c.inkSecondary ?? c.text }}>
                                 {b.text}
                                 {b.streaming ? <StreamingCursor color={c.accent} /> : null}
                             </Text>
@@ -99,12 +193,70 @@ export const NarrationFeed: React.FC<{ narration?: Block[] }> = ({ narration }) 
 };
 
 const styles = StyleSheet.create({
-    feed: { gap: 12 },
-    gmBlock: { gap: 4 },
-    npcCard: { gap: 4 },
-    playerBlock: { gap: 2, alignItems: 'flex-end' },
-    playerText: { fontStyle: 'italic', textAlign: 'right' },
+    feed: { gap: 10 },
+    dividerRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        marginVertical: 4,
+    },
+    dividerRule: { flex: 1, height: 1 },
+    dividerPill: {
+        borderWidth: 1,
+        borderRadius: 999,
+        paddingHorizontal: 10,
+        paddingVertical: 3,
+    },
+    dividerText: { fontSize: 10, letterSpacing: 0.6 },
+    gmBubble: {
+        alignSelf: 'flex-start',
+        maxWidth: '88%',
+        borderWidth: 1,
+        borderTopLeftRadius: 4,
+        borderTopRightRadius: 22,
+        borderBottomRightRadius: 22,
+        borderBottomLeftRadius: 22,
+        paddingHorizontal: 14,
+        paddingVertical: 10,
+        gap: 4,
+    },
+    npcBubble: {
+        alignSelf: 'flex-start',
+        maxWidth: '88%',
+        borderWidth: 1,
+        borderTopLeftRadius: 4,
+        borderTopRightRadius: 22,
+        borderBottomRightRadius: 22,
+        borderBottomLeftRadius: 22,
+        paddingHorizontal: 14,
+        paddingVertical: 10,
+        gap: 4,
+    },
+    npcChip: { flexDirection: 'row', alignItems: 'center' },
+    playerBubble: {
+        alignSelf: 'flex-end',
+        maxWidth: '84%',
+        borderWidth: 1,
+        borderTopLeftRadius: 22,
+        borderTopRightRadius: 22,
+        borderBottomRightRadius: 4,
+        borderBottomLeftRadius: 22,
+        paddingHorizontal: 14,
+        paddingVertical: 10,
+        gap: 3,
+    },
+    playerRollWrap: {
+        alignSelf: 'flex-end',
+        maxWidth: '88%',
+    },
+    systemPill: {
+        alignSelf: 'center',
+        borderWidth: 1,
+        borderRadius: 999,
+        paddingHorizontal: 12,
+        paddingVertical: 4,
+    },
     system: { fontSize: 11, textAlign: 'center', letterSpacing: 0.3 },
-    speaker: { fontSize: 9.5, letterSpacing: 1.4 },
-    reply: { fontStyle: 'italic' },
+    inlineMapHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    speaker: { fontSize: 9.5, letterSpacing: 1.2 },
 });
