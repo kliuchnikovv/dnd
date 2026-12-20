@@ -479,6 +479,39 @@ func (c *pgCharacterStore) ByUser(userID string) []StoredCharacter {
 	return out
 }
 
+// OwnedBy — персонаж с метаданными, если он принадлежит владельцу.
+//
+// Владелец сверяется в самом запросе, а не после выборки: чужим
+// персонажем (или персонажем без владельца) читать нельзя.
+func (c *pgCharacterStore) OwnedBy(id, userID string) (StoredCharacter, bool) {
+	if userID == "" {
+		return StoredCharacter{}, false
+	}
+	var ch store.Character
+	var sid, name, archetype, ruleset string
+	var sheet []byte
+	err := c.pool.QueryRow(context.Background(), `
+		SELECT id, name, archetype, ruleset, sheet, harm, grit
+		FROM characters WHERE id=$1 AND user_id=$2`, id, userID).
+		Scan(&sid, &name, &archetype, &ruleset, &sheet, &ch.Harm, &ch.Grit)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return StoredCharacter{}, false
+	}
+	if err != nil {
+		fmt.Printf("pgCharacterStore.OwnedBy: %v\n", err)
+		return StoredCharacter{}, false
+	}
+	ch.ID = store.CharacterID(sid)
+	ch.Ruleset = ruleset
+	ch.Sheet = sheet
+	return StoredCharacter{
+		Character: &ch,
+		UserID:    userID,
+		Name:      name,
+		Archetype: archetype,
+	}, true
+}
+
 func (c *pgCharacterStore) ByID(id string) (*store.Character, bool) {
 	var ch store.Character
 	var sid, ruleset string

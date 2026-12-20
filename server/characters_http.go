@@ -127,6 +127,47 @@ func (s *Server) handleListCharacters(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
+// handleGetCharacter — GET /characters/{id}: лист одного персонажа.
+//
+// Нужен экрану «Персонаж», чтобы показать героя: имя, архетип, характеристики,
+// лист. Характеристики и теги берутся из каталога правила по архетипу, лист —
+// из самого персонажа: он и есть то, чем персонаж является.
+//
+// Владелец обязателен: чужой персонаж не читается (404, а не 403 — иначе
+// подтверждается само существование).
+func (s *Server) handleGetCharacter(w http.ResponseWriter, r *http.Request) {
+	if s.characters == nil {
+		writeError(w, http.StatusBadRequest, "the character store is not wired")
+		return
+	}
+	id := r.PathValue("id")
+	if id == "" {
+		writeError(w, http.StatusBadRequest, "the character id is required")
+		return
+	}
+	userID := userIDFrom(r.Context())
+	sc, ok := s.characters.OwnedBy(id, userID)
+	if !ok {
+		writeError(w, http.StatusNotFound, "no such character")
+		return
+	}
+	resp := characterResponse{
+		ID:        string(sc.Character.ID),
+		Name:      sc.Name,
+		Ruleset:   sc.Character.Ruleset,
+		Archetype: sc.Archetype,
+		Sheet:     sc.Character.Sheet,
+	}
+	// Характеристики и теги — язык правила: их знает каталог архетипов.
+	// Персонаж без архетипа (или с архетипом, которого правило больше не
+	// публикует) отдаётся без них — лист всё равно приедет.
+	if arch, ok := core.ArchetypeByID(core.RulesetKind(sc.Character.Ruleset), sc.Archetype); ok {
+		resp.Stats = arch.Stats
+		resp.Tags = arch.Tags
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
 // handleListArchetypes — GET /rulesets/{kind}/archetypes: каталог
 // архетипов правила.
 //

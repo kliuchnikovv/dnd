@@ -25,6 +25,10 @@ type CharacterStore interface {
 	ByID(id string) (*store.Character, bool)
 	// ByUser возвращает всех персонажей пользователя с метаданными.
 	ByUser(userID string) []StoredCharacter
+	// OwnedBy возвращает персонажа с метаданными, только если он принадлежит
+	// указанному владельцу. Владелец — part of the resource: чужим персонажем
+	// (или персонажем сессии без владельца) читать нельзя.
+	OwnedBy(id, userID string) (StoredCharacter, bool)
 }
 
 // memCharacterStore — in-memory реализация (тесты, локальный запуск без БД).
@@ -78,4 +82,22 @@ func (cs *memCharacterStore) ByUser(userID string) []StoredCharacter {
 		}
 	}
 	return out
+}
+
+// OwnedBy — персонаж с метаданными, если он принадлежит владельцу.
+//
+// Владелец сверяется строго: персонаж без владельца (userID == "") не
+// принадлежит никому, даже анонимному читателю. Иначе анонимный режим
+// прочитал бы чужой персонаж.
+func (cs *memCharacterStore) OwnedBy(id, userID string) (StoredCharacter, bool) {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	sc, ok := cs.meta[id]
+	if !ok {
+		return StoredCharacter{}, false
+	}
+	if sc.UserID == "" || userID == "" || sc.UserID != userID {
+		return StoredCharacter{}, false
+	}
+	return sc, true
 }
