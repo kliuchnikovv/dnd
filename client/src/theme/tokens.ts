@@ -1,6 +1,12 @@
 import { Platform } from 'react-native';
 
-import type { ThemeMotion, ThemeRadius, ThemeSpacing, ThemeTypography } from './types';
+import type {
+    ThemeMotion,
+    ThemeRadius,
+    ThemeShapes,
+    ThemeSpacing,
+    ThemeTypography,
+} from './types';
 
 export const defaultSpacing: ThemeSpacing = {
     xs: 4,
@@ -17,6 +23,38 @@ export const defaultRadius: ThemeRadius = {
     lg: 16,
     xl: 24,
     pill: 999,
+};
+
+/**
+ * Pill-shape conventions from docs/design/2026-12-18-chat-like-ui-redesign.md §Design system:
+ * - Interactive controls, chips, dock buttons, avatars → fully round (999)
+ * - Chat bubbles → asymmetric tail: GM/NPC 4/22/22/22, player 22/22/4/22
+ * - Multi-row cards (action bars, breakdown sheets) → 18–20, never pill
+ */
+export const defaultShapes: ThemeShapes = {
+    pill: 999,
+    card: 18,
+    cardLg: 20,
+    bubble: {
+        gm: {
+            borderTopLeftRadius: 4,
+            borderTopRightRadius: 22,
+            borderBottomRightRadius: 22,
+            borderBottomLeftRadius: 22,
+        },
+        npc: {
+            borderTopLeftRadius: 4,
+            borderTopRightRadius: 22,
+            borderBottomRightRadius: 22,
+            borderBottomLeftRadius: 22,
+        },
+        player: {
+            borderTopLeftRadius: 22,
+            borderTopRightRadius: 22,
+            borderBottomRightRadius: 4,
+            borderBottomLeftRadius: 22,
+        },
+    },
 };
 
 const systemFont = Platform.select({ ios: 'System', android: 'sans-serif', default: 'System' });

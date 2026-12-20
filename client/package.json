@@ -4,6 +4,8 @@
   "main": "index.ts",
   "dependencies": {
     "@expo-google-fonts/ibm-plex-mono": "^0.4.1",
+    "@expo-google-fonts/inter": "^0.4.3",
+    "@expo-google-fonts/jetbrains-mono": "^0.4.1",
     "@expo-google-fonts/pt-sans": "^0.4.1",
     "@expo-google-fonts/pt-serif": "^0.4.1",
     "@gorhom/bottom-sheet": "^5.2.14",

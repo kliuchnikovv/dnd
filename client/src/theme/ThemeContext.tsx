@@ -1,12 +1,14 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
+    defaultShapes,
     defaultThemeName,
     themes,
     ThemeName,
     ThemeColors,
     ThemeEffects,
     ThemePalette,
+    ThemeShapes,
 } from './index';
 import type { ThemeDescriptor } from './types';
 
@@ -14,6 +16,8 @@ interface ThemeContextType {
     theme: ThemeColors;
     palette: ThemePalette;
     effects: ThemeEffects | undefined;
+    shapes: ThemeShapes;
+    variant: 'light' | 'dark';
     themeName: ThemeName;
     setTheme: (name: ThemeName) => void;
     descriptor: ThemeDescriptor;
@@ -21,10 +25,11 @@ interface ThemeContextType {
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
-export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({
-    children,
-}) => {
-    const [themeName, setThemeName] = useState<ThemeName>(defaultThemeName);
+export const ThemeProvider: React.FC<{
+    children: React.ReactNode;
+    initialTheme?: ThemeName;
+}> = ({ children, initialTheme = defaultThemeName }) => {
+    const [themeName, setThemeName] = useState<ThemeName>(initialTheme);
 
     useEffect(() => {
         const loadTheme = async () => {
@@ -54,6 +59,8 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({
         theme: active.colors,
         palette: active.palette,
         effects: active.effects,
+        shapes: active.shapes ?? defaultShapes,
+        variant: active.variant,
         themeName,
         setTheme,
         descriptor: active,
