@@ -13,7 +13,7 @@ import { toSessionRows, SessionRow } from './sessionSelect';
 import { SessionKind, sessionKindOf, kindForResumedSession } from './sessionKind';
 
 // SessionPick — target opened by App.tsx after picking or starting a session.
-export type SessionPick = { chatId: string; kind: SessionKind };
+export type SessionPick = { chatId: string; kind: SessionKind; characterId?: string | null };
 
 export interface SessionSelectScreenProps {
     onPick: (p: SessionPick) => void;
@@ -115,7 +115,7 @@ export const SessionSelectScreen: React.FC<SessionSelectScreenProps> = ({
         setError(null);
         try {
             const { chatId } = await createSession(token, pickedCase.id, pickedCharacter.id);
-            onPick({ chatId, kind: sessionKindOf(pickedCase) });
+            onPick({ chatId, kind: sessionKindOf(pickedCase), characterId: pickedCharacter.id });
         } catch (e) {
             setError((e as Error).message);
         } finally {

@@ -75,6 +75,38 @@ export async function listCharacters(token: string): Promise<Character[]> {
   }));
 }
 
+// CharacterSheet — the full sheet of one character, as the server holds it.
+//
+// The sheet is the rule's own language (fivee's ability scores, the
+// threshold's four characteristics), so the client draws what it is given and
+// invents nothing.
+export type CharacterSheet = {
+  id: string;
+  name: string;
+  ruleset: string;
+  archetype: string;
+  stats: Stat[];
+  tags: string[];
+  /** The raw sheet — opaque to the client, drawn as the rule's own data. */
+  sheet?: unknown;
+};
+
+// getCharacter — GET /characters/{id}: the sheet of one character.
+//
+// The server answers 404 for a character the caller does not own: the sheet is
+// the character's own, and the owner's list is the only way in.
+export async function getCharacter(token: string, id: string): Promise<CharacterSheet> {
+  const raw = await req<{
+    id: string; name: string; ruleset: string; archetype: string;
+    stats: Stat[]; tags: string[]; sheet?: unknown;
+  }>('/characters/' + encodeURIComponent(id), { method: 'GET' }, token);
+  return {
+    id: raw.id, name: raw.name, ruleset: raw.ruleset,
+    archetype: raw.archetype, stats: raw.stats ?? [], tags: raw.tags ?? [],
+    sheet: raw.sheet,
+  };
+}
+
 // createCharacter — POST /characters: make the character on the server.
 //
 // The archetype is an id, not a sheet. A sheet sent from here would be the

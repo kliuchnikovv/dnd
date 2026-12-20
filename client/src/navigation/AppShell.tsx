@@ -8,7 +8,9 @@ import { FloatingDock } from './FloatingDock';
 import { useAppStore } from '../state/store';
 import { useTurnView } from '../state/useTurnView';
 import { SessionScreen } from '../screens/SessionScreen';
-import { DossierScreen } from '../screens/DossierScreen';
+import { CharacterScreen } from '../screens/CharacterScreen';
+import { PartyScreen } from '../screens/PartyScreen';
+import { Panel } from '../components/turnview';
 import { TurnView } from '../turnview/types';
 
 // AppShell — root in-session container: Session (CaseChatScreen) · Character · Journal · Party.
@@ -21,7 +23,7 @@ export const AppShell: React.FC<{
     const tab = useAppStore((s) => s.tab);
     const setTab = useAppStore((s) => s.setTab);
     const source = useAppStore((s) => s.source);
-    const { view, send } = useTurnView(source);
+    const { view } = useTurnView(source);
 
     return (
         <View style={[styles.root, { backgroundColor: c.background }]}>
@@ -34,7 +36,7 @@ export const AppShell: React.FC<{
 
             {tab === 'character' ? (
                 <View style={styles.root}>
-                    <DossierScreen view={view} onIntent={send} />
+                    <CharacterScreen view={view} />
                     <FloatingDock active={tab} onSelect={setTab} inFlow />
                 </View>
             ) : null}
@@ -48,7 +50,7 @@ export const AppShell: React.FC<{
 
             {tab === 'party' ? (
                 <View style={styles.root}>
-                    <PartyPlaceholder view={view} />
+                    <PartyScreen view={view} />
                     <FloatingDock active={tab} onSelect={setTab} inFlow />
                 </View>
             ) : null}
@@ -84,21 +86,9 @@ const JournalPlaceholder: React.FC<{ view: TurnView }> = ({ view }) => {
                 </Text>
             </View>
 
-            {view.objective ? (
-                <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.hairline ?? c.border }]}>
-                    <Text theme={theme} variant="mono" style={[styles.meta, { color: c.inkFaint ?? c.textSecondary }]}>
-                        OBJECTIVE
-                    </Text>
-                    <Text theme={theme} variant="title" style={{ color: c.text }}>
-                        {view.objective.title}
-                    </Text>
-                    {(view.objective.sections ?? []).flatMap((s) => s.items ?? []).map((item) => (
-                        <Text key={item.id} theme={theme} variant="body" style={{ color: c.inkSecondary ?? c.text }}>
-                            • {item.label}
-                        </Text>
-                    ))}
-                </View>
-            ) : null}
+            {/* Панель дела (досье) живёт в журнале, а не в «Персонаже»: это
+                содержимое сценария — факты и слоты, а не лист героя. */}
+            <Panel panel={view.objective} onIntent={() => {}} />
 
             {recent.length === 0 ? (
                 <Text theme={theme} variant="body" style={{ color: c.inkMuted ?? c.textSecondary }}>
@@ -112,37 +102,6 @@ const JournalPlaceholder: React.FC<{ view: TurnView }> = ({ view }) => {
                         </Text>
                         <Text theme={theme} variant="body" style={{ color: c.inkSecondary ?? c.text }}>
                             {b.text}
-                        </Text>
-                    </View>
-                ))
-            )}
-        </ScrollView>
-    );
-};
-
-const PartyPlaceholder: React.FC<{ view: TurnView }> = ({ view }) => {
-    const { descriptor: theme } = useTheme();
-    const c = theme.colors;
-    const insets = useSafeAreaInsets();
-    const participants = view.participants ?? [];
-
-    return (
-        <ScrollView
-            style={styles.root}
-            contentContainerStyle={[styles.tabContent, { paddingTop: insets.top + 16 }]}
-        >
-            <Text theme={theme} variant="display" style={{ color: c.text }}>
-                Party
-            </Text>
-            {participants.length === 0 ? (
-                <Text theme={theme} variant="body" style={{ color: c.inkMuted ?? c.textSecondary }}>
-                    No companions or NPCs in this scene yet.
-                </Text>
-            ) : (
-                participants.map((p) => (
-                    <View key={p.id} style={[styles.card, { backgroundColor: c.surface, borderColor: c.hairline ?? c.border }]}>
-                        <Text theme={theme} variant="title" style={{ color: c.text }}>
-                            {p.name}
                         </Text>
                     </View>
                 ))

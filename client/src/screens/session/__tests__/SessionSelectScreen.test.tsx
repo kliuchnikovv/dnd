@@ -116,7 +116,7 @@ describe('SessionSelectScreen', () => {
         await fireEvent.press(getByText('Start Session'));
 
         await waitFor(() => expect(mockCreateSession).toHaveBeenCalledWith('tok', 'harbour', 'chr_threshold'));
-        expect(onPick).toHaveBeenCalledWith({ chatId: 'chat_1', kind: 'turn' });
+        expect(onPick).toHaveBeenCalledWith({ chatId: 'chat_1', kind: 'turn', characterId: 'chr_threshold' });
     });
 
     it('vignette character sees vignette adventure and onPick gets kind=vignette', async () => {
@@ -142,6 +142,6 @@ describe('SessionSelectScreen', () => {
         await fireEvent.press(getByText('Start Session'));
 
         await waitFor(() => expect(mockCreateSession).toHaveBeenCalledWith('tok', 'nightguest', 'chr_vig'));
-        expect(onPick).toHaveBeenCalledWith({ chatId: 'chat_1', kind: 'vignette' });
+        expect(onPick).toHaveBeenCalledWith({ chatId: 'chat_1', kind: 'vignette', characterId: 'chr_vig' });
     });
 });

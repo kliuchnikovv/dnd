@@ -30,6 +30,12 @@ function AppContent() {
         void useCharacters.getState().hydrate();
     }, []);
 
+    // id персонажа активной сессии — вкладке «Персонаж» нужен, чтобы взять
+    // лист (GET /characters/{id}). Сервер сессии его не помнит (dnd#66).
+    useEffect(() => {
+        useAppStore.getState().setCharacterId(pick?.characterId ?? null);
+    }, [pick?.characterId]);
+
     // Локальный авто-вход для отладки на симуляторе: сервер с DEV_AUTH=1 отдаёт
     // сессию по POST /auth/dev. Флаг окружения — в прод-сборке его нет.
     useEffect(() => {
