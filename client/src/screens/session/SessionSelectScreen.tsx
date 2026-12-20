@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button, Chip, ListItem, Spinner, Text } from '@genie/ds';
+import { Button, Chip, Spinner, Text } from '@genie/ds';
 import { useTheme } from '../../theme/ThemeContext';
 import { useAuth } from '../../state/useAuth';
 import { secureTokenStore } from '../../auth/tokenStore';
@@ -12,27 +12,24 @@ import { CharacterRecord, useCharacters } from '../../state/characters';
 import { toSessionRows, SessionRow } from './sessionSelect';
 import { SessionKind, sessionKindOf, kindForResumedSession } from './sessionKind';
 
-// SessionPick — что открывать в App.tsx после выбора: chatId + kind. Kind
-// нужен ДО первого WS-кадра (см. sessionKind.ts): по нему App.tsx решает,
-// монтировать TurnView (SessionScreen) или VignetteScreen. Экспортируется,
-// чтобы App.tsx мог типизировать состояние.
+// SessionPick — target opened by App.tsx after picking or starting a session.
 export type SessionPick = { chatId: string; kind: SessionKind };
 
-// SessionSelectScreen — продолжить старое дело или начать новое. Старый
-// список сессий (resume по chatId) остаётся как был; новизна — старт нового
-// дела теперь двухшаговый: «Кто идёт?» (персонаж из локального стора, Task 7)
-// → «Куда?» (дела из GET /cases, отфильтрованные по совпадению
-// character.ruleset === case.rules — персонаж-D&D5e не полезет в дело под
-// «Порог», и наоборот). useAuth() отдаёт только status/user/error — сам
-// access-токен наружу не торчит (см. AuthState), он лежит в
-// secureTokenStore, тем же хранилищем, которым пользуются restore()/refresh()
-// внутри useAuth.ts. Экран читает его оттуда напрямую вместо расширения
-// публичного интерфейса стора.
-export const SessionSelectScreen: React.FC<{ onPick: (p: SessionPick) => void; onCreateCharacter?: () => void }> = ({ onPick, onCreateCharacter }) => {
+export interface SessionSelectScreenProps {
+    onPick: (p: SessionPick) => void;
+    onCreateCharacter?: () => void;
+    initialCharacterId?: string | null;
+}
+
+export const SessionSelectScreen: React.FC<SessionSelectScreenProps> = ({
+    onPick,
+    onCreateCharacter,
+    initialCharacterId,
+}) => {
     const { descriptor: theme } = useTheme();
     const c = theme.colors;
     const insets = useSafeAreaInsets();
-    const { status } = useAuth();
+    const { status, logout } = useAuth();
     const characters = useCharacters((s) => s.characters);
 
     const [rows, setRows] = useState<SessionRow[]>([]);
@@ -80,6 +77,23 @@ export const SessionSelectScreen: React.FC<{ onPick: (p: SessionPick) => void; o
         }
     }, [status, load]);
 
+    useEffect(() => {
+        if (!initialCharacterId) return;
+        const found = characters.find((ch) => ch.id === initialCharacterId);
+        if (found && pickedCharacter?.id !== found.id) {
+            setPickedCharacter(found);
+            setPickedCase(null);
+        }
+    }, [initialCharacterId, characters, pickedCharacter?.id]);
+
+    // Отладка на симуляторе: с флагом dev-входа открываем первую сессию сразу,
+    // без тапа по списку (тап в headless-симуляторе недоступен).
+    useEffect(() => {
+        if (process.env.EXPO_PUBLIC_DEV_LOGIN !== '1') return;
+        if (rows.length === 0) return;
+        const first = rows[0];
+        onPick({ chatId: first.chatId, kind: kindForResumedSession(first.caseId, cases) });
+    }, [rows, cases, onPick]);
     // Совместимые дела — только те, чья система правил совпадает с ruleset'ом
     // выбранного персонажа. Несовместимые просто не показываем: список и так
     // короткий, а "серый недоступный пункт" не добавляет ценности здесь.
@@ -87,14 +101,14 @@ export const SessionSelectScreen: React.FC<{ onPick: (p: SessionPick) => void; o
 
     const pickCharacter = useCallback((ch: CharacterRecord) => {
         setPickedCharacter(ch);
-        setPickedCase(null); // прошлый выбор дела мог быть несовместим с новым персонажем
+        setPickedCase(null);
     }, []);
 
     const onStart = useCallback(async () => {
         if (!pickedCharacter || !pickedCase) return;
         const token = await getToken();
         if (!token) {
-            setError('нет токена — войдите заново');
+            setError('Session expired — please sign in again');
             return;
         }
         setCreating(true);
@@ -110,78 +124,214 @@ export const SessionSelectScreen: React.FC<{ onPick: (p: SessionPick) => void; o
     }, [getToken, onPick, pickedCase, pickedCharacter]);
 
     return (
-        <View style={[styles.root, { backgroundColor: c.background, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}>
-            <Text theme={theme} variant="display" style={{ color: c.text }}>
-                Твои дела
-            </Text>
+        <View
+            style={[
+                styles.root,
+                {
+                    backgroundColor: c.background,
+                    paddingTop: insets.top + 18,
+                    paddingBottom: insets.bottom + 18,
+                },
+            ]}
+        >
+            <View style={styles.headerRow}>
+                <View style={styles.headerText}>
+                    <Text theme={theme} variant="display" style={{ color: c.text }}>
+                        Sessions
+                    </Text>
+                    <Text theme={theme} variant="caption" style={{ color: c.inkMuted ?? c.textSecondary }}>
+                        Continue a campaign or start a new one
+                    </Text>
+                </View>
+                <Pressable
+                    onPress={() => void logout?.()}
+                    hitSlop={8}
+                    accessibilityLabel="Sign out"
+                    style={[
+                        styles.pillBtn,
+                        { backgroundColor: c.surface, borderColor: c.stroke ?? c.border },
+                    ]}
+                >
+                    <Text theme={theme} variant="mono" style={[styles.pillText, { color: c.inkMuted ?? c.textSecondary }]}>
+                        Sign out
+                    </Text>
+                </Pressable>
+            </View>
 
             {loading ? (
                 <View style={styles.center}>
                     <Spinner theme={theme} size="lg" />
                 </View>
             ) : (
-                <ScrollView style={styles.list} showsVerticalScrollIndicator={false}>
-                    {rows.map((row) => (
-                        <ListItem
-                            key={row.chatId}
-                            theme={theme}
-                            title={row.caseId}
-                            subtitle={row.subtitle}
-                            onPress={() => onPick({ chatId: row.chatId, kind: kindForResumedSession(row.caseId, cases) })}
-                        />
-                    ))}
+                <ScrollView
+                    style={styles.list}
+                    contentContainerStyle={styles.scrollContent}
+                    showsVerticalScrollIndicator={false}
+                >
+                    {rows.length > 0 ? (
+                        <View style={styles.section}>
+                            <Text theme={theme} variant="mono" style={[styles.stepLabel, { color: c.inkMuted ?? c.textSecondary }]}>
+                                CONTINUE
+                            </Text>
+                            {rows.map((row) => {
+                                const caseMeta = cases.find((cs) => cs.id === row.caseId);
+                                const title = caseMeta?.name ?? row.caseId;
+                                return (
+                                    <Pressable
+                                        key={row.chatId}
+                                        onPress={() => onPick({ chatId: row.chatId, kind: kindForResumedSession(row.caseId, cases) })}
+                                        style={({ pressed }) => [
+                                            styles.card,
+                                            {
+                                                backgroundColor: pressed ? c.surfaceHighlight : c.surface,
+                                                borderColor: c.hairline ?? c.border,
+                                            },
+                                        ]}
+                                    >
+                                        <View style={styles.sessionRow}>
+                                            <View style={styles.sessionLeft}>
+                                                <View style={[styles.liveDot, { backgroundColor: c.moss ?? c.success ?? '#4ade80' }]} />
+                                                <Text theme={theme} variant="title" style={{ color: c.text, flexShrink: 1 }}>
+                                                    {title}
+                                                </Text>
+                                            </View>
+                                            <Text theme={theme} variant="mono" style={[styles.metaText, { color: c.inkFaint ?? c.textSecondary }]}>
+                                                {row.subtitle}
+                                            </Text>
+                                        </View>
+                                    </Pressable>
+                                );
+                            })}
+                        </View>
+                    ) : null}
 
-                    <Text theme={theme} variant="title" style={[styles.sectionTitle, { color: c.text }]}>
-                        Новое дело
-                    </Text>
-                    <Text theme={theme} variant="mono" style={[styles.stepLabel, { color: c.inkMuted }]}>
-                        КТО ИДЁТ?
-                    </Text>
-                    {characters.length === 0 ? (
-                        <>
-                            <Text theme={theme} variant="body" style={[styles.hint, { color: c.inkMuted }]}>
-                                Персонажей ещё нет.
+                    <View style={styles.section}>
+                        <Text theme={theme} variant="title" style={{ color: c.text }}>
+                            New Session
+                        </Text>
+
+                        <View style={styles.stepHeader}>
+                            <Text theme={theme} variant="mono" style={[styles.stepLabel, { color: c.inkMuted ?? c.textSecondary }]}>
+                                WHO IS GOING?
                             </Text>
                             {onCreateCharacter ? (
-                                <Button theme={theme} label="Создать персонажа" variant="secondary" size="md" fullWidth onPress={onCreateCharacter} />
+                                <Pressable
+                                    onPress={onCreateCharacter}
+                                    hitSlop={8}
+                                    accessibilityLabel="New character"
+                                    style={[
+                                        styles.pillBtn,
+                                        { backgroundColor: c.surfaceAlt, borderColor: c.accent },
+                                    ]}
+                                >
+                                    <Text theme={theme} variant="mono" style={[styles.pillText, { color: c.accent }]}>
+                                        + New Character
+                                    </Text>
+                                </Pressable>
                             ) : null}
-                        </>
-                    ) : (
-                        characters.map((ch) => (
-                            <ListItem
-                                key={ch.id}
-                                theme={theme}
-                                title={ch.name}
-                                selected={pickedCharacter?.id === ch.id}
-                                rightContent={<Chip theme={theme} label={ch.ruleset} size="sm" />}
-                                onPress={() => pickCharacter(ch)}
-                            />
-                        ))
-                    )}
+                        </View>
 
-                    {pickedCharacter ? (
-                        <>
-                            <Text theme={theme} variant="mono" style={[styles.stepLabel, { color: c.inkMuted }]}>
-                                КУДА?
-                            </Text>
-                            {compatibleCases.length === 0 ? (
-                                <Text theme={theme} variant="body" style={[styles.hint, { color: c.inkMuted }]}>
-                                    Нет дел под правила «{pickedCharacter.ruleset}».
+                        {characters.length === 0 ? (
+                            <View style={[styles.emptyCard, { backgroundColor: c.surface, borderColor: c.hairline ?? c.border }]}>
+                                <Text theme={theme} variant="body" style={{ color: c.inkMuted ?? c.textSecondary }}>
+                                    No characters yet. Create a character to begin.
                                 </Text>
-                            ) : (
-                                compatibleCases.map((cs) => (
-                                    <ListItem
-                                        key={cs.id}
+                                {onCreateCharacter ? (
+                                    <Button
                                         theme={theme}
-                                        title={cs.name}
-                                        subtitle={cs.blurb}
-                                        selected={pickedCase?.id === cs.id}
-                                        onPress={() => setPickedCase(cs)}
+                                        label="Create Character"
+                                        variant="secondary"
+                                        size="md"
+                                        fullWidth
+                                        onPress={onCreateCharacter}
                                     />
-                                ))
-                            )}
-                        </>
-                    ) : null}
+                                ) : null}
+                            </View>
+                        ) : (
+                            characters.map((ch) => {
+                                const selected = pickedCharacter?.id === ch.id;
+                                return (
+                                    <Pressable
+                                        key={ch.id}
+                                        onPress={() => pickCharacter(ch)}
+                                        style={({ pressed }) => [
+                                            styles.card,
+                                            {
+                                                backgroundColor: selected
+                                                    ? c.surfaceHighlight
+                                                    : pressed
+                                                      ? c.surfaceAlt
+                                                      : c.surface,
+                                                borderColor: selected ? c.accent : (c.hairline ?? c.border),
+                                            },
+                                        ]}
+                                    >
+                                        <View style={styles.charRow}>
+                                            <View style={[styles.avatar, { backgroundColor: selected ? c.accent : c.surfaceAlt }]}>
+                                                <Text
+                                                    theme={theme}
+                                                    variant="mono"
+                                                    style={[
+                                                        styles.avatarText,
+                                                        { color: selected ? c.background : c.text },
+                                                    ]}
+                                                >
+                                                    {ch.name.slice(0, 1).toUpperCase()}
+                                                </Text>
+                                            </View>
+                                            <Text theme={theme} variant="title" style={{ color: c.text, flex: 1 }}>
+                                                {ch.name}
+                                            </Text>
+                                            <Chip theme={theme} label={ch.ruleset} size="sm" />
+                                        </View>
+                                    </Pressable>
+                                );
+                            })
+                        )}
+
+                        {pickedCharacter ? (
+                            <View style={styles.subSection}>
+                                <Text theme={theme} variant="mono" style={[styles.stepLabel, { color: c.inkMuted ?? c.textSecondary }]}>
+                                    CHOOSE ADVENTURE
+                                </Text>
+                                {compatibleCases.length === 0 ? (
+                                    <Text theme={theme} variant="body" style={{ color: c.inkMuted ?? c.textSecondary }}>
+                                        No adventures available for “{pickedCharacter.ruleset}”.
+                                    </Text>
+                                ) : (
+                                    compatibleCases.map((cs) => {
+                                        const selected = pickedCase?.id === cs.id;
+                                        return (
+                                            <Pressable
+                                                key={cs.id}
+                                                onPress={() => setPickedCase(cs)}
+                                                style={({ pressed }) => [
+                                                    styles.card,
+                                                    {
+                                                        backgroundColor: selected
+                                                            ? c.surfaceHighlight
+                                                            : pressed
+                                                              ? c.surfaceAlt
+                                                              : c.surface,
+                                                        borderColor: selected ? c.accent : (c.hairline ?? c.border),
+                                                    },
+                                                ]}
+                                            >
+                                                <Text theme={theme} variant="title" style={{ color: c.text }}>
+                                                    {cs.name}
+                                                </Text>
+                                                {cs.blurb ? (
+                                                    <Text theme={theme} variant="body" style={[styles.blurb, { color: c.inkSecondary ?? c.textSecondary }]}>
+                                                        {cs.blurb}
+                                                    </Text>
+                                                ) : null}
+                                            </Pressable>
+                                        );
+                                    })
+                                )}
+                            </View>
+                        ) : null}
+                    </View>
                 </ScrollView>
             )}
 
@@ -193,7 +343,7 @@ export const SessionSelectScreen: React.FC<{ onPick: (p: SessionPick) => void; o
 
             <Button
                 theme={theme}
-                label="Начать"
+                label="Start Session"
                 variant="primary"
                 size="lg"
                 fullWidth
@@ -208,8 +358,28 @@ export const SessionSelectScreen: React.FC<{ onPick: (p: SessionPick) => void; o
 const styles = StyleSheet.create({
     root: {
         flex: 1,
-        paddingHorizontal: 24,
-        gap: 16,
+        paddingHorizontal: 20,
+        gap: 14,
+    },
+    headerRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 12,
+    },
+    headerText: {
+        flex: 1,
+        gap: 2,
+    },
+    pillBtn: {
+        borderWidth: 1,
+        borderRadius: 999,
+        paddingVertical: 7,
+        paddingHorizontal: 13,
+    },
+    pillText: {
+        fontSize: 11,
+        letterSpacing: 0.3,
     },
     center: {
         flex: 1,
@@ -219,15 +389,78 @@ const styles = StyleSheet.create({
     list: {
         flex: 1,
     },
-    sectionTitle: {
-        marginTop: 8,
+    scrollContent: {
+        gap: 18,
+        paddingBottom: 12,
+    },
+    section: {
+        gap: 10,
+    },
+    subSection: {
+        gap: 10,
+        marginTop: 6,
+    },
+    stepHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 10,
     },
     stepLabel: {
-        fontSize: 9.5,
+        fontSize: 10,
         letterSpacing: 1.2,
     },
-    hint: {
-        fontStyle: 'italic',
+    card: {
+        borderWidth: 1,
+        borderRadius: 18,
+        paddingVertical: 13,
+        paddingHorizontal: 15,
+        gap: 4,
+    },
+    emptyCard: {
+        borderWidth: 1,
+        borderRadius: 18,
+        padding: 16,
+        gap: 12,
+    },
+    sessionRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 10,
+    },
+    sessionLeft: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 9,
+        flex: 1,
+    },
+    liveDot: {
+        width: 8,
+        height: 8,
+        borderRadius: 999,
+    },
+    metaText: {
+        fontSize: 11,
+    },
+    charRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+    },
+    avatar: {
+        width: 34,
+        height: 34,
+        borderRadius: 999,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    avatarText: {
+        fontSize: 13,
+    },
+    blurb: {
+        fontSize: 13,
+        lineHeight: 18,
     },
     error: {
         textAlign: 'center',

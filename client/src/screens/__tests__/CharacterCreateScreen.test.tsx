@@ -69,11 +69,11 @@ const thresholdCatalogue = {
 // Экран трёхшаговый: правила → архетип → имя. Каталог архетипов приходит с
 // сервера, и персонаж создаётся там же — клиент только показывает и шлёт
 // выбранный id.
-function mount() {
+function mount(props: { onDone?: (id?: string) => void; onCancel?: () => void } = {}) {
     return render(
         <SafeAreaProvider>
             <ThemeProvider>
-                <CharacterCreateScreen />
+                <CharacterCreateScreen {...props} />
             </ThemeProvider>
         </SafeAreaProvider>,
     );
@@ -169,5 +169,22 @@ describe('CharacterCreateScreen', () => {
         const record = useCharacters.getState().characters;
         expect(record).toHaveLength(1);
         expect(record[0].id).toBe('chr_1');
+    });
+
+    it('Cancel button on Step 1 calls onCancel and completion passes created id to onDone', async () => {
+        const onCancel = jest.fn();
+        const onDone = jest.fn();
+        const { getByText, getByPlaceholderText } = await mount({ onCancel, onDone });
+
+        await fireEvent.press(getByText('Cancel'));
+        expect(onCancel).toHaveBeenCalledTimes(1);
+
+        await fireEvent.press(getByText('D&D 5e'));
+        await waitFor(() => expect(getByText('Рог')).toBeTruthy());
+        await fireEvent.press(getByText('Рог'));
+        await fireEvent.changeText(getByPlaceholderText("the detective's name"), 'Аня');
+        await fireEvent.press(getByText('create'));
+
+        await waitFor(() => expect(onDone).toHaveBeenCalledWith('chr_1'));
     });
 });

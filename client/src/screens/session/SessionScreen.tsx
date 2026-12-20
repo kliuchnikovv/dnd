@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Spinner, Text } from '@genie/ds';
@@ -12,18 +12,15 @@ import { apiBaseUrl } from '../../net/config';
 import { secureTokenStore } from '../../auth/tokenStore';
 import { authStore } from '../../state/useAuth';
 
-// Токен для NetSource: источник правды — secureTokenStore (тот же, которым
-// пользуется SessionSelectScreen). Если срок жизни истекает в ближайшую
-// минуту — сперва рефреш через authStore, затем перечитать хранилище (§B.2).
 const REFRESH_MARGIN_MS = 60_000;
 
 async function getToken(): Promise<string> {
     const t = await secureTokenStore.load();
-    if (!t) throw new Error('нет токена');
+    if (!t) throw new Error('No token');
     if (t.expiresAt * 1000 - Date.now() < REFRESH_MARGIN_MS) {
         await authStore.getState().refresh();
         const nt = await secureTokenStore.load();
-        if (!nt) throw new Error('рефреш не дал токена');
+        if (!nt) throw new Error('Token refresh failed');
         return nt.accessToken;
     }
     return t.accessToken;
@@ -33,12 +30,11 @@ function onAuthLost(): void {
     void authStore.getState().logout();
 }
 
-// SessionScreen (контейнер) — мост между выбором сессии (Task 6) и игровым
-// UI (AppShell + существующий screens/SessionScreen, оба без изменений).
-// Строит NetSource на chatId, публикует его как источник вида в общем сторе
-// (useAppStore.source — тот же интерфейс TurnViewSource, что и у мока), ждёт
-// первого session_state (version > 0) и лишь потом рендерит AppShell.
-export const SessionScreen: React.FC<{ chatId: string }> = ({ chatId }) => {
+export const SessionScreen: React.FC<{
+    chatId: string;
+    onExitSession?: () => void;
+    onCreateCharacter?: () => void;
+}> = ({ chatId, onExitSession, onCreateCharacter }) => {
     const { descriptor: theme } = useTheme();
     const c = theme.colors;
     const insets = useSafeAreaInsets();
@@ -46,8 +42,6 @@ export const SessionScreen: React.FC<{ chatId: string }> = ({ chatId }) => {
     const setChatId = useAppStore((s) => s.setChatId);
     const [connectError, setConnectError] = useState<string | null>(null);
 
-    // Стабильно на весь жизненный цикл экрана: пересоздаётся только при смене
-    // chatId (переход к другой сессии).
     const net = useMemo(
         () => new NetSource({ chatId, wsUrl: wsUrlFrom(apiBaseUrl()), getToken, onAuthLost }),
         [chatId],
@@ -68,18 +62,28 @@ export const SessionScreen: React.FC<{ chatId: string }> = ({ chatId }) => {
             <View style={[styles.center, { backgroundColor: c.background, paddingTop: insets.top }]}>
                 <Spinner theme={theme} size="lg" />
                 <Text theme={theme} variant="caption" style={{ color: c.inkMuted, marginTop: 12 }}>
-                    Подключение…
+                    Connecting…
                 </Text>
                 {connectError ? (
                     <Text theme={theme} variant="caption" tone="error" style={styles.error}>
                         {connectError}
                     </Text>
                 ) : null}
+                {connectError && onExitSession ? (
+                    <Pressable
+                        onPress={onExitSession}
+                        style={[styles.backBtn, { backgroundColor: c.surface, borderColor: c.stroke ?? c.border }]}
+                    >
+                        <Text theme={theme} variant="mono" style={[styles.backText, { color: c.text }]}>
+                            Back to Sessions
+                        </Text>
+                    </Pressable>
+                ) : null}
             </View>
         );
     }
 
-    return <AppShell />;
+    return <AppShell onExitSession={onExitSession} onCreateCharacter={onCreateCharacter} />;
 };
 
 const styles = StyleSheet.create({
@@ -92,5 +96,15 @@ const styles = StyleSheet.create({
         textAlign: 'center',
         marginTop: 8,
         paddingHorizontal: 24,
+    },
+    backBtn: {
+        marginTop: 16,
+        borderWidth: 1,
+        borderRadius: 999,
+        paddingVertical: 9,
+        paddingHorizontal: 16,
+    },
+    backText: {
+        fontSize: 12,
     },
 });

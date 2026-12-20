@@ -4,7 +4,7 @@ import { TurnViewSource } from '../turnview/source';
 import { createHavenSource } from '../mocks/haven/case';
 import { TurnView } from '../turnview/types';
 
-export type TabKey = 'home' | 'world' | 'case' | 'hero' | 'more';
+export type TabKey = 'session' | 'character' | 'journal' | 'party';
 
 // Сессионный под-экран выводится ИЗ ДАННЫХ вида (какие поля заполнены), а не из интерпретации
 // непрозрачного токена — клиент остаётся тонким: рисует то, что прислано.
@@ -29,10 +29,10 @@ interface AppState {
 }
 
 // source по умолчанию — createHavenSource() (дев/офлайн-фикстура). Прод-путь
-// для игры подменяет его на NetSource (SessionScreen-контейнер, Task 7) через
+// для игры подменяет его на NetSource (SessionScreen-контейнер) через
 // setSource() при выборе/старте сессии.
 export const useAppStore = create<AppState>((set) => ({
-    tab: 'home',
+    tab: 'session',
     setTab: (tab) => set({ tab }),
     source: createHavenSource(),
     setSource: (source) => set({ source }),

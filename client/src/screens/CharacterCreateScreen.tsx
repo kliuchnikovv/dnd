@@ -28,7 +28,10 @@ const RULESETS: { code: Ruleset; label: string }[] = [
     { code: 'dnd5e', label: 'D&D 5e' },
 ];
 
-export const CharacterCreateScreen: React.FC<{ onDone?: () => void }> = ({ onDone }) => {
+export const CharacterCreateScreen: React.FC<{
+    onDone?: (createdCharacterId?: string) => void;
+    onCancel?: () => void;
+}> = ({ onDone, onCancel }) => {
     const { descriptor: theme } = useTheme();
     const c = theme.colors;
     const insets = useSafeAreaInsets();
@@ -88,7 +91,7 @@ export const CharacterCreateScreen: React.FC<{ onDone?: () => void }> = ({ onDon
             // language, and the id it returns is the one POST /sessions takes.
             const created = await createCharacter(token.accessToken, name.trim(), pickedRuleset, pickedArchetype);
             await add(created);
-            onDone?.();
+            onDone?.(created.id);
         } catch (e) {
             setError((e as Error).message);
         } finally {
@@ -104,6 +107,23 @@ export const CharacterCreateScreen: React.FC<{ onDone?: () => void }> = ({ onDon
                 contentContainerStyle={[styles.content, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 120 }]}
                 showsVerticalScrollIndicator={false}
             >
+                <View style={styles.topBar}>
+                    <Text theme={theme} variant="mono" style={[styles.stepLabel, { color: c.inkMuted }]}>
+                        NEW CHARACTER · STEP {step + 1} OF 3
+                    </Text>
+                    {(onCancel || onDone) ? (
+                        <Pressable
+                            onPress={() => (onCancel ? onCancel() : onDone?.())}
+                            hitSlop={8}
+                            accessibilityLabel="Cancel character creation"
+                            style={[styles.cancelPill, { backgroundColor: c.surface, borderColor: c.stroke ?? c.border }]}
+                        >
+                            <Text theme={theme} variant="mono" style={[styles.cancelText, { color: c.inkMuted }]}>
+                                Cancel
+                            </Text>
+                        </Pressable>
+                    ) : null}
+                </View>
                 <View style={styles.progress}>
                     {[0, 1, 2].map((i) => (
                         <View
@@ -112,9 +132,6 @@ export const CharacterCreateScreen: React.FC<{ onDone?: () => void }> = ({ onDon
                         />
                     ))}
                 </View>
-                <Text theme={theme} variant="mono" style={[styles.stepLabel, { color: c.inkMuted }]}>
-                    STEP {step + 1} OF 3
-                </Text>
 
                 {step === 0 ? (
                     <>
@@ -252,6 +269,9 @@ const ArchetypeCard: React.FC<{ archetype: Archetype; selected: boolean; onPick:
 const styles = StyleSheet.create({
     root: { flex: 1 },
     content: { paddingHorizontal: 20, gap: 14 },
+    topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+    cancelPill: { borderWidth: 1, borderRadius: 999, paddingVertical: 6, paddingHorizontal: 12 },
+    cancelText: { fontSize: 11 },
     progress: { flexDirection: 'row', gap: 6, marginBottom: 4 },
     segment: { flex: 1, height: 3, borderRadius: 2 },
     stepLabel: { letterSpacing: 1.2, fontSize: 11 },

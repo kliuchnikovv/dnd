@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Card, Spinner, Text } from '@genie/ds';
@@ -28,7 +28,7 @@ import { useVignetteView } from '../../vignette/useVignetteView';
 //   SessionSelectScreen.tsx/App.tsx НЕ правились — эта правка на усмотрение
 //   того, кто подключает (сигнатуры onPick/onStart придётся расширить третьим
 //   параметром или объектом {chatId,kind}).
-export const VignetteScreen: React.FC<{ chatId: string }> = ({ chatId }) => {
+export const VignetteScreen: React.FC<{ chatId: string; onExitSession?: () => void }> = ({ chatId, onExitSession }) => {
     const { descriptor: theme } = useTheme();
     const c = theme.colors;
     const insets = useSafeAreaInsets();
@@ -53,12 +53,22 @@ export const VignetteScreen: React.FC<{ chatId: string }> = ({ chatId }) => {
             <View style={[styles.center, { backgroundColor: c.background, paddingTop: insets.top }]}>
                 <Spinner theme={theme} size="lg" />
                 <Text theme={theme} variant="caption" style={{ color: c.inkMuted, marginTop: 12 }}>
-                    Подключение…
+                    Connecting…
                 </Text>
                 {connectError ? (
                     <Text theme={theme} variant="caption" tone="error" style={styles.error}>
                         {connectError}
                     </Text>
+                ) : null}
+                {connectError && onExitSession ? (
+                    <Pressable
+                        onPress={onExitSession}
+                        style={[styles.backBtn, { backgroundColor: c.surface, borderColor: c.stroke ?? c.border }]}
+                    >
+                        <Text theme={theme} variant="mono" style={{ color: c.text, fontSize: 12 }}>
+                            Sessions
+                        </Text>
+                    </Pressable>
                 ) : null}
             </View>
         );
@@ -69,10 +79,22 @@ export const VignetteScreen: React.FC<{ chatId: string }> = ({ chatId }) => {
 
     return (
         <View style={[styles.root, { backgroundColor: c.background }]}>
-            <View style={[styles.header, { paddingTop: insets.top + 48, borderBottomColor: c.hairline, backgroundColor: c.background }]}>
-                <Text theme={theme} variant="title" style={{ color: c.text }}>
-                    {mechanics.scene}
-                </Text>
+            <View style={[styles.header, { paddingTop: insets.top + 12, borderBottomColor: c.hairline, backgroundColor: c.background }]}>
+                <View style={styles.headerRow}>
+                    <Text theme={theme} variant="title" style={{ color: c.text, flex: 1 }}>
+                        {mechanics.scene}
+                    </Text>
+                    {onExitSession ? (
+                        <Pressable
+                            onPress={onExitSession}
+                            style={[styles.sessionsPill, { backgroundColor: c.surface, borderColor: c.stroke ?? c.border }]}
+                        >
+                            <Text theme={theme} variant="mono" style={{ color: c.inkMuted, fontSize: 11 }}>
+                                Sessions
+                            </Text>
+                        </Pressable>
+                    ) : null}
+                </View>
                 {mechanics.state_note ? (
                     <Text theme={theme} variant="caption" style={{ color: c.inkMuted, fontStyle: 'italic' }}>
                         {mechanics.state_note}
@@ -94,7 +116,7 @@ export const VignetteScreen: React.FC<{ chatId: string }> = ({ chatId }) => {
                 {surfaces.length > 0 ? (
                     <Card theme={theme} surface="surface" radius="lg" bordered style={[styles.card, { borderColor: c.hairline }]}>
                         <Text theme={theme} variant="mono" style={[styles.cardLabel, { color: c.inkMuted }]}>
-                            ЗДЕСЬ
+                            HERE
                         </Text>
                         {surfaces.map((s, i) => (
                             <Text key={i} theme={theme} variant="body" style={{ color: c.text }}>
@@ -114,7 +136,7 @@ export const VignetteScreen: React.FC<{ chatId: string }> = ({ chatId }) => {
                 {revealed.length > 0 ? (
                     <View style={styles.revealedBlock}>
                         <Text theme={theme} variant="mono" style={[styles.cardLabel, { color: c.inkFaint }]}>
-                            ЗАМЕЧЕНО
+                            NOTICED
                         </Text>
                         {revealed.map((r, i) => (
                             <Text key={i} theme={theme} variant="caption" style={{ color: c.inkFaint }}>
@@ -127,7 +149,7 @@ export const VignetteScreen: React.FC<{ chatId: string }> = ({ chatId }) => {
                 {showEnded ? (
                     <Card theme={theme} surface="surface" radius="lg" bordered style={[styles.endCard, { borderColor: c.accent }]}>
                         <Text theme={theme} variant="title" style={{ color: c.text }}>
-                            Конец
+                            The End
                         </Text>
                         <Text theme={theme} variant="body" style={{ color: c.inkSecondary }}>
                             {mechanics.end_text ?? ''}
@@ -150,6 +172,9 @@ const styles = StyleSheet.create({
     center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
     error: { textAlign: 'center', marginTop: 8, paddingHorizontal: 24 },
     header: { paddingHorizontal: 18, paddingBottom: 12, gap: 6, borderBottomWidth: 1 },
+    headerRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    sessionsPill: { borderWidth: 1, borderRadius: 999, paddingVertical: 5, paddingHorizontal: 11 },
+    backBtn: { marginTop: 16, borderWidth: 1, borderRadius: 999, paddingVertical: 9, paddingHorizontal: 16 },
     beat: { alignSelf: 'flex-start', borderWidth: 1, borderRadius: 999, paddingVertical: 3, paddingHorizontal: 10, marginTop: 4 },
     feed: { flex: 1 },
     content: { paddingHorizontal: 18, paddingTop: 14, paddingBottom: 20, gap: 14 },
