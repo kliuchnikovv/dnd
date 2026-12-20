@@ -1,20 +1,26 @@
-import React from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@genie/ds';
 import { useTheme } from '../theme/ThemeContext';
+import { useAppStore } from '../state/store';
+import { CharacterSheet, getCharacter } from '../net/charactersClient';
+import { secureTokenStore } from '../auth/tokenStore';
 import { TurnView } from '../turnview/types';
-import { Avatar } from '../components/turnview/Participants';
 
-// PartyScreen — спутники игрока.
+// PartyScreen — партия, то есть ОТРЯД игрока.
 //
-// Вкладка «Партия» — это ОТРЯД, а не «кто стоит в комнате». NPC сцены (Уле,
-// рыбак, стражник) — часть дела, а не партия: они появляются и исчезают по
-// ходу сцены, и звать их в «партию» значит врать игроку.
+// В партии — тот, кто с игроком: сам герой и его спутники. NPC сцены (Уле,
+// рыбак, Берн, стражник) в партии НЕ состоят: они часть дела, приходят и
+// уходят по ходу сцены, и звать их в отряд — значит врать игроку.
 //
-// Кто в партии — по знаку расположения (disposition): свои (>= 0). Чужие
-// (< 0) — не спутники, и их здесь тоже нет: враг в партии — не спутник.
+// Сейчас партия — это один герой (ADR-0005: «одиночная игра — партия из
+// одного»). Спутники появятся вместе с кооперативной очередью ходов; до
+// тогда вкладка показывает героя, а не пустоту.
+//
+// Отношение к NPC — не признак партийности: disposition означает симпатию, а
+// не «свой». Нильс (disposition 1) — посыльный, а не спутник.
 
 export interface PartyScreenProps {
     view: TurnView;
@@ -24,8 +30,45 @@ export const PartyScreen: React.FC<PartyScreenProps> = ({ view }) => {
     const { descriptor: theme } = useTheme();
     const c = theme.colors;
     const insets = useSafeAreaInsets();
+    const characterId = useAppStore((s) => s.characterId);
 
-    const companions = (view.participants ?? []).filter((w) => w.disposition >= 0);
+    const [sheet, setSheet] = useState<CharacterSheet | null>(null);
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    const load = useCallback(async () => {
+        if (!characterId) {
+            setSheet(null);
+            setError(null);
+            return;
+        }
+        setLoading(true);
+        setError(null);
+        try {
+            const tokens = await secureTokenStore.load();
+            if (!tokens) {
+                setError('Sign in to see your party.');
+                setSheet(null);
+                return;
+            }
+            const got = await getCharacter(tokens.accessToken, characterId);
+            setSheet(got);
+        } catch (e) {
+            setSheet(null);
+            setError((e as Error).message);
+        } finally {
+            setLoading(false);
+        }
+    }, [characterId]);
+
+    useEffect(() => {
+        void load();
+    }, [load]);
+
+    // Спутники — те, кто помечен как спутник, а не NPC сцены. Сейчас в модели
+    // такого вида нет: присутствующие в сцене — NPC. Поэтому список пуст, и
+    // показывать его нечего.
+    const companions = (view.participants ?? []).filter((w) => isCompanion(w.id));
 
     return (
         <ScrollView
@@ -37,49 +80,78 @@ export const PartyScreen: React.FC<PartyScreenProps> = ({ view }) => {
                 Party
             </Text>
 
-            {companions.length === 0 ? (
+            {!characterId ? (
                 <Text theme={theme} variant="body" style={{ color: c.inkMuted ?? c.textSecondary }}>
-                    You travel alone for now.
+                    No character in this session yet.
                 </Text>
-            ) : (
-                companions.map((w) => (
-                    <View
-                        key={w.id}
-                        style={[styles.card, { backgroundColor: c.surface, borderColor: c.hairline ?? c.border }]}
-                    >
-                        <Avatar who={w} size={40} />
-                        <View style={styles.cardText}>
-                            <Text theme={theme} variant="title" style={{ color: c.text }}>
-                                {w.name}
+            ) : loading && !sheet ? (
+                <View style={styles.center}>
+                    <ActivityIndicator color={c.accent} />
+                </View>
+            ) : error ? (
+                <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.hairline ?? c.border }]}>
+                    <Text theme={theme} variant="body" style={{ color: c.inkMuted ?? c.textSecondary }}>
+                        {error}
+                    </Text>
+                </View>
+            ) : sheet ? (
+                <>
+                    <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.hairline ?? c.border }]}>
+                        <View style={styles.cardHead}>
+                            <Text theme={theme} variant="mono" style={[styles.cardLabel, { color: c.inkMuted }]}>
+                                HERO
                             </Text>
-                            <Text theme={theme} variant="mono" style={{ color: c.inkMuted ?? c.textSecondary }}>
-                                {dispositionLabel(w.disposition)}
-                            </Text>
+                            {sheet.archetype ? (
+                                <Text theme={theme} variant="mono" style={{ color: c.inkMuted ?? c.textSecondary }}>
+                                    {sheet.archetype.toUpperCase()}
+                                </Text>
+                            ) : null}
                         </View>
+                        <Text theme={theme} variant="title" style={{ color: c.text }}>
+                            {sheet.name}
+                        </Text>
                     </View>
-                ))
-            )}
+
+                    {companions.length > 0 ? (
+                        companions.map((w) => (
+                            <View
+                                key={w.id}
+                                style={[styles.card, { backgroundColor: c.surface, borderColor: c.hairline ?? c.border }]}
+                            >
+                                <Text theme={theme} variant="mono" style={[styles.cardLabel, { color: c.inkMuted }]}>
+                                    COMPANION
+                                </Text>
+                                <Text theme={theme} variant="title" style={{ color: c.text }}>
+                                    {w.name}
+                                </Text>
+                            </View>
+                        ))
+                    ) : (
+                        <Text theme={theme} variant="body" style={{ color: c.inkMuted ?? c.textSecondary }}>
+                            You travel alone for now.
+                        </Text>
+                    )}
+                </>
+            ) : null}
         </ScrollView>
     );
 };
 
-// dispositionLabel — как спутник к игроку, словами. Ноль — «свой», положительное
-// — ближе, отрицательное — враждебно (но таких в партии нет).
-function dispositionLabel(disposition: number): string {
-    if (disposition > 0) return 'ALLY';
-    return 'COMPANION';
+// isCompanion — спутник ли это.
+//
+// В модели спутников нет: присутствующие — NPC сцены, а id игрока — 'pc'.
+// Фильтр оставлен явным, чтобы появление спутников не выглядело как
+// случайность: «свой» отличается от NPC сцены, даже если у обоих
+// disposition = 0.
+function isCompanion(id: string): boolean {
+    return id.startsWith('companion:');
 }
 
 const styles = StyleSheet.create({
     root: { flex: 1 },
     content: { paddingHorizontal: 16, gap: 12 },
-    card: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 12,
-        borderWidth: 1,
-        borderRadius: 18,
-        padding: 14,
-    },
-    cardText: { flex: 1, gap: 2 },
+    center: { paddingVertical: 32, alignItems: 'center' },
+    card: { borderWidth: 1, borderRadius: 18, padding: 14, gap: 4 },
+    cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+    cardLabel: { fontSize: 9.5, letterSpacing: 1.4 },
 });

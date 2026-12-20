@@ -53,7 +53,7 @@ beforeEach(() => {
 });
 
 describe('CharacterScreen', () => {
-    it('shows the hero: name, archetype, stats and traits', async () => {
+    it('shows the hero: name, archetype, traits and the full sheet', async () => {
         mockGetCharacter.mockResolvedValue({
             id: 'chr_1',
             name: 'Трен',
@@ -61,16 +61,19 @@ describe('CharacterScreen', () => {
             archetype: 'rogue',
             stats: [{ label: 'Dex', value: 16 }],
             tags: ['sneak', 'armour'],
+            sheet: { str: 10, dex: 16, con: 12, max_hp: 9, ac: 13 },
         });
 
         const { getByText } = await mount();
 
         await waitFor(() => expect(getByText('Трен')).toBeTruthy());
         expect(getByText('ROGUE')).toBeTruthy();
-        expect(getByText('DEX')).toBeTruthy();
-        expect(getByText('16')).toBeTruthy();
         expect(getByText('sneak')).toBeTruthy();
         expect(getByText('armour')).toBeTruthy();
+        // Лист — целиком: характеристики плиткой, остальное строками.
+        expect(getByText('DEX')).toBeTruthy();
+        expect(getByText('max_hp')).toBeTruthy();
+        expect(getByText('ac')).toBeTruthy();
     });
 
     it('does not offer scene actions — those belong to the chat', async () => {

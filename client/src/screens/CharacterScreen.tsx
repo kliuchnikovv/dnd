@@ -7,6 +7,7 @@ import { useTheme } from '../theme/ThemeContext';
 import { useAppStore } from '../state/store';
 import { CharacterSheet, getCharacter } from '../net/charactersClient';
 import { secureTokenStore } from '../auth/tokenStore';
+import { SheetView } from '../components/turnview/SheetView';
 import { TurnView } from '../turnview/types';
 
 // CharacterScreen — лист героя.
@@ -137,29 +138,6 @@ export const CharacterScreen: React.FC<CharacterScreenProps> = ({ view }) => {
                         </View>
                     ) : null}
 
-                    {sheet.stats.length > 0 ? (
-                        <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.hairline ?? c.border }]}>
-                            <Text theme={theme} variant="mono" style={[styles.cardLabel, { color: c.inkMuted }]}>
-                                ABILITIES
-                            </Text>
-                            <View style={styles.statGrid}>
-                                {sheet.stats.map((s, i) => (
-                                    <View
-                                        key={`${s.label}-${i}`}
-                                        style={[styles.stat, { borderColor: c.stroke ?? c.border }]}
-                                    >
-                                        <Text theme={theme} variant="mono" style={[styles.statLabel, { color: c.inkMuted }]}>
-                                            {s.label.toUpperCase()}
-                                        </Text>
-                                        <Text theme={theme} variant="title" style={{ color: c.text }}>
-                                            {s.value}
-                                        </Text>
-                                    </View>
-                                ))}
-                            </View>
-                        </View>
-                    ) : null}
-
                     {sheet.tags.length > 0 ? (
                         <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.hairline ?? c.border }]}>
                             <Text theme={theme} variant="mono" style={[styles.cardLabel, { color: c.inkMuted }]}>
@@ -180,93 +158,16 @@ export const CharacterScreen: React.FC<CharacterScreenProps> = ({ view }) => {
                         </View>
                     ) : null}
 
-                    <SheetCard sheet={sheet.sheet} />
+                    {/* Лист целиком — характеристики, спасброски, навыки, оружие.
+                        Правило присылает его своим словами; клиент рисует как
+                        приехало. */}
+                    <SheetView sheet={sheet.sheet} />
                 </>
             ) : null}
         </ScrollView>
     );
 };
 
-// SheetCard — сам лист, каким его отдал сервер.
-//
-// Клиент не знает, что внутри: у правила своя форма листа (характеристики
-// пятерки, четыре признака порога), и читать её здесь — значит угадывать
-// словарь правила. Поэтому лист показывается тем, чем приехал: пары
-// «ключ — значение», названные так, как их назвало правило.
-const SheetCard: React.FC<{ sheet?: unknown }> = ({ sheet }) => {
-    const { descriptor: theme } = useTheme();
-    const c = theme.colors;
-    const rows = sheetRows(sheet);
-    if (rows.length === 0) return null;
-
-    return (
-        <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.hairline ?? c.border }]}>
-            <Text theme={theme} variant="mono" style={[styles.cardLabel, { color: c.inkMuted }]}>
-                SHEET
-            </Text>
-            {rows.map((r, i) => (
-                <View key={`${r.key}-${i}`} style={styles.meterRow}>
-                    <Text theme={theme} variant="body" style={{ color: c.inkMuted ?? c.textSecondary }}>
-                        {r.key}
-                    </Text>
-                    <Text theme={theme} variant="body" style={{ color: c.text }}>
-                        {r.value}
-                    </Text>
-                </View>
-            ))}
-        </View>
-    );
-};
-
-// sheetRows — плоские пары из листа.
-//
-// Лист — это объект с вложенными разделами (способности, спасброски,
-// снаряжение). Клиент не знает имён разделов, поэтому и не различает их: он
-// показывает то, что названо словами, и не строит из этого структуру.
-function sheetRows(sheet: unknown): { key: string; value: string }[] {
-    if (!sheet || typeof sheet !== 'object') return [];
-    const out: { key: string; value: string }[] = [];
-
-    const visit = (obj: unknown, prefix: string) => {
-        if (!obj || typeof obj !== 'object') return;
-        for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
-            if (v === null || v === undefined) continue;
-            if (Array.isArray(v)) {
-                // Массив объектов (оружие, слоты) — показываем его одним
-                // списком строк: поимённо клиент их не различает.
-                if (v.length > 0) {
-                    const rendered = v
-                        .map((item) => (typeof item === 'object' && item !== null ? describeItem(item) : String(item)))
-                        .filter(Boolean);
-                    if (rendered.length > 0) {
-                        out.push({ key: prefix ? `${prefix} ${k}` : k, value: rendered.join(', ') });
-                    }
-                }
-                continue;
-            }
-            if (typeof v === 'object') {
-                visit(v, prefix ? `${prefix} ${k}` : k);
-                continue;
-            }
-            out.push({ key: prefix ? `${prefix} ${k}` : k, value: String(v) });
-        }
-    };
-
-    visit(sheet, '');
-    return out;
-}
-
-// describeItem — одна строка про объект листа: его главные поля, названные
-// как есть. Ключи без читаемого значения пропускаются.
-function describeItem(item: Record<string, unknown>): string {
-    const parts: string[] = [];
-    for (const [k, v] of Object.entries(item)) {
-        if (v === null || v === undefined) continue;
-        if (typeof v === 'object') continue;
-        parts.push(`${k} ${String(v)}`);
-    }
-    return parts.join(' ');
-}
 
 const styles = StyleSheet.create({
     root: { flex: 1 },
@@ -285,17 +186,6 @@ const styles = StyleSheet.create({
     card: { borderWidth: 1, borderRadius: 18, padding: 14, gap: 8 },
     cardLabel: { fontSize: 9.5, letterSpacing: 1.4 },
     meterRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
-    statGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-    stat: {
-        minWidth: 64,
-        borderWidth: 1,
-        borderRadius: 12,
-        paddingVertical: 8,
-        paddingHorizontal: 10,
-        alignItems: 'center',
-        gap: 2,
-    },
-    statLabel: { fontSize: 9, letterSpacing: 0.8 },
     tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     tag: { borderWidth: 1, borderRadius: 999, paddingVertical: 4, paddingHorizontal: 10 },
 });
