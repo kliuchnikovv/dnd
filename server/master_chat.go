@@ -40,6 +40,16 @@ func (s *Server) serveMasterChat(w http.ResponseWriter, r *http.Request, uid, ch
 		return
 	}
 
+	// Кто платит. В auth-режиме это владелец токена (uid), и он же владелец
+	// сессии — проверка выше. В анонимном режиме токен не идентифицирует
+	// пользователя, поэтому плательщиком становится владелец САМОЙ сессии
+	// (rt.UserID()): иначе uid пустой, лимит на пользователя не считается
+	// вовсе, и канал master стал бы способом тратить чужой бюджет.
+	owner := uid
+	if owner == "" {
+		owner = rt.UserID()
+	}
+
 	conn, err := websocket.Accept(w, r, nil)
 	if err != nil {
 		return
@@ -84,7 +94,7 @@ func (s *Server) serveMasterChat(w http.ResponseWriter, r *http.Request, uid, ch
 		copy(hist, mc.history)
 		mc.mu.Unlock()
 
-		st, err := narrator.ChatStream(ctx, text, world, hist, llm.Request{UserID: uid})
+		st, err := narrator.ChatStream(ctx, text, world, hist, llm.Request{UserID: owner})
 		if err != nil {
 			errF := Frame{
 				ID: nextID(), ChatID: chatID, Channel: ChannelMaster,

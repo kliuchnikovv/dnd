@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 
+	"github.com/kliuchnikovv/dnd/cli"
 	"github.com/kliuchnikovv/dnd/master"
 )
 
@@ -42,8 +43,11 @@ func (rt *sessionRuntime) masterContext() (master.World, *master.Master, bool) {
 	}
 	rt.mu.Lock()
 	setting := rt.game.Setting
+	scene := cli.SceneOf(rt.game)
 	rt.mu.Unlock()
-	return master.World{Setting: setting}, rt.narrator, true
+	// Сцена обязательна: без неё Мастер в прямой беседе не знает, где стоит
+	// игрок, и отвечает про место, которого на карте нет.
+	return master.World{Setting: setting, Scene: scene}, rt.narrator, true
 }
 
 // ── адаптеры vignetteRuntime под liveSession. ──
